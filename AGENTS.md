@@ -10,6 +10,8 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 ## Périmètre de l'admin
 - **CRM et leads :** pipeline (Nouveau, Contacté, Qualifié, Devis, Négociation, Gagné/Perdu), fiche lead (source, cabinet, consentements, transmission aux partenaires), relances, tâches.
 - **Routage :** règles par rubrique (ville, catégorie, montant, quotas, priorité aux abonnés), simulation « qui recevrait cette demande ? ».
+- **Notifications de l'équipe :** destinataires par catégorie (nouveaux leads, rappels en retard, messages du chat, résumé quotidien), email de test, centre de notifications, journal des envois — aucune adresse en dur (décision de Marouane, 17/12/2026).
+- **À la une :** mises en avant « Sponsorisée » / « Sélection Wisal », période, priorité, pause, statistiques ; encart séparé du tri des résultats.
 - **Partenaires :** fiches, zones, catégories, abonnements, quotas.
 - **Rubriques :** statut (masquée, bientôt, ouverte), listes d'attente.
 - **Modération :** annonces Immo et Transfer, fiches prestataires.
@@ -19,14 +21,26 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 - **Utilisateurs et droits :** rôles et permissions **par page** ; super-admin.
 - **Analytics :** inscrits, leads par rubrique, conversion.
 
-## Stack
-Next.js 16 (App Router), React 19, TypeScript strict, Tailwind CSS 4, shadcn/ui (tables, formulaires, filtres). Même version de Next que `wisal-front`.
+## Stack (décision de Marouane, 17/12/2026)
+- **Ant Design 6 + ProComponents 3** (`ProLayout`, `ProTable`, `ProForm`, `ModalForm`, `PageContainer`), locale `fr_FR`, dayjs en français, fuseau `Africa/Casablanca`.
+- Next.js 16 (App Router, rendu côté navigateur derrière la connexion), React 19, TypeScript strict, TanStack Query.
+- Éditeur de texte riche : **Tiptap** (balises limitées à la liste blanche de l'API, HTML nettoyé côté API).
+- Glisser-déposer du pipeline CRM : `@dnd-kit/core`.
+- Thème = **charte du client** (logo Wisal.ma) : bleu royal `#054A87` (principal), marine `#02315F` (titres), sarcelle `#027373` (succès) ; logos SVG officiels dans `public/brand/` (source : `wisal-backend/docs/design/charte/`) ; titres en Lexend, texte en Figtree, polices auto-hébergées (`src/fonts`) ; rayon 10 px. Aucune couleur en dur hors du thème (`src/components/providers.tsx`) et de `globals.css`.
+- Même version de Next que `wisal-front`.
+
+## Organisation du code
+- `src/lib/api.ts` : seul point d'appel à l'API (cookies httpOnly, jeton CSRF, renouvellement de session, messages d'erreur en français).
+- `src/lib/hooks.ts` : `useAction` pour toute écriture (message de succès / d'erreur, rafraîchissement).
+- `src/components/admin-shell.tsx` : menu et garde d'accès (équipe + double authentification obligatoires).
+- `src/components/query-state.tsx` : chargement, refus 403 et erreurs, à utiliser sur chaque écran.
+- Une route par écran dans `src/app/(admin)/…` ; l'API reste la seule source des droits : un écran refusé affiche « Accès refusé ».
 
 ## Design
-Outil de travail dense mais lisible, sobre (pas de « look IA » : pas de dégradés, pas de néon, pas d'icônes décoratives, pas d'emojis). Responsive : utilisable sur tablette et mobile pour les actions courantes (voir et traiter un lead, modérer une annonce).
+Outil de travail dense mais lisible, sobre (pas de « look IA » : pas de néon, pas d'icônes décoratives, pas d'emojis ; le seul dégradé est celui du logo officiel). Les boutons des fenêtres de formulaire disent « Enregistrer » / « Annuler ». Responsive : utilisable sur tablette et mobile pour les actions courantes (voir et traiter un lead, modérer une annonce).
 
 ## Sécurité
-- Connexion admin avec OTP par email, sessions courtes et révocables, gérées par l'API.
+- Connexion admin : mot de passe + code (application d'authentification TOTP obligatoire pour l'équipe, mise en place guidée sur `/securite`), sessions courtes et révocables gérées par l'API.
 - Chaque écran et chaque action vérifient la permission côté API ; l'admin masque seulement ce que l'utilisateur ne peut pas faire.
 - Éditeur de contenu riche : le HTML est nettoyé par l'API ; aucun script ou iframe accepté.
 - Uploads via l'API uniquement (pas de SVG).
@@ -34,3 +48,13 @@ Outil de travail dense mais lisible, sobre (pas de « look IA » : pas de dégra
 
 ## Qualité
 Lint, typecheck, tests et build en CI. Commits en français. Une phase n'est pas commencée tant que la précédente n'est pas terminée, testée et sans bug. Toute décision nouvelle : à consigner dans `wisal-backend/docs/00-decisions.md`.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

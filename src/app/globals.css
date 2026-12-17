@@ -1,0 +1,65 @@
+html,
+body {
+  margin: 0;
+  background: #f4f7fb;
+  color: #0e2238;
+  font-family: var(--font-figtree), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+:focus-visible {
+  outline: 2px solid #054a87;
+  outline-offset: 2px;
+}
+/* Colonne kanban du CRM */
+.kanban {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(260px, 1fr);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.kanban-col {
+  background: #eef3f8;
+  border-radius: 12px;
+  padding: 8px;
+  min-height: 300px;
+}
+.kanban-col.over {
+  outline: 2px dashed #054a87;
+}
+.tiptap-editor {
+  border: 1px solid #d9d9d9;
+  border-radius: 10px;
+  min-height: 220px;
+  padding: 12px 14px;
+  background: #fff;
+}
+.tiptap-editor .ProseMirror {
+  outline: none;
+  min-height: 200px;
+}
+.chat-bubble {
+  max-width: 78%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  white-space: pre-line;
+}
+/* Titres en Lexend (police du logo Wisal.ma) */
+h1,
+h2,
+h3,
+h4,
+.ant-typography h1,
+.ant-typography h2,
+.ant-typography h3,
+.ant-typography h4,
+.ant-pro-page-container-warp-page-header .ant-page-header-heading-title,
+.ant-card-head-title,
+.ant-modal-title {
+  font-family: var(--font-lexend), var(--font-figtree), system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}

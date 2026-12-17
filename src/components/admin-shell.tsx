@@ -1,0 +1,144 @@
+'use client';
+
+import {
+  AuditOutlined,
+  BellOutlined,
+  CommentOutlined,
+  DashboardOutlined,
+  FileTextOutlined,
+  FundOutlined,
+  GiftOutlined,
+  HomeOutlined,
+  LogoutOutlined,
+  NotificationOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+  ShopOutlined,
+  SwapOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import { ProLayout } from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
+import { Badge, Dropdown, Spin } from 'antd';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { api } from '@/lib/api';
+import { fullName } from '@/lib/format';
+import { useLogout, useMe } from '@/lib/session';
+
+const route = {
+  path: '/',
+  routes: [
+    { path: '/', name: 'Tableau de bord', icon: <DashboardOutlined /> },
+    {
+      path: '/crm',
+      name: 'CRM',
+      icon: <FundOutlined />,
+      routes: [
+        { path: '/crm', name: 'Pipeline' },
+        { path: '/crm/liste', name: 'Toutes les demandes' },
+        { path: '/crm/configuration', name: 'Configuration' },
+      ],
+    },
+    { path: '/chat', name: 'Messages', icon: <CommentOutlined /> },
+    {
+      path: '/moderation',
+      name: 'Modération',
+      icon: <SafetyCertificateOutlined />,
+      routes: [
+        { path: '/moderation/annonces', name: 'Annonces' },
+        { path: '/moderation/signalements', name: 'Signalements' },
+        { path: '/moderation/a-la-une', name: 'À la une' },
+        { path: '/verifications', name: 'Vérifications' },
+      ],
+    },
+    { path: '/transfer', name: 'Transfer', icon: <SwapOutlined /> },
+    { path: '/finance', name: 'Finance', icon: <HomeOutlined /> },
+    {
+      path: '/equip',
+      name: 'Equip',
+      icon: <ShopOutlined />,
+      routes: [
+        { path: '/equip/produits', name: 'Produits et reventes' },
+        { path: '/equip/categories', name: 'Catégories' },
+        { path: '/equip/import', name: 'Import du catalogue' },
+      ],
+    },
+    {
+      path: '/cms',
+      name: 'Contenus',
+      icon: <FileTextOutlined />,
+      routes: [
+        { path: '/cms/pages', name: 'Pages et articles' },
+        { path: '/cms/menus', name: 'Menus' },
+        { path: '/cms/emails', name: 'Emails automatiques' },
+      ],
+    },
+    { path: '/publicites', name: 'Publicités', icon: <NotificationOutlined /> },
+    { path: '/credits', name: 'Crédits', icon: <GiftOutlined /> },
+    { path: '/utilisateurs', name: 'Utilisateurs', icon: <UserOutlined /> },
+    { path: '/equipe', name: 'Équipe et rôles', icon: <TeamOutlined /> },
+    { path: '/notifications', name: 'Notifications', icon: <BellOutlined /> },
+    { path: '/audit', name: 'Journal d’audit', icon: <AuditOutlined /> },
+    { path: '/parametres', name: 'Paramètres', icon: <SettingOutlined /> },
+  ],
+};
+
+/** Mise en page de l'administration : menu latéral clair, accès réservé à l'équipe avec double authentification. */
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const logout = useLogout();
+  const { data: me, isPending } = useMe();
+  const ready = !!me && me.kind === 'staff' && me.mfaEnabled;
+  const unread = useQuery({
+    queryKey: ['chat-unread-staff'],
+    enabled: ready,
+    refetchInterval: 30_000,
+    queryFn: () => api<{ items: { c: { staffUnread: number } }[] }>('/api/admin/chat', { query: { unread: true, status: 'open', limit: 100 } }),
+  });
+  const unreadCount = unread.data?.items.reduce((n, i) => n + (i.c.staffUnread ?? 0), 0) ?? 0;
+  const feed = useQuery({ queryKey: ['team-feed-count'], enabled: ready, retry: false, refetchInterval: 60_000, queryFn: () => api<{ unread: number }>('/api/admin/team-notifications/feed', { query: { limit: 1 } }) });
+  const notifCount = feed.data?.unread ?? 0;
+
+  useEffect(() => {
+    if (isPending) return;
+    if (!me) router.replace(`/connexion?suite=${encodeURIComponent(pathname)}`);
+    else if (me.kind !== 'staff') router.replace('/acces-refuse');
+    else if (!me.mfaEnabled) router.replace(`/securite?suite=${encodeURIComponent(pathname)}`);
+  }, [isPending, me, pathname, router]);
+
+  if (!ready) return <Spin fullscreen description="Chargement…" />;
+
+  return (
+    <ProLayout
+      title={false}
+      // eslint-disable-next-line @next/next/no-img-element -- logo SVG officiel (charte du client)
+      logo={<img src="/brand/wisal-logo-compact.svg" alt="Wisal.ma — administration" style={{ height: 28, width: 'auto' }} />}
+      layout="side"
+      fixSiderbar
+      route={route}
+      location={{ pathname }}
+      token={{ sider: { colorMenuBackground: '#ffffff', colorTextMenuSelected: '#054a87', colorBgMenuItemSelected: '#e6f0f8' } }}
+      menuItemRender={(item, dom) => {
+        const count = item.path === '/chat' ? unreadCount : item.path === '/notifications' ? notifCount : 0;
+        const content = count > 0 ? <Badge count={count} size="small" offset={[10, 0]}>{dom}</Badge> : dom;
+        return item.path ? <Link href={item.path}>{content}</Link> : content;
+      }}
+      subMenuItemRender={(_, dom) => dom}
+      avatarProps={{
+        title: fullName(me),
+        size: 'small',
+        icon: <UserOutlined />,
+        render: (_, dom) => (
+          <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
+        ),
+      }}
+      menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px' }}>Connecté : {me.email}</div>)}
+    >
+      {children}
+    </ProLayout>
+  );
+}

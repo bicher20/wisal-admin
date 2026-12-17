@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { cleanBlocks } from '@/components/cms/block-editor';
+import { publicPath } from '@/components/cms/types';
+import { leadContact, slaState } from '@/components/crm/lead-contact';
+import { safeNext } from '@/lib/session';
+import { pageQuery, pageResult } from '@/lib/table';
+
+describe('leadContact', () => {
+  it('distingue compte inscrit et visiteur sans compte', () => {
+    expect(leadContact({ requester: { id: 'u1', firstName: 'Sara', lastName: 'Idrissi', email: 's@x.ma', phone: '+212600000000' }, guest: { name: null, email: null, phone: null } })).toEqual({ name: 'Sara Idrissi', email: 's@x.ma', phone: '+212600000000', guest: false });
+    expect(leadContact({ requester: { id: null, firstName: null, lastName: null, email: null, phone: null }, guest: { name: 'Nadia', email: 'n@x.ma', phone: '+212655' } })).toMatchObject({ name: 'Nadia', guest: true });
+  });
+});
+
+describe('slaState', () => {
+  const past = new Date(Date.now() - 60_000).toISOString();
+  const future = new Date(Date.now() + 60_000).toISOString();
+  it('en retard seulement sans premier contact ni clôture', () => {
+    expect(slaState({ slaDueAt: past, firstContactAt: null, closedAt: null })).toBe('late');
+    expect(slaState({ slaDueAt: future, firstContactAt: null, closedAt: null })).toBe('ok');
+    expect(slaState({ slaDueAt: past, firstContactAt: past, closedAt: null })).toBe('done');
+  });
+});
+
+describe('pagination sans total', () => {
+  it('annonce une page suivante tant que la page est pleine', () => {
+    expect(pageQuery({ current: 3, pageSize: 20 })).toMatchObject({ limit: 20, offset: 40 });
+    expect(pageResult(new Array(20).fill(0), 1, 20).total).toBe(21);
+    expect(pageResult(new Array(5).fill(0), 2, 20).total).toBe(25);
+  });
+});
+
+describe('cleanBlocks', () => {
+  it('retire les champs facultatifs vides et rogne les textes', () => {
+    expect(cleanBlocks([{ type: 'hero', title: '  Bienvenue ', ctaHref: '', image: null, withSearch: false }])).toEqual([{ type: 'hero', title: 'Bienvenue', withSearch: false }]);
+    expect(cleanBlocks([{ type: 'stats', items: [{ value: '120', label: 'Cabinets', source: '' }] }])).toEqual([{ type: 'stats', items: [{ value: '120', label: 'Cabinets' }] }]);
+  });
+});
+
+describe('safeNext / publicPath', () => {
+  it('n’accepte que des chemins internes', () => {
+    expect(safeNext('/crm')).toBe('/crm');
+    expect(safeNext('//evil.com')).toBe('/');
+    expect(safeNext('https://evil.com')).toBe('/');
+    expect(safeNext('/\\evil')).toBe('/');
+  });
+  it('construit l’adresse publique selon le type', () => {
+    expect(publicPath({ type: 'article', slug: 'bien-choisir' })).toBe('/blog/bien-choisir');
+    expect(publicPath({ type: 'legal', slug: 'conditions' })).toBe('/conditions');
+  });
+});

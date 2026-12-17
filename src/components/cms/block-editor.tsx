@@ -1,0 +1,229 @@
+'use client';
+
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Card, Col, Dropdown, Form, Input, InputNumber, Row, Select, Space, Switch, Typography } from 'antd';
+import type { FormListFieldData } from 'antd/es/form/FormList';
+import { RUBRICS } from '@/lib/labels';
+import { MediaInput } from './media-input';
+import { RichText } from './rich-text';
+
+/** Blocs disponibles (mêmes types que l'API) : l'équipe compose des pages sans pouvoir casser le design. */
+export const BLOCK_TYPES: Record<string, string> = {
+  hero: 'Bandeau d’accueil',
+  rich_text: 'Texte',
+  stats: 'Chiffres clés',
+  cards: 'Cartes',
+  faq: 'Questions fréquentes',
+  testimonials: 'Témoignages',
+  cta: 'Appel à l’action',
+  listings: 'Annonces',
+  image: 'Image',
+  partners: 'Partenaires',
+  ad_slot: 'Emplacement publicitaire',
+};
+
+const DEFAULTS: Record<string, object> = {
+  hero: { title: '', withSearch: false },
+  rich_text: { html: '' },
+  stats: { items: [{ value: '', label: '' }] },
+  cards: { items: [{ title: '' }] },
+  faq: { items: [{ question: '', answer: '' }] },
+  testimonials: { items: [{ quote: '', author: '' }] },
+  cta: { title: '', ctaLabel: '', ctaHref: '/' },
+  listings: { rubric: 'immo', limit: 6 },
+  image: { image: null, alt: '' },
+  partners: { items: [{ name: '' }] },
+  ad_slot: { placement: 'guide_inline' },
+};
+
+const hrefRule = { pattern: /^(\/|https:\/\/|mailto:|tel:)/, message: 'Lien interne (/…) ou https:// attendu.' };
+const req = (msg = 'Champ obligatoire.') => ({ required: true, message: msg });
+
+function Items({ name, render, addLabel, max }: { name: (string | number)[]; render: (f: FormListFieldData) => React.ReactNode; addLabel: string; max: number }) {
+  return (
+    <Form.List name={name}>
+      {(fields, { add, remove }) => (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          {fields.map((f) => (
+            <Card key={f.key} size="small" extra={<Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Retirer" onClick={() => remove(f.name)} />}>
+              {render(f)}
+            </Card>
+          ))}
+          {fields.length < max && (
+            <Button icon={<PlusOutlined />} onClick={() => add({})}>
+              {addLabel}
+            </Button>
+          )}
+        </Space>
+      )}
+    </Form.List>
+  );
+}
+
+function BlockFields({ type, n }: { type: string; n: number }) {
+  switch (type) {
+    case 'hero':
+      return (
+        <Row gutter={12}>
+          <Col span={24}><Form.Item name={[n, 'title']} label="Titre" rules={[req(), { min: 3, max: 120 }]}><Input /></Form.Item></Col>
+          <Col span={24}><Form.Item name={[n, 'subtitle']} label="Sous-titre"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton"><Input maxLength={40} /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'ctaHref']} label="Lien du bouton" rules={[hrefRule]}><Input placeholder="/immo" /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'image']} label="Image"><MediaInput /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'withSearch']} label="Afficher la recherche" valuePropName="checked"><Switch /></Form.Item></Col>
+        </Row>
+      );
+    case 'rich_text':
+      return <Form.Item name={[n, 'html']} rules={[req('Le texte est vide.')]}><RichText /></Form.Item>;
+    case 'stats':
+      return (
+        <>
+          <Form.Item name={[n, 'title']} label="Titre (facultatif)"><Input maxLength={120} /></Form.Item>
+          <Items name={[n, 'items']} max={6} addLabel="Ajouter un chiffre" render={(f) => (
+            <Row gutter={8}>
+              <Col span={6}><Form.Item name={[f.name, 'value']} label="Valeur" rules={[req()]}><Input maxLength={30} /></Form.Item></Col>
+              <Col span={10}><Form.Item name={[f.name, 'label']} label="Libellé" rules={[req()]}><Input maxLength={80} /></Form.Item></Col>
+              <Col span={8}><Form.Item name={[f.name, 'source']} label="Source"><Input maxLength={160} /></Form.Item></Col>
+            </Row>
+          )} />
+        </>
+      );
+    case 'cards':
+      return (
+        <>
+          <Form.Item name={[n, 'title']} label="Titre (facultatif)"><Input maxLength={120} /></Form.Item>
+          <Items name={[n, 'items']} max={12} addLabel="Ajouter une carte" render={(f) => (
+            <Row gutter={8}>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'title']} label="Titre" rules={[req()]}><Input maxLength={80} /></Form.Item></Col>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'href']} label="Lien" rules={[hrefRule]}><Input /></Form.Item></Col>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'icon']} label="Icône (nom)"><Input maxLength={40} /></Form.Item></Col>
+              <Col span={24}><Form.Item name={[f.name, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
+            </Row>
+          )} />
+        </>
+      );
+    case 'faq':
+      return (
+        <>
+          <Form.Item name={[n, 'title']} label="Titre (facultatif)"><Input maxLength={120} /></Form.Item>
+          <Items name={[n, 'items']} max={40} addLabel="Ajouter une question" render={(f) => (
+            <>
+              <Form.Item name={[f.name, 'question']} label="Question" rules={[req(), { min: 3 }]}><Input maxLength={200} /></Form.Item>
+              <Form.Item name={[f.name, 'answer']} label="Réponse" rules={[req()]}><RichText /></Form.Item>
+            </>
+          )} />
+        </>
+      );
+    case 'testimonials':
+      return (
+        <Items name={[n, 'items']} max={9} addLabel="Ajouter un témoignage" render={(f) => (
+          <>
+            <Form.Item name={[f.name, 'quote']} label="Citation" rules={[req(), { min: 10 }]}><Input.TextArea rows={2} maxLength={600} /></Form.Item>
+            <Row gutter={8}>
+              <Col span={12}><Form.Item name={[f.name, 'author']} label="Auteur" rules={[req(), { min: 2 }]}><Input maxLength={80} /></Form.Item></Col>
+              <Col span={12}><Form.Item name={[f.name, 'role']} label="Fonction"><Input maxLength={80} /></Form.Item></Col>
+            </Row>
+          </>
+        )} />
+      );
+    case 'cta':
+      return (
+        <Row gutter={12}>
+          <Col span={24}><Form.Item name={[n, 'title']} label="Titre" rules={[req(), { min: 3 }]}><Input maxLength={120} /></Form.Item></Col>
+          <Col span={24}><Form.Item name={[n, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={40} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={[n, 'ctaHref']} label="Lien" rules={[req(), hrefRule]}><Input /></Form.Item></Col>
+        </Row>
+      );
+    case 'listings':
+      return (
+        <Row gutter={12}>
+          <Col md={10} span={24}><Form.Item name={[n, 'title']} label="Titre"><Input maxLength={120} /></Form.Item></Col>
+          <Col md={5} span={12}><Form.Item name={[n, 'rubric']} label="Rubrique" rules={[req()]}><Select options={[{ value: 'immo', label: RUBRICS.immo }, { value: 'transfer', label: RUBRICS.transfer }]} /></Form.Item></Col>
+          <Col md={5} span={12}><Form.Item name={[n, 'city']} label="Ville"><Input maxLength={80} /></Form.Item></Col>
+          <Col md={4} span={12}><Form.Item name={[n, 'limit']} label="Nombre"><InputNumber min={3} max={12} /></Form.Item></Col>
+        </Row>
+      );
+    case 'image':
+      return (
+        <Row gutter={12}>
+          <Col span={24}><Form.Item name={[n, 'image']} label="Image" rules={[req('Choisissez une image.')]}><MediaInput /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'alt']} label="Description pour l’accessibilité" rules={[req(), { min: 3 }]}><Input maxLength={200} /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'caption']} label="Légende"><Input maxLength={200} /></Form.Item></Col>
+        </Row>
+      );
+    case 'partners':
+      return (
+        <>
+          <Form.Item name={[n, 'title']} label="Titre (facultatif)"><Input maxLength={120} /></Form.Item>
+          <Items name={[n, 'items']} max={24} addLabel="Ajouter un partenaire" render={(f) => (
+            <Row gutter={8}>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'name']} label="Nom" rules={[req()]}><Input maxLength={80} /></Form.Item></Col>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'href']} label="Lien" rules={[hrefRule]}><Input /></Form.Item></Col>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'logo']} label="Logo"><MediaInput /></Form.Item></Col>
+            </Row>
+          )} />
+        </>
+      );
+    case 'ad_slot':
+      return (
+        <Form.Item name={[n, 'placement']} label="Emplacement" rules={[req()]}>
+          <Select options={[{ value: 'guide_inline', label: 'Guides et blog — dans l’article' }, { value: 'home_banner', label: 'Accueil — bandeau' }, { value: 'newsletter', label: 'Newsletter — encart' }]} />
+        </Form.Item>
+      );
+    default:
+      return <Typography.Text type="secondary">Bloc inconnu.</Typography.Text>;
+  }
+}
+
+/** Liste ordonnable de blocs (à placer dans un Form antd, champ « blocks »). */
+export function BlockEditor() {
+  const form = Form.useFormInstance();
+  return (
+    <Form.List name="blocks">
+      {(fields, { add, remove, move }) => (
+        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+          {fields.map((f, i) => {
+            const type = form.getFieldValue(['blocks', f.name, 'type']) as string;
+            return (
+              <Card
+                key={f.key}
+                size="small"
+                title={`${i + 1}. ${BLOCK_TYPES[type] ?? type}`}
+                extra={
+                  <Space size={0}>
+                    <Button type="text" size="small" icon={<ArrowUpOutlined />} aria-label="Monter" disabled={i === 0} onClick={() => move(i, i - 1)} />
+                    <Button type="text" size="small" icon={<ArrowDownOutlined />} aria-label="Descendre" disabled={i === fields.length - 1} onClick={() => move(i, i + 1)} />
+                    <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label="Supprimer le bloc" onClick={() => remove(f.name)} />
+                  </Space>
+                }
+              >
+                <Form.Item name={[f.name, 'type']} hidden>
+                  <Input />
+                </Form.Item>
+                <BlockFields type={type} n={f.name} />
+              </Card>
+            );
+          })}
+          {fields.length < 40 && (
+            <Dropdown menu={{ items: Object.entries(BLOCK_TYPES).map(([key, label]) => ({ key, label })), onClick: ({ key }) => add({ type: key, ...DEFAULTS[key] }) }}>
+              <Button icon={<PlusOutlined />} block type="dashed">
+                Ajouter un bloc
+              </Button>
+            </Dropdown>
+          )}
+        </Space>
+      )}
+    </Form.List>
+  );
+}
+
+/** Nettoie les blocs avant envoi : champs facultatifs vides retirés (l'API refuse les chaînes vides pour les liens et images). */
+export function cleanBlocks(blocks: Record<string, unknown>[] = []): Record<string, unknown>[] {
+  const clean = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(clean);
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== '' && x !== null && x !== undefined).map(([k, x]) => [k, clean(x)]));
+    return typeof v === 'string' ? v.trim() : v;
+  };
+  return blocks.map((b) => clean(b) as Record<string, unknown>);
+}

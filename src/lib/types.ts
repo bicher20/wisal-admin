@@ -1,0 +1,82 @@
+/** Formes des réponses de l'API utilisées par l'administration. */
+export type Person = { id: string | null; firstName: string | null; lastName: string | null; email: string | null; phone: string | null };
+
+export type Lead = {
+  id: string;
+  reference: string;
+  rubric: string;
+  type: string;
+  city: string | null;
+  subjectType: string | null;
+  subjectId: string | null;
+  stage: string;
+  stageLabel: string;
+  stageKind: 'open' | 'won' | 'lost';
+  assigneeId: string | null;
+  slaDueAt: string;
+  firstContactAt: string | null;
+  closedAt: string | null;
+  invoicedAt: string | null;
+  createdAt: string;
+  requester: Person | null;
+  guest: { name: string | null; email: string | null; phone: string | null } | null;
+};
+
+export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string };
+export type LeadDetail = Lead & { message: string | null; data: Record<string, unknown>; source: Record<string, string>; partnerConsentAt: string | null; lostReasonId: string | null; events: LeadEvent[] };
+
+export type Stage = { id: string; key: string; label: string; position: number; kind: 'open' | 'won' | 'lost'; countsAsContact: boolean; active: boolean };
+export type LostReason = { id: string; key: string; label: string; excludeFromConversion: boolean; recontactAfterDays: number | null; active: boolean };
+export type RoutingRule = { id: string; rubric: string; city: string | null; assigneeIds: string[]; priority: number; active: boolean };
+
+export type Staff = { id: string; email: string; firstName: string; lastName: string; status: string; mfaEnabled: boolean; lastLoginAt: string | null; relations: string[]; roles: { id: string; name: string }[] };
+export type Role = { id: string; key: string; name: string; description: string | null; relations: string[]; members: number };
+
+export type Overview = {
+  leads: { today: number; last7Days: number; open: number; unassigned: number; overdue: number };
+  toReview: { listings: number; resales: number; organizations: number; practitioners: number; accessRequests: number; reports: number };
+  users: { total: number; new7Days: number };
+  listingsLive: number;
+};
+
+export type LeadStats = {
+  total: number;
+  overdue: number;
+  avgFirstContactMinutes: number | null;
+  slaRate: number | null;
+  conversionRate: number | null;
+  byRubric: { rubric: string; n: number }[];
+  bySource: { source: string; n: number }[];
+  byAssignee: { assigneeId: string | null; n: number; won: number }[];
+};
+
+/** Annonce telle que renvoyée par la file de modération (ligne brute de la table). */
+export type ModListing = {
+  id: string;
+  slug: string;
+  rubric: string;
+  ownerId: string;
+  organizationId: string | null;
+  status: string;
+  transaction: string;
+  category: string;
+  title: string;
+  description: string;
+  city: string;
+  district: string | null;
+  price: number | null;
+  priceUnit: string | null;
+  details: Record<string, unknown>;
+  contactMode: 'wisal' | 'direct';
+  rejectionReason: string | null;
+  featuredUntil: string | null;
+  viewsCount: number;
+  contactsCount: number;
+  publishedAt: string | null;
+  expiresAt: string | null;
+  updatedAt: string;
+  createdAt: string;
+};
+
+export type Conversation = { id: string; userId: string; subject: string; status: 'open' | 'closed'; assigneeId: string | null; leadId: string | null; userUnread: number; staffUnread: number; lastMessageAt: string; createdAt: string };
+export type Message = { id: string; conversationId: string; authorId: string; fromStaff: boolean; body: string; createdAt: string };

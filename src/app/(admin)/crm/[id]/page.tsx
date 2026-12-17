@@ -1,0 +1,203 @@
+'use client';
+
+import { PageContainer, ProDescriptions } from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Card, Col, Form, Input, Popconfirm, Row, Select, Space, Tag, Timeline, Typography } from 'antd';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import { leadContact, slaState } from '@/components/crm/lead-contact';
+import { StageChangeModal } from '@/components/crm/stage-change-modal';
+import { useLostReasons, useStages } from '@/components/crm/use-crm';
+import { FinanceDocuments } from '@/components/documents-list';
+import { QueryState } from '@/components/query-state';
+import { api } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, RUBRICS } from '@/lib/labels';
+import { useStaff } from '@/lib/staff';
+import type { LeadDetail, Stage } from '@/lib/types';
+
+const DATA_LABELS: Record<string, string> = {
+  listingTitle: 'Annonce',
+  amount: 'Montant',
+  durationMonths: 'Durée (mois)',
+  projectType: 'Projet',
+  situation: 'Situation',
+  balance: 'Solde de crédits',
+};
+
+function show(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+export default function LeadPage() {
+  const { id } = useParams<{ id: string }>();
+  const staff = useStaff();
+  const stages = useStages();
+  const lostReasons = useLostReasons();
+  const q = useQuery({ queryKey: ['leads', id], queryFn: () => api<LeadDetail>(`/api/admin/crm/leads/${id}`) });
+  const [target, setTarget] = useState<Stage | null>(null);
+  const [form] = Form.useForm();
+  const inv = [['leads'], ['overview']];
+  const changeStage = useAction((v: { stage: string; lostReason?: string; note?: string }) => api(`/api/admin/crm/leads/${id}/stage`, { body: v }), { success: 'Étape mise à jour', invalidate: inv, onSuccess: () => setTarget(null) });
+  const addActivity = useAction((v: { type: string; body: string }) => api(`/api/admin/crm/leads/${id}/activities`, { body: v }), { success: 'Ajouté à l’historique', invalidate: inv, onSuccess: () => form.resetFields(['body']) });
+  const assign = useAction((assigneeId: string | null) => api(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId } }), { success: 'Responsable mis à jour', invalidate: inv });
+  const invoiced = useAction(() => api(`/api/admin/crm/leads/${id}/invoiced`, { method: 'POST' }), { success: 'Marquée comme facturée', invalidate: inv });
+
+  const l = q.data;
+  const c = l ? leadContact(l) : null;
+  const sla = l ? slaState(l) : 'ok';
+  const listingSlug = typeof l?.data?.listingSlug === 'string' ? l.data.listingSlug : null;
+  return (
+    <PageContainer title={l ? `Demande ${l.reference}` : 'Demande'} onBack={() => history.back()}>
+      <QueryState isPending={q.isPending} error={q.error}>
+        {l && c && (
+          <Row gutter={[16, 16]}>
+            <Col xs={24} lg={15}>
+              {sla === 'late' && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={`Rappel attendu avant ${fmtDateTime(l.slaDueAt)} : délai dépassé`} />}
+              <Card title="Demandeur" extra={c.guest ? <Tag color="gold">Sans compte</Tag> : <Tag color="blue">Inscrit</Tag>}>
+                <ProDescriptions column={{ xs: 1, md: 2 }} dataSource={c} columns={[
+                  { title: 'Nom', dataIndex: 'name' },
+                  { title: 'Téléphone', dataIndex: 'phone', render: (_, r) => (r.phone ? <a href={`tel:${r.phone}`}>{r.phone}</a> : '—') },
+                  { title: 'Email', dataIndex: 'email', render: (_, r) => (r.email ? <a href={`mailto:${r.email}`}>{r.email}</a> : '—') },
+                  { title: 'Consentement partenaires', dataIndex: 'x', render: () => (l.partnerConsentAt ? `Oui (${fmtDateTime(l.partnerConsentAt)})` : 'Non') },
+                ]} />
+                {l.message && (
+                  <>
+                    <Typography.Title level={5}>Message</Typography.Title>
+                    <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{l.message}</Typography.Paragraph>
+                  </>
+                )}
+              </Card>
+              <Card title="Détails" style={{ marginTop: 16 }}>
+                <ProDescriptions column={{ xs: 1, md: 2 }} dataSource={l} columns={[
+                  { title: 'Rubrique', dataIndex: 'rubric', render: () => RUBRICS[l.rubric] ?? l.rubric },
+                  { title: 'Type', dataIndex: 'type', render: () => LEAD_TYPES[l.type] ?? l.type },
+                  { title: 'Ville', dataIndex: 'city' },
+                  { title: 'Créée le', dataIndex: 'createdAt', render: () => fmtDateTime(l.createdAt) },
+                  { title: 'Premier contact', dataIndex: 'firstContactAt', render: () => fmtDateTime(l.firstContactAt) },
+                  { title: 'Source', dataIndex: 'source', render: () => [l.source?.utmSource, l.source?.utmMedium, l.source?.utmCampaign].filter(Boolean).join(' / ') || 'Accès direct' },
+                  ...Object.entries(l.data ?? {})
+                    .filter(([k]) => !['listingSlug', 'ownerId'].includes(k))
+                    .map(([k, v]) => ({ title: DATA_LABELS[k] ?? k, dataIndex: `data_${k}`, render: () => show(v) })),
+                ]} />
+                {listingSlug && (
+                  <a href={`${env.NEXT_PUBLIC_SITE_URL}/${l.rubric}/annonce/${listingSlug}`} target="_blank" rel="noreferrer">
+                    Voir l’annonce sur le site
+                  </a>
+                )}
+              </Card>
+              {l.rubric === 'finance' && (
+                <Card title="Pièces du dossier" style={{ marginTop: 16 }}>
+                  <FinanceDocuments leadId={l.id} />
+                </Card>
+              )}
+              <Card title="Historique" style={{ marginTop: 16 }}>
+                <Form form={form} layout="vertical" initialValues={{ type: 'call' }} onFinish={(v) => addActivity.mutate({ type: v.type, body: v.body.trim() })}>
+                  <Space.Compact style={{ width: '100%' }}>
+                    <Form.Item name="type" noStyle>
+                      <Select style={{ width: 200 }} options={Object.entries(ACTIVITY_TYPES).map(([value, label]) => ({ value, label }))} />
+                    </Form.Item>
+                    <Form.Item name="body" noStyle rules={[{ required: true, message: 'Écrivez un compte rendu.' }]}>
+                      <Input placeholder="Compte rendu de l’échange, prochaine étape…" maxLength={5000} />
+                    </Form.Item>
+                    <Button type="primary" htmlType="submit" loading={addActivity.isPending}>
+                      Ajouter
+                    </Button>
+                  </Space.Compact>
+                </Form>
+                <Timeline
+                  style={{ marginTop: 24 }}
+                  items={[...l.events].reverse().map((e) => ({
+                    color: e.type === 'sla_escalated' ? 'red' : e.type === 'stage_changed' ? 'blue' : 'gray',
+                    content: (
+                      <>
+                        <Typography.Text strong>{EVENT_TYPES[e.type] ?? e.type}</Typography.Text>{' '}
+                        <Typography.Text type="secondary">
+                          · {fmtDateTime(e.createdAt)} · {e.actorId ? staff.name(e.actorId) : 'Automatique'}
+                        </Typography.Text>
+                        {e.body && <div style={{ whiteSpace: 'pre-line' }}>{e.body}</div>}
+                        {e.meta && typeof e.meta === 'object' && 'to' in e.meta && <div style={{ color: '#64748b' }}>→ {String((e.meta as { to: unknown }).to)}</div>}
+                      </>
+                    ),
+                  }))}
+                />
+              </Card>
+            </Col>
+            <Col xs={24} lg={9}>
+              <Card title="Suivi">
+                <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+                  <div>
+                    <Typography.Text type="secondary">Étape</Typography.Text>
+                    <Select
+                      style={{ width: '100%' }}
+                      value={l.stage}
+                      loading={changeStage.isPending}
+                      options={(stages.data ?? []).filter((s) => s.active).sort((a, b) => a.position - b.position).map((s) => ({ value: s.key, label: s.label }))}
+                      onChange={(key) => {
+                        const s = stages.data?.find((x) => x.key === key);
+                        if (s) setTarget(s);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <Typography.Text type="secondary">Responsable</Typography.Text>
+                    <Select
+                      style={{ width: '100%' }}
+                      allowClear
+                      placeholder="Non attribuée"
+                      value={l.assigneeId ?? undefined}
+                      loading={assign.isPending}
+                      disabled={staff.isError}
+                      options={staff.options}
+                      onChange={(v) => assign.mutate(v ?? null)}
+                    />
+                    {staff.isError && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Attribution réservée aux responsables.</Typography.Text>}
+                  </div>
+                  <div>
+                    <Typography.Text type="secondary">Délai de rappel</Typography.Text>
+                    <div>{sla === 'done' ? <Tag color="success">Contacté</Tag> : <Tag color={sla === 'late' ? 'error' : 'processing'}>Avant {fmtDateTime(l.slaDueAt)}</Tag>}</div>
+                  </div>
+                  <div>
+                    <Typography.Text type="secondary">Facturation partenaire</Typography.Text>
+                    <div>
+                      {l.invoicedAt ? (
+                        <Tag color="success">Facturée le {fmtDateTime(l.invoicedAt)}</Tag>
+                      ) : (
+                        <Popconfirm title="Marquer cette demande comme facturée ?" okText="Oui" cancelText="Non" onConfirm={() => invoiced.mutate(undefined)}>
+                          <Button size="small" loading={invoiced.isPending}>
+                            Marquer facturée
+                          </Button>
+                        </Popconfirm>
+                      )}
+                    </div>
+                  </div>
+                  {l.type === 'demande_credits' && l.requester?.id && (
+                    <Link href={`/credits?user=${l.requester.id}&nom=${encodeURIComponent(c.name)}&email=${encodeURIComponent(c.email ?? '')}`}>
+                      <Button type="primary" block>
+                        Attribuer des crédits
+                      </Button>
+                    </Link>
+                  )}
+                  <Link href="/crm">← Retour au pipeline</Link>
+                </Space>
+              </Card>
+            </Col>
+          </Row>
+        )}
+      </QueryState>
+      <StageChangeModal
+        open={!!target}
+        stage={target}
+        lostReasons={lostReasons.data ?? []}
+        pending={changeStage.isPending}
+        onCancel={() => setTarget(null)}
+        onConfirm={(v) => target && changeStage.mutate({ stage: target.key, ...v })}
+      />
+    </PageContainer>
+  );
+}

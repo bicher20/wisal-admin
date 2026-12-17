@@ -1,0 +1,94 @@
+'use client';
+
+import { Alert, Button, Form, Input } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { AuthCard } from '@/components/auth-card';
+import { api, errorMessage } from '@/lib/api';
+import { safeNext, type Me } from '@/lib/session';
+
+type Step = 'credentials' | 'totp' | 'email_otp';
+
+export function LoginForm() {
+  const router = useRouter();
+  const next = safeNext(useSearchParams().get('suite'));
+  const qc = useQueryClient();
+  const [step, setStep] = useState<Step>('credentials');
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const finish = async () => {
+    const me = await api<Me>('/api/auth/me');
+    qc.setQueryData(['me'], me);
+    if (me.kind !== 'staff') router.replace('/acces-refuse');
+    else if (!me.mfaEnabled) router.replace(`/securite?suite=${encodeURIComponent(next)}`);
+    else router.replace(next);
+  };
+
+  const run = async (fn: () => Promise<void>) => {
+    setPending(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (step !== 'credentials')
+    return (
+      <AuthCard title={step === 'totp' ? 'Code de l’application' : 'Code reçu par email'}>
+        <p style={{ color: '#475569' }}>
+          {step === 'totp'
+            ? 'Saisissez le code à 6 chiffres affiché par votre application d’authentification (ou un code de secours).'
+            : `Un code à 6 chiffres vient d’être envoyé à ${email}. Il est valable 10 minutes.`}
+        </p>
+        <Form layout="vertical" onFinish={(v: { code: string }) => run(async () => {
+          await api('/api/auth/login/verify', { body: { code: v.code.trim() } });
+          await finish();
+        })}>
+          <Form.Item name="code" label="Code" rules={[{ required: true, message: 'Saisissez le code.' }, { min: 6, message: '6 caractères minimum.' }]}>
+            <Input autoFocus inputMode={step === 'totp' ? 'text' : 'numeric'} autoComplete="one-time-code" size="large" maxLength={20} />
+          </Form.Item>
+          {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+          <Button type="primary" htmlType="submit" block size="large" loading={pending}>
+            Valider
+          </Button>
+          <Button type="link" block onClick={() => { setStep('credentials'); setError(null); }}>
+            Retour
+          </Button>
+        </Form>
+      </AuthCard>
+    );
+
+  return (
+    <AuthCard title="Connexion de l’équipe">
+      <Form
+        layout="vertical"
+        onFinish={(v: { email: string; password: string }) =>
+          run(async () => {
+            setEmail(v.email);
+            const r = await api<{ step?: 'totp' | 'email_otp' }>('/api/auth/login', { body: { email: v.email, password: v.password } });
+            if (r.step) setStep(r.step);
+            else await finish();
+          })
+        }
+      >
+        <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Adresse email valide requise.' }]}>
+          <Input size="large" autoComplete="email" autoFocus />
+        </Form.Item>
+        <Form.Item name="password" label="Mot de passe" rules={[{ required: true, message: 'Saisissez votre mot de passe.' }]}>
+          <Input.Password size="large" autoComplete="current-password" />
+        </Form.Item>
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        <Button type="primary" htmlType="submit" block size="large" loading={pending}>
+          Se connecter
+        </Button>
+      </Form>
+    </AuthCard>
+  );
+}

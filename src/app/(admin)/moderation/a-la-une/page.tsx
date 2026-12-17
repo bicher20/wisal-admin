@@ -1,0 +1,158 @@
+'use client';
+
+import { ModalForm, PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
+import { useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { env } from '@/lib/env';
+import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { RUBRICS } from '@/lib/labels';
+
+type Promotion = {
+  id: string;
+  listingId: string;
+  kind: 'sponsored' | 'editorial';
+  priority: number;
+  startsAt: string;
+  endsAt: string;
+  status: 'active' | 'paused' | 'ended';
+  note: string | null;
+  listing: { id: string; title: string; slug: string; rubric: string; city: string; status: string; expiresAt: string | null };
+  eligible: boolean;
+  live: boolean;
+  impressions: number;
+  clicks: number;
+};
+const KIND = { sponsored: { label: 'Sponsorisée', color: 'gold' }, editorial: { label: 'Sélection Wisal', color: 'blue' } } as const;
+/** Annonces publiées (Immo et Transfer) correspondant à la recherche : seules celles-ci peuvent être mises à la une. */
+async function searchListings(q?: string) {
+  const query = { q: q?.trim() || undefined, perPage: 20 };
+  const res = await Promise.all(
+    (['immo', 'transfer'] as const).map((rubric) =>
+      api<{ items: { id: string; title: string; city: string }[] }>(`/api/${rubric}/listings`, { query })
+        .then((r) => r.items.map((l) => ({ value: l.id, label: `${RUBRICS[rubric] ?? rubric} · ${l.title} — ${l.city}` })))
+        .catch(() => []),
+    ),
+  );
+  return res.flat();
+}
+
+type FormValues = { listingId: string; kind: 'sponsored' | 'editorial'; priority: number; period: [string, string]; note?: string };
+
+function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; trigger: React.ReactElement; onSaved: () => void }) {
+  const save = useAction(
+    (v: FormValues) => {
+      const body = { kind: v.kind, priority: v.priority, startsAt: dayjs(v.period[0]).toISOString(), endsAt: dayjs(v.period[1]).toISOString(), note: v.note?.trim() || (initial ? null : undefined) };
+      return initial ? api(`/api/admin/promotions/${initial.id}`, { method: 'PATCH', body }) : api('/api/admin/promotions', { body: { ...body, listingId: v.listingId.trim() } });
+    },
+    { success: 'Mise en avant enregistrée', onSuccess: onSaved },
+  );
+  return (
+    <ModalForm<FormValues>
+      title={initial ? `Mise en avant — ${initial.listing.title}` : 'Nouvelle mise en avant'}
+      trigger={trigger}
+      modalProps={{ destroyOnHidden: true }}
+      submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+      initialValues={initial ? { ...initial, note: initial.note ?? undefined, period: [initial.startsAt, initial.endsAt] } : { kind: 'editorial', priority: 5, period: [dayjs().toISOString(), dayjs().add(7, 'day').toISOString()] }}
+      onFinish={async (v) => {
+        await save.mutateAsync(v);
+        return true;
+      }}
+    >
+      {!initial && (
+        <ProFormSelect
+          name="listingId"
+          label="Annonce"
+          placeholder="Tapez quelques lettres du titre ou la ville"
+          rules={[{ required: true, message: 'Choisissez une annonce publiée.' }]}
+          showSearch
+          debounceTime={300}
+          fieldProps={{ filterOption: false, 'data-testid': 'promo-listing' } as Record<string, unknown>}
+          request={async ({ keyWords }: { keyWords?: string }) => searchListings(keyWords)}
+        />
+      )}
+      <ProFormSelect name="kind" label="Type" rules={[{ required: true }]} options={[{ value: 'sponsored', label: 'Sponsorisée (payante, affichée « Sponsorisé »)' }, { value: 'editorial', label: 'Sélection Wisal (choix éditorial)' }]} />
+      <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} />
+      <ProFormDateTimeRangePicker name="period" label="Période" rules={[{ required: true }]} />
+      <ProFormTextArea name="note" label="Note interne" fieldProps={{ maxLength: 500 }} />
+    </ModalForm>
+  );
+}
+
+/**
+ * Encart « À la une » au-dessus des résultats : 2 à 3 annonces qui respectent les filtres du visiteur,
+ * séparées du classement normal. Les annonces expirées ou retirées sortent automatiquement.
+ */
+export default function Featured() {
+  const ref = useRef<ActionType>(null);
+  const [status, setStatus] = useState<'live' | 'active' | 'paused' | 'ended'>('live');
+  const reload = () => ref.current?.reload();
+  const patch = useAction((v: { id: string; status: 'active' | 'paused' | 'ended' }) => api(`/api/admin/promotions/${v.id}`, { method: 'PATCH', body: { status: v.status } }), { success: 'Mise à jour', onSuccess: reload });
+  const del = useAction((id: string) => api(`/api/admin/promotions/${id}`, { method: 'DELETE' }), { success: 'Supprimée', onSuccess: reload });
+  return (
+    <PageContainer title="Annonces à la une" content={<Typography.Text type="secondary">Encart séparé des résultats : le tri choisi par le visiteur (prix, date) n’est jamais modifié.</Typography.Text>}>
+      <ProTable<Promotion>
+        actionRef={ref}
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        params={{ status }}
+        toolBarRender={() => [
+          <Segmented key="s" value={status} onChange={(v) => setStatus(v as typeof status)} options={[{ value: 'live', label: 'En diffusion' }, { value: 'active', label: 'Actives' }, { value: 'paused', label: 'En pause' }, { value: 'ended', label: 'Terminées' }]} />,
+          <PromotionForm key="n" trigger={<Button type="primary">Nouvelle mise en avant</Button>} onSaved={reload} />,
+        ]}
+        request={async (params) => {
+          const pageSize = params.pageSize ?? 50;
+          const offset = ((params.current ?? 1) - 1) * pageSize;
+          const r = await api<{ items: Promotion[]; total: number }>('/api/admin/promotions', { query: status === 'live' ? { live: 'true', limit: pageSize, offset } : { status, limit: pageSize, offset } });
+          return { data: r.items, total: r.total, success: true };
+        }}
+        pagination={{ pageSize: 50, showSizeChanger: false }}
+        columns={[
+          {
+            title: 'Annonce',
+            dataIndex: 'listing',
+            render: (_, p) => (
+              <Space orientation="vertical" size={0}>
+                <a href={`${env.NEXT_PUBLIC_SITE_URL}/${p.listing.rubric}/annonce/${p.listing.slug}`} target="_blank" rel="noreferrer">
+                  {p.listing.title}
+                </a>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {RUBRICS[p.listing.rubric] ?? p.listing.rubric} · {p.listing.city}
+                </Typography.Text>
+              </Space>
+            ),
+          },
+          { title: 'Type', dataIndex: 'kind', render: (_, p) => <Tag color={KIND[p.kind].color}>{KIND[p.kind].label}</Tag> },
+          { title: 'Priorité', dataIndex: 'priority', width: 80 },
+          { title: 'Période', dataIndex: 'startsAt', render: (_, p) => `${fmtDateTime(p.startsAt)} → ${fmtDateTime(p.endsAt)}` },
+          {
+            title: 'Diffusion',
+            dataIndex: 'live',
+            render: (_, p) =>
+              p.live ? <Tag color="success">En ligne</Tag> : !p.eligible ? <Tooltip title="Annonce expirée ou non publiée : retirée automatiquement de l’encart"><Tag color="warning">Inéligible</Tag></Tooltip> : <Tag>{p.status === 'paused' ? 'En pause' : p.status === 'ended' ? 'Terminée' : 'Programmée'}</Tag>,
+          },
+          { title: 'Affichages', dataIndex: 'impressions', render: (_, p) => fmtNumber(p.impressions) },
+          { title: 'Clics', dataIndex: 'clicks', render: (_, p) => `${fmtNumber(p.clicks)}${p.impressions ? ` (${((p.clicks / p.impressions) * 100).toFixed(1)} %)` : ''}` },
+          {
+            title: '',
+            valueType: 'option',
+            render: (_, p) => [
+              <PromotionForm key="e" initial={p} trigger={<a>Modifier</a>} onSaved={reload} />,
+              p.status === 'active' ? <a key="p" onClick={() => patch.mutate({ id: p.id, status: 'paused' })}>Pause</a> : p.status === 'paused' ? <a key="r" onClick={() => patch.mutate({ id: p.id, status: 'active' })}>Reprendre</a> : null,
+              p.status !== 'ended' && (
+                <Popconfirm key="x" title="Arrêter cette mise en avant ?" okText="Arrêter" cancelText="Annuler" onConfirm={() => patch.mutateAsync({ id: p.id, status: 'ended' })}>
+                  <a>Arrêter</a>
+                </Popconfirm>
+              ),
+              <Popconfirm key="d" title="Supprimer définitivement (statistiques comprises) ?" okText="Supprimer" okButtonProps={{ danger: true }} cancelText="Annuler" onConfirm={() => del.mutateAsync(p.id)}>
+                <a style={{ color: '#cf1322' }}>Supprimer</a>
+              </Popconfirm>,
+            ],
+          },
+        ]}
+      />
+    </PageContainer>
+  );
+}

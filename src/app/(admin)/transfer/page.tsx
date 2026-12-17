@@ -1,0 +1,127 @@
+'use client';
+
+import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { Alert, Button, Popconfirm, Segmented, Space, Tabs, Tag, Typography } from 'antd';
+import Link from 'next/link';
+import { useRef, useState } from 'react';
+import { api } from '@/lib/api';
+import { fmtDateTime, fmtMad } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { ACCESS_REQUEST_STATUS, ACCOUNT_TYPES, LISTING_STATUS } from '@/lib/labels';
+import { pageQuery, pageResult } from '@/lib/table';
+import type { ModListing } from '@/lib/types';
+
+type AccessRequest = {
+  id: string;
+  listingId: string;
+  listingTitle: string;
+  status: keyof typeof ACCESS_REQUEST_STATUS;
+  message: string | null;
+  ndaVersion: string | null;
+  ndaAcceptedAt: string | null;
+  createdAt: string;
+  buyer: { id: string; firstName: string; lastName: string; accountType: string };
+};
+
+function Requests() {
+  const ref = useRef<ActionType>(null);
+  const [status, setStatus] = useState<AccessRequest['status']>('requested');
+  const review = useAction((v: { id: string; decision: 'prequalify' | 'decline' }) => api(`/api/admin/transfer/access-requests/${v.id}`, { body: { decision: v.decision } }), {
+    success: (r) => ((r as { status?: string }).status === 'prequalified' ? 'Pré-qualifiée : le cédant est prévenu' : 'Demande refusée'),
+    invalidate: [['overview']],
+    onSuccess: () => ref.current?.reload(),
+  });
+  return (
+    <ProTable<AccessRequest>
+      actionRef={ref}
+      rowKey="id"
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      params={{ status }}
+      headerTitle={<Typography.Text type="secondary">Parcours : demande et accord de confidentialité → pré-qualification Wisal → accord du cédant → accès à la data room.</Typography.Text>}
+      toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(v as typeof status)} options={Object.entries(ACCESS_REQUEST_STATUS).map(([value, v]) => ({ value, label: v.label }))} />]}
+      request={async () => ({ data: (await api<{ items: AccessRequest[] }>('/api/admin/transfer/access-requests', { query: { status } })).items, success: true })}
+      pagination={{ pageSize: 20 }}
+      expandable={{ expandedRowRender: (r) => <Typography.Paragraph style={{ whiteSpace: 'pre-line', margin: 0 }}>{r.message || 'Pas de message.'}</Typography.Paragraph> }}
+      columns={[
+        { title: 'Repreneur', dataIndex: 'buyer', render: (_, r) => `${r.buyer.firstName} ${r.buyer.lastName}` },
+        { title: 'Profil', dataIndex: 'accountType', render: (_, r) => ACCOUNT_TYPES[r.buyer.accountType] ?? r.buyer.accountType },
+        { title: 'Dossier', dataIndex: 'listingTitle', ellipsis: true },
+        { title: 'Confidentialité', dataIndex: 'ndaAcceptedAt', render: (_, r) => (r.ndaAcceptedAt ? <Tag color="success">Signé ({r.ndaVersion})</Tag> : <Tag>Non signé</Tag>) },
+        { title: 'Statut', dataIndex: 'status', render: (_, r) => <Tag color={ACCESS_REQUEST_STATUS[r.status]?.color}>{ACCESS_REQUEST_STATUS[r.status]?.label}</Tag> },
+        { title: 'Reçue le', dataIndex: 'createdAt', render: (_, r) => fmtDateTime(r.createdAt) },
+        {
+          title: '',
+          valueType: 'option',
+          width: 230,
+          render: (_, r) =>
+            r.status === 'requested'
+              ? [
+                  <Space key="a">
+                    <Button size="small" type="primary" onClick={() => review.mutate({ id: r.id, decision: 'prequalify' })}>
+                      Pré-qualifier
+                    </Button>
+                    <Popconfirm title="Refuser l’accès à ce dossier ?" okText="Refuser" cancelText="Annuler" onConfirm={() => review.mutateAsync({ id: r.id, decision: 'decline' })}>
+                      <Button size="small" danger>
+                        Refuser
+                      </Button>
+                    </Popconfirm>
+                  </Space>,
+                ]
+              : [],
+        },
+      ]}
+    />
+  );
+}
+
+function Dossiers() {
+  const [status, setStatus] = useState<string>('published');
+  return (
+    <ProTable<ModListing>
+      rowKey="id"
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      params={{ status }}
+      toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={['pending_review', 'published', 'rejected', 'archived'].map((s) => ({ value: s, label: LISTING_STATUS[s]!.label }))} />]}
+      request={async (params) => {
+        const p = pageQuery(params);
+        const items = (await api<{ items: ModListing[] }>('/api/admin/moderation/listings', { query: { status, rubric: 'transfer', limit: p.limit, offset: p.offset } })).items;
+        return pageResult(items, p.current, p.pageSize);
+      }}
+      pagination={{ pageSize: 20, showSizeChanger: false }}
+      columns={[
+        { title: 'Dossier', dataIndex: 'title', ellipsis: true },
+        { title: 'Ville', dataIndex: 'city' },
+        { title: 'Prix demandé', dataIndex: 'price', render: (_, l) => fmtMad(l.price) },
+        { title: 'Mise à jour', dataIndex: 'updatedAt', render: (_, l) => fmtDateTime(l.updatedAt) },
+        { title: '', valueType: 'option', render: () => [<Link key="m" href="/moderation/annonces">Modérer</Link>] },
+      ]}
+    />
+  );
+}
+
+export default function TransferAdmin() {
+  return (
+    <PageContainer title="Transfer — cessions de cabinets">
+      <Tabs
+        items={[
+          { key: 'req', label: 'Demandes d’accès aux dossiers', children: <Requests /> },
+          { key: 'dossiers', label: 'Dossiers de cession', children: <Dossiers /> },
+          {
+            key: 'dataroom',
+            label: 'Data rooms',
+            children: (
+              <Alert
+                type="info"
+                showIcon
+                title="Les pièces des data rooms sont déposées par les cédants"
+                description="L’équipe valide l’accès des repreneurs (onglet Demandes). La consultation des pièces par l’équipe depuis l’administration nécessite une route d’API dédiée, prévue dans une prochaine version."
+              />
+            ),
+          },
+        ]}
+      />
+    </PageContainer>
+  );
+}

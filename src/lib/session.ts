@@ -1,0 +1,48 @@
+'use client';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, resetCsrf } from './api';
+
+export type Me = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  phone: string | null;
+  kind: 'customer' | 'staff';
+  accountType: string;
+  mfaEnabled: boolean;
+};
+
+/** Utilisateur connecté ; null si personne (les cookies httpOnly sont lus par l'API seulement). */
+export function useMe() {
+  return useQuery({
+    queryKey: ['me'],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await api<Me>('/api/auth/me');
+      } catch (e) {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
+        throw e;
+      }
+    },
+  });
+}
+
+export function useLogout() {
+  const qc = useQueryClient();
+  return async () => {
+    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    resetCsrf();
+    qc.clear();
+    window.location.assign('/connexion');
+  };
+}
+
+/** Chemin interne uniquement pour la redirection après connexion. */
+export function safeNext(v: string | null | undefined, fallback = '/'): string {
+  if (!v || !v.startsWith('/') || v.startsWith('//') || v.startsWith('/\\')) return fallback;
+  return v;
+}
