@@ -4,7 +4,7 @@ import { Alert, Button, Form, Input, Spin, Steps, Typography } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { safeNext, useMe } from '@/lib/session';
@@ -22,6 +22,9 @@ export function MfaSetup() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Une seule préparation par affichage : chaque appel génère une nouvelle clé côté API, et React StrictMode
+  // rejoue les effets en développement (deux clés, l'affichée n'était plus celle attendue → « Code invalide »).
+  const setupRequested = useRef(false);
 
   useEffect(() => {
     if (isPending) return;
@@ -30,7 +33,8 @@ export function MfaSetup() {
   }, [isPending, me, codes, next, router]);
 
   useEffect(() => {
-    if (!me || me.mfaEnabled || setup) return;
+    if (!me || me.mfaEnabled || setup || setupRequested.current) return;
+    setupRequested.current = true;
     api<{ secret: string; otpauthUri: string }>('/api/auth/mfa/setup', { method: 'POST' })
       .then(async (r) => setSetup({ secret: r.secret, qr: await QRCode.toDataURL(r.otpauthUri, { margin: 1, width: 220 }) }))
       .catch((e) => setError(e instanceof ApiError ? e.message : errorMessage(e)));
