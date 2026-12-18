@@ -128,7 +128,7 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
             </Space>
           )}
         </Form.List>
-        <Form.Item name="featured" label="Mise en avant sur l’accueil Media" valuePropName="checked" style={{ marginTop: 16 }}>
+        <Form.Item name="featured" label="Mise en avant sur l’accueil des actualités" valuePropName="checked" style={{ marginTop: 16 }}>
           <Switch />
         </Form.Item>
         <Space>
