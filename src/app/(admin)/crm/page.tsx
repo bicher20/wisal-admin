@@ -16,6 +16,7 @@ import { useAction } from '@/lib/hooks';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { Lead, Stage } from '@/lib/types';
+import { ExampleTag } from '@/components/example-tag';
 
 function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, data: { lead } });
@@ -46,6 +47,7 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
           <Space size={4} wrap>
             <Tag>{LEAD_RUBRICS[lead.rubric] ?? lead.rubric}</Tag>
             {c.guest && <Tag color="gold">Sans compte</Tag>}
+            <ExampleTag row={lead} />
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {lead.reference} · {fromNow(lead.createdAt)} · {assignee}

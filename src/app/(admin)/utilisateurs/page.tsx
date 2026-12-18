@@ -10,6 +10,7 @@ import { useAction } from '@/lib/hooks';
 import { ACCOUNT_TYPES, USER_STATUS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { AdminUser } from '@/lib/users';
+import { ExampleTag } from '@/components/example-tag';
 
 /** Comptes du site : recherche, filtres, désactivation motivée (réservé aux super admins). */
 export default function Users() {
@@ -47,7 +48,7 @@ export default function Users() {
         columns={[
           { title: 'Recherche', dataIndex: 'q', hideInTable: true, fieldProps: { placeholder: 'Nom, email, téléphone' } },
           { title: 'Nom', dataIndex: 'lastName', search: false, render: (_, u) => fullName(u) },
-          { title: 'Email', dataIndex: 'email', search: false, copyable: true },
+          { title: 'Email', dataIndex: 'email', search: false, copyable: true, render: (dom, u) => <>{dom}<ExampleTag row={u} /></> },
           { title: 'Téléphone', dataIndex: 'phone', search: false },
           { title: 'Profil', dataIndex: 'accountType', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(ACCOUNT_TYPES).map(([k, v]) => [k, { text: v }])), render: (_, u) => ACCOUNT_TYPES[u.accountType] ?? u.accountType },
           { title: 'Type', dataIndex: 'kind', valueType: 'select', valueEnum: { customer: { text: 'Client' }, staff: { text: 'Équipe' } }, render: (_, u) => (u.kind === 'staff' ? <Tag color="blue">Équipe</Tag> : 'Client') },

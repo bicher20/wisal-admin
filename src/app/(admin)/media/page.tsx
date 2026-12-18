@@ -11,6 +11,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { ExampleTag } from '@/components/example-tag';
 
 type MediaCategory = { id: string; slug: string; name: string; description: string | null; sortOrder: number; count: number };
 type Page = { id: string; type: string; slug: string; title: string; status: string; updatedAt: string; publishedAt?: string | null };
@@ -166,7 +167,7 @@ function Articles() {
         pagination={{ pageSize: 20, showSizeChanger: false }}
         onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
         columns={[
-          { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, p) => <a>{p.title}</a> },
+          { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, p) => <><a>{p.title}</a><ExampleTag row={p} /></> },
           { title: 'Statut', dataIndex: 'status', width: 120, render: (_, p) => (p.status === 'published' ? <Tag color="success">Publié</Tag> : p.status === 'scheduled' ? <Tag color="blue">Programmé</Tag> : <Tag>Brouillon</Tag>) },
           { title: 'Mise à jour', dataIndex: 'updatedAt', width: 160, render: (_, p) => fmtDateTime(p.updatedAt) },
         ]}

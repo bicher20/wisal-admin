@@ -11,6 +11,7 @@ import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { CONDITIONS, PRICE_MODES, PRODUCT_STATUS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
+import { ExampleTag } from '@/components/example-tag';
 
 function Products() {
   const sp = useSearchParams();
@@ -60,7 +61,10 @@ function Products() {
           search: false,
           render: (_, p) => (
             <Space orientation="vertical" size={0}>
-              <Typography.Text strong>{p.name}</Typography.Text>
+              <Typography.Text strong>
+                {p.name}
+                <ExampleTag row={p} />
+              </Typography.Text>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {[p.brand, p.model, p.sku].filter(Boolean).join(' · ')}
               </Typography.Text>

@@ -11,6 +11,7 @@ import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { pageQuery, pageResult } from '@/lib/table';
+import { ExampleTag } from '@/components/example-tag';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   pending_review: { label: 'À modérer', color: 'gold' },
@@ -256,7 +257,7 @@ function Courses() {
         pagination={{ pageSize: 20, showSizeChanger: false }}
         onRow={(c) => ({ onClick: () => setOpen(c), style: { cursor: 'pointer' } })}
         columns={[
-          { title: 'Formation', dataIndex: 'title', ellipsis: true, render: (_, c) => <a>{c.title}</a> },
+          { title: 'Formation', dataIndex: 'title', ellipsis: true, render: (_, c) => <><a>{c.title}</a><ExampleTag row={c} /></> },
           { title: 'Organisme', dataIndex: 'organizationName', width: 220, render: (_, c) => <Space>{c.organizationName}{c.organizationVerified && <Tag color="success">Vérifié</Tag>}</Space> },
           { title: 'Format', dataIndex: 'format', width: 150, render: (_, c) => FORMATS[c.format] ?? c.format },
           { title: 'Soumise le', dataIndex: 'submittedAt', width: 150, render: (_, c) => fmtDateTime(c.submittedAt) },

@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { CMS_TYPES } from '@/lib/labels';
+import { ExampleTag } from '@/components/example-tag';
 
 /** Pages, articles, guides, FAQ, pages ville et pages légales du site. */
 export default function CmsPages() {
@@ -55,7 +56,7 @@ export default function CmsPages() {
         }}
         pagination={{ pageSize: 25 }}
         columns={[
-          { title: 'Titre', dataIndex: 'title', render: (_, p) => <Link href={`/cms/pages/${p.id}`}>{p.title}</Link> },
+          { title: 'Titre', dataIndex: 'title', render: (_, p) => <><Link href={`/cms/pages/${p.id}`}>{p.title}</Link><ExampleTag row={p} /></> },
           { title: 'Type', dataIndex: 'type', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(CMS_TYPES).map(([k, v]) => [k, { text: v }])) },
           { title: 'Adresse', dataIndex: 'slug', search: false },
           { title: 'Statut', dataIndex: 'status', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(CMS_STATUS).map(([k, v]) => [k, { text: v.label }])), render: (_, p) => <Tag color={CMS_STATUS[p.status]?.color}>{CMS_STATUS[p.status]?.label ?? p.status}{p.status === 'scheduled' && p.publishAt ? ` · ${fmtDateTime(p.publishAt)}` : ''}</Tag> },

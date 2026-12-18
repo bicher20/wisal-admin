@@ -23,6 +23,7 @@ import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents } from '@/lib/rubrics';
+import { ExampleTag } from '@/components/example-tag';
 
 type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; vatRateBp?: number; variants?: VariantForm[] };
 
@@ -255,7 +256,7 @@ export default function SupplyProducts() {
         pagination={{ pageSize: 50, showSizeChanger: false }}
         onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
         columns={[
-          { title: 'Produit', dataIndex: 'name', ellipsis: true, render: (_, p) => <Space><a>{p.name}</a>{p.featured && <Tag color="blue">Mis en avant</Tag>}</Space> },
+          { title: 'Produit', dataIndex: 'name', ellipsis: true, render: (_, p) => <Space><a>{p.name}</a>{p.featured && <Tag color="blue">Mis en avant</Tag>}<ExampleTag row={p} /></Space> },
           { title: 'Marque', dataIndex: 'brand', width: 140 },
           { title: 'Catégorie', dataIndex: 'categoryId', width: 200, render: (_, p) => catName(p.categoryId) },
           { title: 'Prix', key: 'price', width: 150, render: (_, p) => { const prices = p.variants.map((v) => v.priceCents); return prices.length ? (Math.min(...prices) === Math.max(...prices) ? fmtCents(prices[0]) : `dès ${fmtCents(Math.min(...prices))}`) : '—'; } },

@@ -11,6 +11,7 @@ import { env } from '@/lib/env';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { pageQuery } from '@/lib/table';
+import { ExampleTag } from '@/components/example-tag';
 
 type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string };
 type DirectoryLab = { id: string; slug: string; name: string; city: string | null; verified: boolean };
@@ -103,7 +104,7 @@ function Directory() {
       }}
       pagination={{ pageSize: 24, showSizeChanger: false }}
       columns={[
-        { title: 'Laboratoire', dataIndex: 'name', render: (_, l) => <a href={`${env.NEXT_PUBLIC_SITE_URL}/lab/${l.slug}`} target="_blank" rel="noreferrer">{l.name}</a> },
+        { title: 'Laboratoire', dataIndex: 'name', render: (_, l) => <><a href={`${env.NEXT_PUBLIC_SITE_URL}/lab/${l.slug}`} target="_blank" rel="noreferrer">{l.name}</a><ExampleTag row={l} /></> },
         { title: 'Ville', dataIndex: 'city', width: 160 },
         { title: 'Badge', dataIndex: 'verified', width: 120, render: (_, l) => (l.verified ? <Tag color="success">Vérifié</Tag> : <Tag>Non vérifié</Tag>) },
       ]}

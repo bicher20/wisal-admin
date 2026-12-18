@@ -10,6 +10,7 @@ import { useAction } from '@/lib/hooks';
 import { LISTING_STATUS, RUBRICS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
+import { ExampleTag } from '@/components/example-tag';
 
 const STATUSES = ['pending_review', 'published', 'rejected', 'expired', 'archived', 'draft'] as const;
 
@@ -130,7 +131,7 @@ export function ListingsModeration({ title = 'Modération des annonces', fixedRu
         pagination={{ pageSize: 20, showSizeChanger: false }}
         onRow={(l) => ({ onClick: () => setOpen(l), style: { cursor: 'pointer' } })}
         columns={[
-          { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, l) => <a>{l.title}</a> },
+          { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, l) => <><a>{l.title}</a><ExampleTag row={l} /></> },
           { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, l) => RUBRICS[l.rubric] ?? l.rubric },
           { title: 'Ville', dataIndex: 'city', width: 140 },
           { title: 'Prix', dataIndex: 'price', width: 140, render: (_, l) => fmtMad(l.price) },

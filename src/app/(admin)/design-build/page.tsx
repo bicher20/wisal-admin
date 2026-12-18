@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { ExampleTag } from '@/components/example-tag';
 
 const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 type Rubric = keyof typeof RUBRIC;
@@ -338,7 +339,7 @@ function Candidates() {
         { title: 'Recherche', dataIndex: 'q', hideInTable: true },
         { title: 'Ville', dataIndex: 'city', hideInTable: true },
         { title: 'Vérifiés seulement', dataIndex: 'verified', hideInTable: true, valueType: 'switch' },
-        { title: 'Professionnel', dataIndex: 'name', search: false, render: (_, c) => <Space><a href={`${env.NEXT_PUBLIC_SITE_URL}/${rubric ?? 'design'}/pro/${c.slug}`} target="_blank" rel="noreferrer">{c.name}</a>{c.verified && <Tag color="success">Vérifié</Tag>}</Space> },
+        { title: 'Professionnel', dataIndex: 'name', search: false, render: (_, c) => <Space><a href={`${env.NEXT_PUBLIC_SITE_URL}/${rubric ?? 'design'}/pro/${c.slug}`} target="_blank" rel="noreferrer">{c.name}</a>{c.verified && <Tag color="success">Vérifié</Tag>}<ExampleTag row={c} /></Space> },
         { title: 'Accroche', dataIndex: 'headline', search: false, ellipsis: true },
         { title: 'Villes', dataIndex: 'cities', search: false, render: (_, c) => c.cities.slice(0, 4).join(', ') },
       ]}
@@ -408,7 +409,7 @@ function Inspirations() {
       pagination={{ pageSize: 20, showSizeChanger: false }}
       columns={[
         { title: 'Photo', dataIndex: 'image', width: 110, render: (_, i) => (i.image ? <Image src={i.image.small} alt={i.title} width={88} height={60} style={{ objectFit: 'cover', borderRadius: 6 }} preview={{ src: i.image.large }} /> : <Tag color="warning">Sans photo</Tag>) },
-        { title: 'Titre', dataIndex: 'title', ellipsis: true },
+        { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, i) => <>{i.title}<ExampleTag row={i} /></> },
         { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, i) => RUBRIC[i.rubric] },
         { title: 'Étiquettes', dataIndex: 'tags', render: (_, i) => i.tags.map((t) => <Tag key={t}>{t}</Tag>) },
         { title: 'Ordre', dataIndex: 'position', width: 70 },

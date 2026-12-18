@@ -8,6 +8,7 @@ import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { ExampleTag } from '@/components/example-tag';
 
 const KINDS: Record<string, string> = { fair: 'Salon / forum', open_day: 'Journée portes ouvertes', congress: 'Congrès / journée scientifique', workshop: 'Atelier', other: 'Autre' };
 const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: { label: 'Brouillon', color: 'default' }, published: { label: 'Publié', color: 'success' }, archived: { label: 'Archivé', color: 'default' } };
@@ -67,7 +68,7 @@ function CampusEvents() {
       request={async () => ({ data: (await api<{ items: CampusEvent[] }>('/api/admin/campus/events')).items, success: true })}
       pagination={{ pageSize: 20, showSizeChanger: false }}
       columns={[
-        { title: 'Titre', dataIndex: 'title', ellipsis: true },
+        { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, e) => <>{e.title}<ExampleTag row={e} /></> },
         { title: 'Type', dataIndex: 'kind', width: 190, render: (_, e) => KINDS[e.kind] ?? e.kind },
         { title: 'Ville', dataIndex: 'city', width: 130 },
         { title: 'Début', dataIndex: 'startsAt', width: 150, render: (_, e) => fmtDateTime(e.startsAt) },
