@@ -2,13 +2,14 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Input, Segmented, Space, Steps, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { pageQuery } from '@/lib/table';
 
 type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string };
 type DirectoryLab = { id: string; slug: string; name: string; city: string | null; verified: boolean };
@@ -53,10 +54,11 @@ function Verification() {
       params={{ status }}
       headerTitle="Laboratoires inscrits"
       toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(v as keyof typeof STATUS)} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />]}
-      request={async () => {
-        // L'API ne filtre pas encore par type de structure : on lit les 100 dernières et on garde les laboratoires.
-        const items = (await api<{ items: Org[] }>('/api/admin/organizations', { query: { status, limit: 100, offset: 0 } })).items;
-        return { data: items.filter((o) => o.type === 'lab'), success: true };
+      request={async (params) => {
+        // Filtre côté API (type = lab) et nombre total : pagination complète
+        const p = pageQuery(params);
+        const r = await api<{ items: Org[]; total: number }>('/api/admin/organizations', { query: { status, type: 'lab', limit: p.limit, offset: p.offset } });
+        return { data: r.items, success: true, total: r.total };
       }}
       pagination={{ pageSize: 25, showSizeChanger: false }}
       columns={[
@@ -108,64 +110,91 @@ function Directory() {
   );
 }
 
+type StaffOrder = { id: string; reference: string; workTypeLabel: string; status: string; statusLabel: string; dueDate: string | null; createdAt: string; updatedAt: string; lab: { id: string; name: string; city: string | null; verified: boolean }; dentistName: string };
+const ORDER_FILTERS: Record<string, string> = { open: 'En cours', ...STEPS };
+
 /**
- * Consultation d'un bon de travail en lecture seule (droit « équipe » de l'API) : jamais de nom de patient,
- * seulement la référence interne du cabinet. Les messages entre cabinet et laboratoire ne sont pas visibles.
+ * Bons de travail (droit « supervision Lab » de l'API, modération) : liste sans référence patient ni notes cliniques.
+ * Le détail d'un bon reste en lecture seule ; les messages entre cabinet et laboratoire ne sont pas visibles.
  */
-function OrderLookup() {
-  const [id, setId] = useState('');
-  const [query, setQuery] = useState<string | null>(null);
-  const q = useQuery({ queryKey: ['lab-order', query], enabled: !!query, retry: false, queryFn: () => api<OrderDetail>(`/api/lab/orders/${query}`) });
+function OrdersList() {
+  const [status, setStatus] = useState<string | undefined>('open');
+  const [labId, setLabId] = useState<string | undefined>();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const labs = useQuery({ queryKey: ['lab-orgs-approved'], queryFn: async () => (await api<{ items: Org[] }>('/api/admin/organizations', { query: { status: 'approved', type: 'lab', limit: 100, offset: 0 } })).items });
   return (
-    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-      <Alert
-        type="info"
-        showIcon
-        title="Consultation en lecture seule"
-        description="L’API n’expose pas encore de liste des bons pour l’équipe. Saisissez l’identifiant d’un bon (fourni par le cabinet ou le laboratoire, ou lu dans le journal d’audit) pour le consulter. Aucune donnée patient au-delà de la référence pseudonyme."
+    <>
+      <ProTable<StaffOrder>
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        headerTitle="Bons de travail"
+        params={{ status, labId, q }}
+        toolBarRender={() => [
+          <Input.Search key="q" allowClear placeholder="Référence du bon ou laboratoire" style={{ width: 240 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
+          <Select key="l" allowClear showSearch optionFilterProp="label" placeholder="Tous les laboratoires" style={{ width: 220 }} value={labId} onChange={setLabId} options={(labs.data ?? []).map((l) => ({ value: l.id, label: l.name }))} />,
+          <Select key="s" allowClear placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(ORDER_FILTERS).map(([value, label]) => ({ value, label }))} />,
+        ]}
+        request={async (params) => {
+          const r = await api<{ items: StaffOrder[]; total: number }>('/api/admin/lab/orders', { query: { status, labOrganizationId: labId, q: q || undefined, page: params.current ?? 1, pageSize: params.pageSize ?? 20 } });
+          return { data: r.items, success: true, total: r.total };
+        }}
+        pagination={{ defaultPageSize: 20, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: (t) => `${t} bon${t > 1 ? 's' : ''}` }}
+        onRow={(o) => ({ onClick: () => setOpen(o.id), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: 'Bon', dataIndex: 'reference', width: 150, render: (_, o) => <a>{o.reference}</a> },
+          { title: 'Travail', dataIndex: 'workTypeLabel', ellipsis: true },
+          { title: 'Laboratoire', dataIndex: ['lab', 'name'], ellipsis: true, render: (_, o) => <Space>{o.lab.name}{o.lab.verified && <Tag color="success">Vérifié</Tag>}</Space> },
+          { title: 'Praticien', dataIndex: 'dentistName', width: 180 },
+          { title: 'Étape', dataIndex: 'status', width: 140, render: (_, o) => <Tag color={o.status === 'cancelled' ? 'default' : o.status === 'delivered' ? 'success' : 'processing'}>{STEPS[o.status] ?? o.statusLabel}</Tag> },
+          { title: 'Échéance', dataIndex: 'dueDate', width: 120, render: (_, o) => fmtDate(o.dueDate) },
+          { title: 'Mis à jour', dataIndex: 'updatedAt', width: 150, render: (_, o) => fmtDateTime(o.updatedAt) },
+        ]}
       />
-      <Space.Compact style={{ maxWidth: 520 }}>
-        <Input placeholder="Identifiant du bon (UUID)" value={id} onChange={(e) => setId(e.target.value.trim())} onPressEnter={() => setQuery(id || null)} />
-        <Button type="primary" disabled={!/^[0-9a-f-]{36}$/i.test(id)} onClick={() => setQuery(id)}>
-          Consulter
-        </Button>
-      </Space.Compact>
-      {query && (
-        <QueryState isPending={q.isPending} error={q.error}>
-          {q.data && (
-            <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-              <Descriptions
-                bordered
-                size="small"
-                column={2}
-                items={[
-                  { key: 'r', label: 'Bon', children: <Typography.Text code>{q.data.order.reference}</Typography.Text> },
-                  { key: 'p', label: 'Référence patient (cabinet)', children: q.data.order.patientRef },
-                  { key: 'w', label: 'Travail', children: q.data.order.workTypeLabel },
-                  { key: 't', label: 'Dents (FDI)', children: q.data.order.teeth.join(', ') || '—' },
-                  { key: 'm', label: 'Matériau', children: q.data.order.materialLabel ?? '—' },
-                  { key: 's', label: 'Teinte', children: [q.data.order.shadeSystem, q.data.order.shade].filter(Boolean).join(' ') || '—' },
-                  { key: 'd', label: 'Échéance', children: fmtDate(q.data.order.dueDate) },
-                  { key: 'st', label: 'Étape', children: <Tag>{q.data.order.statusLabel ?? STEPS[q.data.order.status] ?? q.data.order.status}</Tag> },
-                  { key: 'l', label: 'Laboratoire', children: q.data.lab ? [q.data.lab.name, q.data.lab.city].filter(Boolean).join(', ') : '—' },
-                  { key: 'dn', label: 'Praticien', children: q.data.dentist?.name ?? '—' },
-                  ...(q.data.order.cancelReason ? [{ key: 'c', label: 'Motif d’annulation', children: q.data.order.cancelReason }] : []),
-                ]}
-              />
-              {q.data.events.length > 0 && (
-                <Steps
-                  orientation="vertical"
-                  size="small"
-                  current={q.data.events.length - 1}
-                  items={q.data.events.map((e) => ({ title: STEPS[e.status] ?? e.status, description: [fmtDateTime(e.createdAt), e.note].filter(Boolean).join(' — ') }))}
-                />
-              )}
-              <Typography.Text type="secondary">{(q.data.files ?? []).length} fichier(s) joint(s) — téléchargement réservé au cabinet et au laboratoire.</Typography.Text>
-            </Space>
+      <Drawer open={!!open} onClose={() => setOpen(null)} size={640} title="Bon de travail (lecture seule)" destroyOnHidden>
+        {open && <OrderDetailView id={open} />}
+      </Drawer>
+    </>
+  );
+}
+
+function OrderDetailView({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['lab-order', id], retry: false, queryFn: () => api<OrderDetail>(`/api/lab/orders/${id}`) });
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {q.data && (
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+          <Descriptions
+            bordered
+            size="small"
+            column={1}
+            items={[
+              { key: 'r', label: 'Bon', children: <Typography.Text code copyable>{q.data.order.reference}</Typography.Text> },
+              { key: 'p', label: 'Référence patient (cabinet)', children: q.data.order.patientRef },
+              { key: 'w', label: 'Travail', children: q.data.order.workTypeLabel },
+              { key: 't', label: 'Dents (FDI)', children: q.data.order.teeth.join(', ') || '—' },
+              { key: 'm', label: 'Matériau', children: q.data.order.materialLabel ?? '—' },
+              { key: 's', label: 'Teinte', children: [q.data.order.shadeSystem, q.data.order.shade].filter(Boolean).join(' ') || '—' },
+              { key: 'd', label: 'Échéance', children: fmtDate(q.data.order.dueDate) },
+              { key: 'st', label: 'Étape', children: <Tag>{q.data.order.statusLabel ?? STEPS[q.data.order.status] ?? q.data.order.status}</Tag> },
+              { key: 'l', label: 'Laboratoire', children: q.data.lab ? [q.data.lab.name, q.data.lab.city].filter(Boolean).join(', ') : '—' },
+              { key: 'dn', label: 'Praticien', children: q.data.dentist?.name ?? '—' },
+              ...(q.data.order.cancelReason ? [{ key: 'c', label: 'Motif d’annulation', children: q.data.order.cancelReason }] : []),
+            ]}
+          />
+          {q.data.events.length > 0 && (
+            <Steps
+              orientation="vertical"
+              size="small"
+              current={q.data.events.length - 1}
+              items={q.data.events.map((e) => ({ title: STEPS[e.status] ?? e.status, description: [fmtDateTime(e.createdAt), e.note].filter(Boolean).join(' — ') }))}
+            />
           )}
-        </QueryState>
+          <Typography.Text type="secondary">{(q.data.files ?? []).length} fichier(s) joint(s) — téléchargement réservé au cabinet et au laboratoire.</Typography.Text>
+        </Space>
       )}
-    </Space>
+    </QueryState>
   );
 }
 
@@ -178,7 +207,7 @@ export default function LabAdmin() {
         items={[
           { key: 'verif', label: 'Vérification', children: <Verification /> },
           { key: 'annuaire', label: 'Annuaire', children: <Directory /> },
-          { key: 'bons', label: 'Bons de travail', children: <OrderLookup /> },
+          { key: 'bons', label: 'Bons de travail', children: <OrdersList /> },
         ]}
       />
     </PageContainer>

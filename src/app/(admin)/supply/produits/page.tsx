@@ -16,7 +16,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Image, Space, Table, Tag, Typography, Upload } from 'antd';
 import { useRef, useState } from 'react';
-import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm } from '@/components/supply/api';
+import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
 import { api, errorMessage } from '@/lib/api';
 import { env } from '@/lib/env';
@@ -24,7 +24,7 @@ import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents } from '@/lib/rubrics';
 
-type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; variants?: VariantForm[] };
+type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; vatRateBp?: number; variants?: VariantForm[] };
 
 const variantInitial = (v: Variant): VariantForm => ({ sku: v.sku, label: v.label, priceMad: centsToMad(v.priceCents)!, compareAtMad: centsToMad(v.compareAtCents) ?? null, stock: v.stock, active: v.active, tiers: (v.tiers ?? []).map((t) => ({ minQty: t.minQty, unitPriceMad: centsToMad(t.unitPriceCents)! })) });
 
@@ -56,7 +56,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
   const create = useAction(
     (v: ProductForm) =>
       api<Product>('/api/admin/supply/products', {
-        body: { name: v.name, brand: v.brand || null, description: v.description || undefined, categoryId: v.categoryId ?? null, status: v.status ?? 'draft', featured: !!v.featured, variants: (v.variants ?? []).map(variantBody) },
+        body: { name: v.name, brand: v.brand || null, description: v.description || undefined, categoryId: v.categoryId ?? null, status: v.status ?? 'draft', featured: !!v.featured, vatRateBp: v.vatRateBp ?? 2000, variants: (v.variants ?? []).map(variantBody) },
       }),
     { success: 'Produit créé', onSuccess: onDone },
   );
@@ -67,7 +67,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
       trigger={<Button type="primary">Nouveau produit</Button>}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
-      initialValues={{ status: 'draft', featured: false, variants: [{ sku: '', label: 'Unité', priceMad: undefined, stock: 0, active: true, tiers: [] }] }}
+      initialValues={{ status: 'draft', featured: false, vatRateBp: 2000, variants: [{ sku: '', label: 'Unité', priceMad: undefined, stock: 0, active: true, tiers: [] }] }}
       onFinish={async (v) => {
         await create.mutateAsync(v);
         return true;
@@ -82,6 +82,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
       <ProFormGroup>
         <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
         <ProFormSwitch name="featured" label="Mis en avant" />
+        <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
       </ProFormGroup>
       <ProFormList name="variants" label="Variantes" min={1} max={30} creatorButtonProps={{ creatorButtonText: 'Ajouter une variante' }} itemRender={({ listDom, action }) => <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginBottom: 12 }}>{listDom}<div style={{ textAlign: 'right' }}>{action}</div></div>}>
         <VariantFields />
@@ -118,7 +119,7 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
     void q.refetch();
     onChanged();
   };
-  const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured } }), { success: 'Produit enregistré', onSuccess: refresh });
+  const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp } }), { success: 'Produit enregistré', onSuccess: refresh });
   const remove = useAction(() => api<{ archived?: boolean }>(`/api/admin/supply/products/${id}`, { method: 'DELETE' }), { success: (r) => (r?.archived ? 'Produit archivé (déjà commandé)' : 'Produit supprimé'), onSuccess: () => { onChanged(); onClose(); } });
   const delImage = useAction((imageId: string) => api(`/api/admin/supply/products/${id}/images/${imageId}`, { method: 'DELETE' }), { success: 'Photo retirée', onSuccess: refresh });
   const upload = async (files: File[]) => {
@@ -153,7 +154,7 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
               trigger={<Button>Modifier le produit</Button>}
               submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
               modalProps={{ destroyOnHidden: true }}
-              initialValues={{ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured }}
+              initialValues={{ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured, vatRateBp: p.vatRateBp }}
               onFinish={async (v) => {
                 await update.mutateAsync(v);
                 return true;
@@ -168,6 +169,8 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
               <ProFormGroup>
                 <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
                 <ProFormSwitch name="featured" label="Mis en avant" />
+                <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
+        <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
               </ProFormGroup>
             </ModalForm>
             {p.status === 'active' && (

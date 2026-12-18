@@ -1,10 +1,11 @@
 'use client';
 
-import { ModalForm, PageContainer, ProCard, ProForm, ProFormDigit, ProFormSwitch, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { ModalForm, PageContainer, ProCard, ProForm, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Col, Row, Tag } from 'antd';
 import { useRef } from 'react';
 import { QueryState } from '@/components/query-state';
+import { VAT_OPTIONS } from '@/components/supply/api';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -85,9 +86,10 @@ export default function SupplySettings() {
   const seller = settings.data?.['supply.seller'] as Seller | undefined;
   const shipping = settings.data?.['supply.shipping'] as Shipping | undefined;
   const checkout = settings.data?.['supply.checkout'] as Checkout | undefined;
+  const vat = settings.data?.['supply.vat'] as { defaultRateBp: number; shippingRateBp: number } | undefined;
   const save = useAction((v: { key: string; value: unknown }) => putSetting(v.key, v.value), { success: 'Réglage enregistré', invalidate: [['settings']] });
   return (
-    <PageContainer title="Supply — livraison, vendeur et paiement">
+    <PageContainer title="Supply — livraison, vendeur, TVA et paiement">
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
           <Cities />
@@ -120,6 +122,19 @@ export default function SupplySettings() {
                 <ProFormTextArea name="legalMentions" label="Mentions légales et fiscales" tooltip="Forme juridique, ICE, RC, IF, adresse du siège ; prix affichés TTC." fieldProps={{ rows: 3, maxLength: 500, showCount: true }} />
                 <ProFormText name="contactEmail" label="Email du service client" rules={[{ type: 'email', message: 'Email invalide.' }, { max: 200 }]} />
                 <ProFormText name="contactPhone" label="Téléphone du service client" rules={[{ max: 40 }]} />
+              </ProForm>
+            </ProCard>
+            <ProCard title="TVA (prix saisis TTC)" variant="outlined" style={{ marginBottom: 16 }}>
+              <ProForm<{ defaultRateBp: number; shippingRateBp: number }>
+                submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
+                initialValues={vat}
+                onFinish={async (v) => {
+                  await save.mutateAsync({ key: 'supply.vat', value: { defaultRateBp: v.defaultRateBp, shippingRateBp: v.shippingRateBp } });
+                  return true;
+                }}
+              >
+                <ProFormSelect name="defaultRateBp" label="Taux des nouveaux produits" options={VAT_OPTIONS} tooltip="20 % sur tous les produits (décision du 18/12, comme allmedicaldental). Modifiable produit par produit." rules={[{ required: true }]} />
+                <ProFormSelect name="shippingRateBp" label="Taux appliqué aux frais de livraison" options={VAT_OPTIONS} rules={[{ required: true }]} />
               </ProForm>
             </ProCard>
             <ProCard title="Paiement et devis" variant="outlined">

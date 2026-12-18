@@ -16,6 +16,8 @@ export type Product = {
   categoryId: string | null;
   status: 'draft' | 'active' | 'archived';
   featured: boolean;
+  /** TVA en points de base (2000 = 20 %) ; prix saisis TTC. */
+  vatRateBp: number;
   updatedAt: string;
   variants: Variant[];
   images?: { id: string; small: string; large: string; position: number }[];
@@ -26,6 +28,15 @@ export const PRODUCT_STATUS: Record<string, { label: string; color: string }> = 
   active: { label: 'En vente', color: 'success' },
   archived: { label: 'Archivé', color: 'default' },
 };
+
+/** Taux de TVA marocains (points de base) ; 20 % par défaut, comme allmedicaldental (décision du 18/12). */
+export const VAT_OPTIONS = [
+  { value: 2000, label: '20 % (taux normal)' },
+  { value: 1400, label: '14 %' },
+  { value: 1000, label: '10 %' },
+  { value: 700, label: '7 %' },
+  { value: 0, label: '0 % (exonéré)' },
+];
 
 export const useSupplyCategories = () => useQuery({ queryKey: ['supply-categories'], queryFn: async () => (await api<{ items: SupplyCategory[] }>('/api/admin/supply/categories')).items });
 

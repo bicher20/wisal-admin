@@ -2,7 +2,7 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -42,33 +42,111 @@ type Course = {
   organizationVerified: boolean;
   authorEmail: string;
 };
-type Session = { id: string; startsAt: string; endsAt: string | null; city: string | null; venue: string | null; onlineUrl: string | null; capacity: number | null; seatsTaken: number; price: number; status: string; waitlisted?: number };
+type AdminSession = {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  city: string | null;
+  venue: string | null;
+  online: boolean;
+  capacity: number | null;
+  seatsTaken: number;
+  price: number;
+  status: 'scheduled' | 'cancelled';
+  cancelReason: string | null;
+  course: { id: string; slug: string; title: string; status: string; format: string };
+  organizationName: string;
+  counts: { confirmed: number; waitlisted: number; pendingPayment: number; cancelled: number; paidOnline: number };
+};
 
-/** Sessions d'une formation publiée (lecture via la fiche publique : l'API n'expose pas encore de liste admin des sessions). */
+const sessionColumns = {
+  date: { title: 'Date', dataIndex: 'startsAt', width: 150, render: (_: unknown, s: AdminSession) => fmtDateTime(s.startsAt) },
+  place: { title: 'Lieu', dataIndex: 'city', width: 170, render: (_: unknown, s: AdminSession) => (s.online ? 'En ligne' : [s.venue, s.city].filter(Boolean).join(', ') || '—') },
+  seats: { title: 'Places', dataIndex: 'seatsTaken', width: 90, render: (_: unknown, s: AdminSession) => (s.capacity ? `${s.seatsTaken} / ${s.capacity}` : s.seatsTaken) },
+  regs: {
+    title: 'Inscriptions',
+    dataIndex: 'counts',
+    width: 230,
+    render: (_: unknown, s: AdminSession) => (
+      <Space size={4} wrap>
+        <Tag color="success">{s.counts.confirmed} confirmée(s)</Tag>
+        {s.counts.pendingPayment > 0 && <Tag color="gold">{s.counts.pendingPayment} à payer</Tag>}
+        {s.counts.waitlisted > 0 && <Tag>{s.counts.waitlisted} en attente</Tag>}
+        {s.counts.paidOnline > 0 && <Tag color="blue">{s.counts.paidOnline} payée(s) en ligne</Tag>}
+      </Space>
+    ),
+  },
+  price: { title: 'Prix', dataIndex: 'price', width: 110, render: (_: unknown, s: AdminSession) => (s.price ? fmtMad(s.price) : 'Gratuit') },
+  status: { title: 'Statut', dataIndex: 'status', width: 120, render: (_: unknown, s: AdminSession) => (s.status === 'scheduled' ? <Tag color="success">Programmée</Tag> : <Tag>Annulée</Tag>) },
+};
+
+/** Sessions d'une formation (liste admin de l'API : aussi pour une formation non publiée). */
 function Sessions({ c }: { c: Course }) {
-  const q = useQuery({ queryKey: ['academy-course', c.slug], enabled: c.status === 'published', queryFn: () => api<{ sessions?: Session[] }>(`/api/academy/courses/${c.slug}`) });
-  if (c.status !== 'published') return <Typography.Text type="secondary">Les sessions sont visibles une fois la formation publiée.</Typography.Text>;
+  const q = useQuery({ queryKey: ['academy-admin-sessions', c.id], queryFn: () => api<{ items: AdminSession[] }>('/api/admin/academy/sessions', { query: { courseId: c.id, when: 'all', limit: 100 } }) });
   return (
     <QueryState isPending={q.isPending} error={q.error}>
-      {(q.data?.sessions ?? []).length === 0 ? (
+      {(q.data?.items ?? []).length === 0 ? (
         <Empty description="Aucune session programmée" />
       ) : (
-        <Table<Session>
-          rowKey="id"
-          size="small"
-          pagination={false}
-          dataSource={q.data?.sessions ?? []}
-          columns={[
-            { title: 'Date', render: (_, s) => fmtDateTime(s.startsAt) },
-            { title: 'Lieu', render: (_, s) => (s.onlineUrl ? 'En ligne' : [s.venue, s.city].filter(Boolean).join(', ') || '—') },
-            { title: 'Places', render: (_, s) => (s.capacity ? `${s.seatsTaken} / ${s.capacity}` : s.seatsTaken) },
-            { title: 'Attente', render: (_, s) => s.waitlisted ?? 0 },
-            { title: 'Prix', render: (_, s) => (s.price ? fmtMad(s.price) : 'Gratuit') },
-            { title: 'Statut', render: (_, s) => (s.status === 'scheduled' ? <Tag color="success">Programmée</Tag> : <Tag>{s.status === 'cancelled' ? 'Annulée' : s.status}</Tag>) },
-          ]}
-        />
+        <Table<AdminSession> rowKey="id" size="small" pagination={false} dataSource={q.data?.items ?? []} columns={[sessionColumns.date, sessionColumns.place, sessionColumns.seats, sessionColumns.regs, sessionColumns.price, sessionColumns.status]} />
       )}
     </QueryState>
+  );
+}
+
+const WHEN: Record<string, string> = { upcoming: 'À venir', past: 'Passées', all: 'Toutes' };
+
+/** Toutes les sessions, toutes formations : remplissage, liste d'attente, paiements en ligne. */
+function AllSessions() {
+  const [when, setWhen] = useState('upcoming');
+  const [status, setStatus] = useState<string | undefined>();
+  const [q, setQ] = useState('');
+  return (
+    <ProTable<AdminSession>
+      rowKey="id"
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      headerTitle="Sessions de toutes les formations"
+      params={{ when, status, q }}
+      toolBarRender={() => [
+        <Input.Search key="q" allowClear placeholder="Formation, ville ou organisme" style={{ width: 240 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
+        <Select key="st" allowClear placeholder="Tous les statuts" style={{ width: 160 }} value={status} onChange={setStatus} options={[{ value: 'scheduled', label: 'Programmées' }, { value: 'cancelled', label: 'Annulées' }]} />,
+        <Segmented key="w" value={when} onChange={(v) => setWhen(String(v))} options={Object.entries(WHEN).map(([value, label]) => ({ value, label }))} />,
+      ]}
+      request={async (params) => {
+        const p = pageQuery(params);
+        const r = await api<{ items: AdminSession[]; total: number }>('/api/admin/academy/sessions', { query: { when, status, q: q || undefined, limit: p.limit, offset: p.offset } });
+        return { data: r.items, success: true, total: r.total };
+      }}
+      pagination={{ defaultPageSize: 20, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: (t) => `${t} session${t > 1 ? 's' : ''}` }}
+      columns={[
+        sessionColumns.date,
+        {
+          title: 'Formation',
+          dataIndex: ['course', 'title'],
+          ellipsis: true,
+          render: (_, s) => (
+            <Space orientation="vertical" size={0}>
+              {s.course.status === 'published' ? (
+                <a href={`${env.NEXT_PUBLIC_SITE_URL}/academy/${s.course.slug}`} target="_blank" rel="noreferrer">
+                  {s.course.title}
+                </a>
+              ) : (
+                <span>{s.course.title}</span>
+              )}
+              <Typography.Text type="secondary">
+                {s.organizationName} · <Tag color={STATUS[s.course.status]?.color}>{STATUS[s.course.status]?.label ?? s.course.status}</Tag>
+              </Typography.Text>
+            </Space>
+          ),
+        },
+        sessionColumns.place,
+        sessionColumns.seats,
+        sessionColumns.regs,
+        sessionColumns.price,
+        sessionColumns.status,
+      ]}
+    />
   );
 }
 
@@ -142,11 +220,25 @@ function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
 
 /** Academy : modération des formations soumises par les organismes, vue des sessions. */
 export default function AcademyAdmin() {
+  return (
+    <PageContainer title="Academy">
+      <Tabs
+        destroyOnHidden
+        items={[
+          { key: 'formations', label: 'Formations', children: <Courses /> },
+          { key: 'sessions', label: 'Sessions', children: <AllSessions /> },
+        ]}
+      />
+    </PageContainer>
+  );
+}
+
+function Courses() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState('pending_review');
   const [open, setOpen] = useState<Course | null>(null);
   return (
-    <PageContainer title="Academy — formations">
+    <>
       <ProTable<Course>
         actionRef={ref}
         rowKey="id"
@@ -179,6 +271,6 @@ export default function AcademyAdmin() {
           />
         )}
       </Drawer>
-    </PageContainer>
+    </>
   );
 }

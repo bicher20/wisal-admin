@@ -1,9 +1,8 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Tabs, Tag, Typography } from 'antd';
-import { useRef } from 'react';
-import { AuditFeed } from '@/components/rubrics/audit-feed';
+import { App, Button, Input, Tabs, Tag } from 'antd';
+import { useRef, useState } from 'react';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
@@ -88,7 +87,31 @@ function CampusEvents() {
   );
 }
 
-const meta = (k: string) => (r: { meta: Record<string, unknown> | null }) => (r.meta?.[k] === undefined ? '—' : String(r.meta[k]));
+type Unlock = { id: string; createdAt: string; creditsSpent: number; recruiter: { id: string; name: string; email: string; accountType: string }; organization: { id: string; name: string } | null; candidate: { id: string; name: string; profession: string | null; city: string | null } };
+type Recruiter = { organization: { id: string; name: string; type: string }; user: { id: string; name: string; email: string }; grantedBy: string | null; createdAt: string };
+
+/** Liste paginée de l'API Career admin (droit « supervision Career » : commerciaux et modération). */
+function CareerTable<T extends object>({ path, title, rowKey, placeholder, columns }: { path: string; title: string; rowKey: (r: T) => string; placeholder: string; columns: NonNullable<Parameters<typeof ProTable<T>>[0]['columns']> }) {
+  const [q, setQ] = useState('');
+  return (
+    <ProTable<T>
+      rowKey={rowKey}
+      headerTitle={title}
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      params={{ q }}
+      toolBarRender={() => [<Input.Search key="q" allowClear placeholder={placeholder} style={{ width: 260 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />]}
+      request={async (params) => {
+        const r = await api<{ items: T[]; total: number }>(path, { query: { q: q || undefined, page: params.current ?? 1, pageSize: params.pageSize ?? 20 } });
+        return { data: r.items, success: true, total: r.total };
+      }}
+      pagination={{ defaultPageSize: 20, showSizeChanger: true, pageSizeOptions: [20, 50, 100], showTotal: (t) => `${t} au total` }}
+      columns={columns}
+    />
+  );
+}
+
+const ACCOUNT: Record<string, string> = { practitioner: 'Praticien', clinic: 'Cabinet', agency: 'Agence', supplier: 'Fournisseur', lab: 'Laboratoire', training_org: 'Organisme de formation' };
 
 /** Career + Campus : offres d'emploi à modérer, événements Campus, déblocages de CV et équipes de recrutement. */
 export default function CareerAdmin() {
@@ -103,13 +126,18 @@ export default function CareerAdmin() {
             key: 'cv',
             label: 'Déblocages de CV',
             children: (
-              <AuditFeed
-                action="career.cv_unlocked"
+              <CareerTable<Unlock>
+                path="/api/admin/career/cv-unlocks"
                 title="CVthèque : profils débloqués par les recruteurs"
+                rowKey={(r) => r.id}
+                placeholder="Recruteur, structure ou candidat"
                 columns={[
-                  { title: 'Candidat', render: (r) => <Typography.Text code copyable>{r.targetId}</Typography.Text> },
-                  { title: 'Crédits débités', render: meta('charged') },
-                  { title: 'Type de recruteur', render: meta('recruiterType') },
+                  { title: 'Date', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
+                  { title: 'Recruteur', dataIndex: ['recruiter', 'name'], render: (_, r) => `${r.recruiter.name} · ${r.recruiter.email}` },
+                  { title: 'Type', dataIndex: ['recruiter', 'accountType'], width: 140, render: (_, r) => ACCOUNT[r.recruiter.accountType] ?? r.recruiter.accountType },
+                  { title: 'Structure', dataIndex: ['organization', 'name'], render: (_, r) => r.organization?.name ?? '—' },
+                  { title: 'Candidat', dataIndex: ['candidate', 'name'], render: (_, r) => [r.candidate.name, r.candidate.profession, r.candidate.city].filter(Boolean).join(' · ') },
+                  { title: 'Crédits', dataIndex: 'creditsSpent', width: 90 },
                 ]}
               />
             ),
@@ -118,13 +146,16 @@ export default function CareerAdmin() {
             key: 'recruteurs',
             label: 'Recruteurs',
             children: (
-              <AuditFeed
-                action={['career.recruiter_granted', 'career.recruiter_revoked']}
-                title="Membres nommés ou retirés « recruteur » par les structures"
+              <CareerTable<Recruiter>
+                path="/api/admin/career/recruiters"
+                title="Membres nommés « recruteur » par les structures"
+                rowKey={(r) => `${r.organization.id}:${r.user.id}`}
+                placeholder="Membre ou structure"
                 columns={[
-                  { title: 'Action', render: (r) => (r.action.endsWith('granted') ? <Tag color="success">Nommé</Tag> : <Tag>Retiré</Tag>) },
-                  { title: 'Structure', render: (r) => <Typography.Text code copyable>{r.targetId}</Typography.Text> },
-                  { title: 'Membre', render: (r) => <Typography.Text code copyable>{String(r.meta?.userId ?? '—')}</Typography.Text> },
+                  { title: 'Structure', dataIndex: ['organization', 'name'] },
+                  { title: 'Membre', dataIndex: ['user', 'name'], render: (_, r) => `${r.user.name} · ${r.user.email}` },
+                  { title: 'Nommé par', dataIndex: 'grantedBy', width: 180, render: (_, r) => r.grantedBy ?? '—' },
+                  { title: 'Depuis le', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
                 ]}
               />
             ),
