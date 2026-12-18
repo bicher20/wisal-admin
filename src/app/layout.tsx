@@ -1,5 +1,6 @@
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
 import localFont from 'next/font/local';
 import { Providers } from '@/components/providers';
 import './globals.css';
@@ -30,7 +31,9 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: '#054a87' };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Rendu à la demande : nécessaire pour que Next.js applique le nonce de la CSP (src/proxy.ts) à ses scripts
+  await connection();
   return (
     <html lang="fr" className={`${figtree.variable} ${lexend.variable}`}>
       <body>

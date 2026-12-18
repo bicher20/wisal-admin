@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest';
+import { buildAdminCsp } from '@/lib/csp';
+
+describe('CSP du back-office', () => {
+  const csp = buildAdminCsp('abc123', { apiUrl: 'https://api.wisal.ma', mediaUrl: 'https://media.wisal.ma' });
+  const dir = (n: string) => csp.split('; ').find((d) => d.startsWith(`${n} `)) ?? '';
+  it('scripts : nonce de la requête uniquement, jamais unsafe-inline ni unsafe-eval en production', () => {
+    expect(dir('script-src')).toBe("script-src 'self' 'nonce-abc123' 'strict-dynamic'");
+  });
+  it('réseau limité à l’API, cadres et plugins interdits', () => {
+    expect(dir('connect-src')).toBe("connect-src 'self' https://api.wisal.ma");
+    expect(dir('frame-ancestors')).toBe("frame-ancestors 'none'");
+    expect(dir('object-src')).toBe("object-src 'none'");
+    expect(csp).toContain('upgrade-insecure-requests');
+  });
+});
