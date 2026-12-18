@@ -10,6 +10,7 @@ import { BlockEditor, cleanBlocks } from '@/components/cms/block-editor';
 import { MediaInput } from '@/components/cms/media-input';
 import { CMS_STATUS, publicPath, type CmsPage } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
+import { SeoPreview } from '@/components/seo/seo-preview';
 import { api, fieldErrors } from '@/lib/api';
 import { env } from '@/lib/env';
 import { dayjs, fmtDateTime } from '@/lib/format';
@@ -153,10 +154,11 @@ export default function CmsEditor() {
                 </Form.Item>
               </Card>
               <Card title="Référencement (Google, IA, réseaux)" style={{ marginTop: 16 }}>
-                <Form.Item name={['seo', 'title']} label="Titre SEO" extra="70 caractères maximum ; sinon le titre de la page.">
+                <SeoPreviewFromForm form={form} type={p?.type ?? 'page'} locale={(p as { locale?: string } | undefined)?.locale} />
+                <Form.Item name={['seo', 'title']} label="Titre SEO" extra="60 caractères conseillés (70 au plus) ; sinon le titre de la page." style={{ marginTop: 16 }}>
                   <Input maxLength={70} showCount />
                 </Form.Item>
-                <Form.Item name={['seo', 'description']} label="Description SEO">
+                <Form.Item name={['seo', 'description']} label="Description SEO" extra="70 à 160 caractères. Donnez la réponse dès la première phrase : c'est ce que reprennent Google et les IA.">
                   <Input.TextArea rows={3} maxLength={170} showCount />
                 </Form.Item>
                 <Form.Item name={['seo', 'ogImage']} label="Image de partage">
@@ -165,7 +167,7 @@ export default function CmsEditor() {
                 <Form.Item name={['seo', 'canonical']} label="URL canonique (facultatif)" rules={[{ pattern: /^(\/|https:\/\/)/, message: 'Lien interne (/…) ou https://' }]}>
                   <Input />
                 </Form.Item>
-                <Form.Item name={['seo', 'noindex']} label="Ne pas indexer" valuePropName="checked">
+                <Form.Item name={['seo', 'noindex']} label="Ne pas indexer (robots noindex)" extra="La page reste visible par lien mais sort de Google, des IA et du plan du site." valuePropName="checked">
                   <Switch />
                 </Form.Item>
               </Card>
@@ -196,4 +198,17 @@ export default function CmsEditor() {
       </Drawer>
     </PageContainer>
   );
+}
+
+/** Aperçu Google / partage, mis à jour pendant la saisie. */
+function SeoPreviewFromForm({ form, type, locale }: { form: ReturnType<typeof Form.useForm<Values>>[0]; type: string; locale?: string }) {
+  const title = Form.useWatch(['seo', 'title'], form) as string | undefined;
+  const pageTitle = Form.useWatch('title', form) as string | undefined;
+  const description = Form.useWatch(['seo', 'description'], form) as string | undefined;
+  const excerpt = Form.useWatch('excerpt', form) as string | undefined;
+  const slug = (Form.useWatch('slug', form) as string | undefined) ?? '';
+  const ogImage = Form.useWatch(['seo', 'ogImage'], form) as string | undefined;
+  const cover = Form.useWatch('coverKey', form) as string | undefined;
+  const noindex = Form.useWatch(['seo', 'noindex'], form) as boolean | undefined;
+  return <SeoPreview title={title || pageTitle || ''} description={description || excerpt || ''} path={publicPath({ type, slug, locale })} image={ogImage || cover} noindex={noindex} />;
 }

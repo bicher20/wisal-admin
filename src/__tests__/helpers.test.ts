@@ -45,7 +45,7 @@ describe('safeNext / publicPath', () => {
     expect(safeNext('/\\evil')).toBe('/');
   });
   it('construit l’adresse publique selon le type', () => {
-    expect(publicPath({ type: 'article', slug: 'bien-choisir' })).toBe('/blog/bien-choisir');
+    expect(publicPath({ type: 'article', slug: 'bien-choisir' })).toBe('/media/bien-choisir');
     expect(publicPath({ type: 'legal', slug: 'conditions' })).toBe('/conditions');
   });
 });

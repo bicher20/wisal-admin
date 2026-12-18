@@ -1,0 +1,148 @@
+'use client';
+
+import { PageContainer } from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Card, Col, Form, Input, Row, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { MediaInput } from '@/components/cms/media-input';
+import { publicPath } from '@/components/cms/types';
+import { QueryState } from '@/components/query-state';
+import { SeoPreview } from '@/components/seo/seo-preview';
+import { api } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { CMS_TYPES, RUBRICS } from '@/lib/labels';
+
+type Missing = {
+  pages: { id: string; type: string; slug: string; locale: string; title: string; issues: string[]; updatedAt: string }[];
+  rubricsWithoutDescription: string[];
+};
+type RubricSeo = { title?: string; description?: string; ogImage?: string; noindex?: boolean };
+
+/** Référencement : contenus à compléter et titres/descriptions des pages d'accueil de rubrique. */
+export default function SeoPage() {
+  return (
+    <PageContainer title="Référencement (Google et IA)" content="Titres, descriptions et indexation des contenus. Le plan du site, robots.txt et llms.txt sont générés automatiquement.">
+      <Tabs
+        items={[
+          { key: 'missing', label: 'Contenus sans description', children: <MissingReport /> },
+          { key: 'rubrics', label: 'Pages des rubriques', children: <RubricsEditor /> },
+          { key: 'files', label: 'Fichiers pour les robots', children: <RobotFiles /> },
+        ]}
+      />
+    </PageContainer>
+  );
+}
+
+function MissingReport() {
+  const q = useQuery({ queryKey: ['seo-missing'], queryFn: () => api<Missing>('/api/admin/seo/missing') });
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {q.data && (
+        <>
+          {q.data.rubricsWithoutDescription.length > 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={`Rubriques sans description personnalisée : ${q.data.rubricsWithoutDescription.map((r) => RUBRICS[r] ?? r).join(', ')}`}
+              description="La description par défaut du site est utilisée. Complétez-la dans l’onglet « Pages des rubriques »."
+            />
+          )}
+          <Table
+            rowKey="id"
+            size="middle"
+            dataSource={q.data.pages}
+            pagination={{ pageSize: 20 }}
+            locale={{ emptyText: 'Tous les contenus publiés ont une description.' }}
+            columns={[
+              { title: 'Contenu', dataIndex: 'title', render: (t: string, r) => <Link href={`/cms/pages/${r.id}`}>{t}</Link> },
+              { title: 'Type', dataIndex: 'type', width: 120, render: (t: string) => CMS_TYPES[t] ?? t },
+              { title: 'Adresse', width: 260, render: (_, r) => <Typography.Text type="secondary">{publicPath(r)}</Typography.Text> },
+              { title: 'À corriger', dataIndex: 'issues', render: (xs: string[]) => xs.map((x) => <Tag key={x} color={x === 'Aucune description' ? 'error' : 'warning'}>{x}</Tag>) },
+              { title: 'Modifié', dataIndex: 'updatedAt', width: 160, render: fmtDateTime },
+            ]}
+          />
+        </>
+      )}
+    </QueryState>
+  );
+}
+
+function RubricsEditor() {
+  const q = useQuery({ queryKey: ['seo-rubrics'], queryFn: () => api<Partial<Record<string, RubricSeo>>>('/api/admin/seo/rubrics') });
+  const [rubric, setRubric] = useState('immo');
+  const [form] = Form.useForm<RubricSeo>();
+  useEffect(() => {
+    if (q.data) form.setFieldsValue({ title: undefined, description: undefined, ogImage: undefined, noindex: false, ...q.data[rubric] });
+  }, [q.data, rubric, form]);
+  const save = useAction(
+    (v: RubricSeo) => {
+      const clean = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== '' && x !== undefined && x !== null && !(k === 'noindex' && x === false)));
+      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value: { ...q.data, [rubric]: clean } } });
+    },
+    { success: 'Référencement de la rubrique enregistré', invalidate: [['seo-rubrics'], ['seo-missing']] },
+  );
+  const title = Form.useWatch('title', form) ?? '';
+  const description = Form.useWatch('description', form) ?? '';
+  const ogImage = Form.useWatch('ogImage', form);
+  const noindex = Form.useWatch('noindex', form);
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      <Row gutter={24}>
+        <Col xs={24} lg={6}>
+          <Card size="small" title="Rubrique">
+            {Object.entries(RUBRICS).map(([k, label]) => (
+              <Button key={k} type={k === rubric ? 'primary' : 'text'} block style={{ textAlign: 'left', justifyContent: 'flex-start' }} onClick={() => setRubric(k)}>
+                {label} {q.data?.[k]?.description ? '' : <Tag style={{ marginLeft: 8 }}>par défaut</Tag>}
+              </Button>
+            ))}
+          </Card>
+        </Col>
+        <Col xs={24} lg={10}>
+          <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+            <Form.Item name="title" label="Titre SEO" extra="60 caractères conseillés. Laisser vide pour garder le titre par défaut.">
+              <Input maxLength={70} showCount />
+            </Form.Item>
+            <Form.Item name="description" label="Description SEO" extra="70 à 160 caractères, réponse directe dès la première phrase.">
+              <Input.TextArea rows={4} maxLength={170} showCount />
+            </Form.Item>
+            <Form.Item name="ogImage" label="Image de partage">
+              <MediaInput />
+            </Form.Item>
+            <Form.Item name="noindex" label="Ne pas indexer cette rubrique" valuePropName="checked" extra="À n’utiliser que pour une rubrique pas encore ouverte au public.">
+              <Switch />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" loading={save.isPending}>Enregistrer</Button>
+          </Form>
+        </Col>
+        <Col xs={24} lg={8}>
+          <SeoPreview title={title || RUBRICS[rubric] || ''} description={description} path={`/${rubric}`} image={ogImage} noindex={noindex} />
+        </Col>
+      </Row>
+    </QueryState>
+  );
+}
+
+function RobotFiles() {
+  const files = [
+    { path: '/robots.txt', what: 'Autorise tous les moteurs et robots IA (GPTBot, ClaudeBot, PerplexityBot, Google-Extended…) et exclut les espaces privés.' },
+    { path: '/sitemap.xml', what: 'Index des plans du site, une section par rubrique, mis à jour automatiquement à chaque publication.' },
+    { path: '/llms.txt', what: 'Présentation du site pour les assistants IA (ChatGPT, Claude, Perplexity…).' },
+    { path: '/llms-full.txt', what: 'Version détaillée : rubriques, derniers guides et pages par section.' },
+    { path: '/villes', what: 'Pages villes : leur texte d’introduction se rédige comme une page de type « Page ville » avec l’adresse « immo-fes », « transfer-rabat », « career-casablanca »…' },
+  ];
+  return (
+    <Table
+      rowKey="path"
+      pagination={false}
+      dataSource={files}
+      columns={[
+        { title: 'Fichier', dataIndex: 'path', width: 200, render: (p: string) => <a href={`${env.NEXT_PUBLIC_SITE_URL}${p}`} target="_blank" rel="noreferrer">{p}</a> },
+        { title: 'Rôle', dataIndex: 'what' },
+      ]}
+    />
+  );
+}

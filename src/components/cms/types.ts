@@ -15,8 +15,17 @@ export const CMS_STATUS: Record<string, { label: string; color: string }> = {
   published: { label: 'Publiée', color: 'success' },
   archived: { label: 'Archivée', color: 'default' },
 };
-/** Adresse publique d'une page selon son type (pages du site). */
-export function publicPath(p: { type: string; slug: string }) {
-  const base: Record<string, string> = { page: '', article: '/blog', guide: '/guides', faq: '/faq', city: '/villes', legal: '' };
-  return `${base[p.type] ?? ''}/${p.slug}`;
+/** Adresse publique d'une page selon son type, identique aux adresses du site (Media, pages villes, pages légales). */
+export function publicPath(p: { type: string; slug: string; locale?: string }) {
+  const lang = p.locale && p.locale !== 'fr' ? `/${p.locale}` : '';
+  if (p.type === 'article') return `/media/${p.slug}`;
+  if (p.type === 'guide') return `/media/guides/${p.slug}`;
+  if (p.type === 'faq') return `/faq/${p.slug}`;
+  // Page ville : adresse « immo-fes » → /immo/ville/fes
+  if (p.type === 'city') {
+    const m = /^(immo|transfer|career)-(.+)$/.exec(p.slug);
+    return m ? `/${m[1]}/ville/${m[2]}` : `/villes`;
+  }
+  if (p.type === 'page' && p.slug === 'accueil') return lang || '/';
+  return `${lang}/${p.slug}`;
 }
