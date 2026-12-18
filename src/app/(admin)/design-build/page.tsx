@@ -1,0 +1,396 @@
+'use client';
+
+import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, App, Button, Descriptions, Drawer, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
+import Link from 'next/link';
+import { useRef, useState } from 'react';
+import { QueryState } from '@/components/query-state';
+import { api } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime, fmtMad } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+
+const RUBRIC = { design: 'Design', build: 'Build' } as const;
+type Rubric = keyof typeof RUBRIC;
+const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
+  received: { label: 'Reçue', color: 'gold' },
+  forwarded: { label: 'Transmise', color: 'blue' },
+  quoted: { label: 'Devis reçus', color: 'geekblue' },
+  in_progress: { label: 'En cours', color: 'cyan' },
+  completed: { label: 'Terminée', color: 'success' },
+  cancelled: { label: 'Annulée', color: 'default' },
+};
+const PROFILE_STATUS: Record<string, { label: string; color: string }> = {
+  pending: { label: 'À modérer', color: 'gold' },
+  published: { label: 'Publiée', color: 'success' },
+  rejected: { label: 'À corriger', color: 'error' },
+  suspended: { label: 'Suspendue', color: 'default' },
+  draft: { label: 'Brouillon', color: 'default' },
+};
+
+type Project = { id: string; leadId: string; reference: string; rubric: Rubric; city: string; details: Record<string, unknown>; status: string; createdAt: string; wishedProfileIds: string[] | null };
+type ProjectDetail = Project & {
+  partnerConsent: boolean;
+  events: { id: string; type: string; note: string | null; createdAt: string }[];
+  forwards: { forwardId: string; forwardStatus: string; profileSlug: string; proName: string; verified: boolean; quoteId: string | null; amountMad: number | null; delayWeeks: number | null; quotedAt: string | null }[];
+  documents: { id: string; filename: string }[];
+};
+type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
+type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null };
+type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
+
+const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
+const detailValue = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+
+/** Choix des professionnels destinataires : fiches publiées de la rubrique, plafond de transmissions réglable (Paramètres). */
+function Forward({ p, already, onDone }: { p: ProjectDetail; already: number; onDone: () => void }) {
+  const [q, setQ] = useState('');
+  const [city, setCity] = useState(p.city);
+  const [ids, setIds] = useState<string[]>(p.wishedProfileIds ?? []);
+  const [note, setNote] = useState('');
+  const settings = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
+  const max = typeof settings.data?.['designbuild.maxForwards'] === 'number' ? (settings.data['designbuild.maxForwards'] as number) : 3;
+  const cands = useQuery({ queryKey: ['db-candidates', p.rubric, city, q], queryFn: () => api<{ items: Candidate[] }>('/api/admin/designbuild/candidates', { query: { rubric: p.rubric, city, q, perPage: 48 } }) });
+  const forward = useAction(() => api<{ items: unknown[] }>(`/api/admin/designbuild/projects/${p.id}/forward`, { body: { profileIds: ids, ...(note.trim() ? { noteToPro: note.trim() } : {}) } }), {
+    success: (r) => (r.items.length ? `Demande transmise à ${r.items.length} professionnel(s)` : 'Déjà transmise à ces professionnels'),
+    onSuccess: onDone,
+  });
+  const left = Math.max(0, max - already);
+  return (
+    <Space orientation="vertical" style={{ width: '100%' }}>
+      <Typography.Text type="secondary">
+        {already} transmission(s) sur {max} autorisées. {p.partnerConsent ? 'Le demandeur accepte que ses coordonnées soient partagées.' : 'Sans consentement : les professionnels voient la demande sans les coordonnées.'}
+      </Typography.Text>
+      <Space.Compact style={{ width: '100%' }}>
+        <Input placeholder="Ville" value={city} onChange={(e) => setCity(e.target.value)} style={{ width: 160 }} />
+        <Input.Search placeholder="Rechercher un professionnel" allowClear onSearch={setQ} />
+      </Space.Compact>
+      <QueryState isPending={cands.isPending} error={cands.error} rows={3}>
+        <Table<Candidate>
+          rowKey="id"
+          size="small"
+          pagination={false}
+          scroll={{ y: 260 }}
+          dataSource={cands.data?.items ?? []}
+          rowSelection={{ selectedRowKeys: ids, onChange: (k) => setIds((k as string[]).slice(0, left || k.length)), getCheckboxProps: (c) => ({ disabled: p.forwards.some((f) => f.profileSlug === c.slug) }) }}
+          columns={[
+            { title: 'Professionnel', render: (_, c) => <Space>{c.name}{c.verified && <Tag color="success">Vérifié</Tag>}{(p.wishedProfileIds ?? []).includes(c.id) && <Tag color="blue">Souhaité</Tag>}</Space> },
+            { title: 'Villes', render: (_, c) => c.cities.slice(0, 3).join(', ') },
+          ]}
+        />
+      </QueryState>
+      <Input.TextArea rows={2} maxLength={1000} showCount placeholder="Note pour les professionnels (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Button type="primary" block disabled={ids.length === 0 || ids.length > left} loading={forward.isPending} onClick={() => forward.mutate()}>
+        Transmettre à {ids.length} professionnel(s)
+      </Button>
+      {ids.length > left && <Alert type="warning" showIcon title={`Plafond atteint : ${left} transmission(s) restante(s).`} />}
+    </Space>
+  );
+}
+
+function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const q = useQuery({ queryKey: ['db-project', id], queryFn: () => api<ProjectDetail>(`/api/admin/designbuild/projects/${id}`) });
+  const [note, setNote] = useState('');
+  const setStatus = useAction((status: 'in_progress' | 'completed' | 'cancelled') => api(`/api/admin/designbuild/projects/${id}/status`, { body: { status, ...(note.trim() ? { note: note.trim() } : {}) } }), {
+    success: 'Statut mis à jour',
+    invalidate: [['db-project', id]],
+    onSuccess: onChanged,
+  });
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {q.data && (
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+          <Descriptions
+            bordered
+            size="small"
+            column={1}
+            items={[
+              { key: 'r', label: 'Référence', children: <Space><Typography.Text code>{q.data.reference}</Typography.Text><Link href={`/crm/leads/${q.data.leadId}`}>Ouvrir dans le CRM</Link></Space> },
+              { key: 'ru', label: 'Rubrique', children: RUBRIC[q.data.rubric] },
+              { key: 'c', label: 'Ville', children: q.data.city },
+              { key: 's', label: 'Statut', children: <Tag color={PROJECT_STATUS[q.data.status]?.color}>{PROJECT_STATUS[q.data.status]?.label ?? q.data.status}</Tag> },
+              ...Object.entries(q.data.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: k, children: detailValue(v) })),
+              { key: 'doc', label: 'Pièces jointes', children: q.data.documents.length ? q.data.documents.map((d) => d.filename).join(', ') : '—' },
+            ]}
+          />
+          <div>
+            <Typography.Title level={5}>Professionnels sollicités</Typography.Title>
+            <Table
+              rowKey="forwardId"
+              size="small"
+              pagination={false}
+              dataSource={q.data.forwards}
+              locale={{ emptyText: 'Aucune transmission' }}
+              columns={[
+                { title: 'Professionnel', render: (_, f) => <Space>{f.proName}{f.verified && <Tag color="success">Vérifié</Tag>}</Space> },
+                { title: 'Suivi', render: (_, f) => FORWARD_STATUS[f.forwardStatus] ?? f.forwardStatus },
+                { title: 'Devis', render: (_, f) => (f.quoteId ? `${fmtMad(f.amountMad)}${f.delayWeeks ? ` · ${f.delayWeeks} sem.` : ''}` : '—') },
+              ]}
+            />
+          </div>
+          {!['completed', 'cancelled'].includes(q.data.status) && (
+            <div>
+              <Typography.Title level={5}>Transmettre</Typography.Title>
+              <Forward p={q.data} already={q.data.forwards.length} onDone={() => { void q.refetch(); onChanged(); }} />
+            </div>
+          )}
+          {!['completed', 'cancelled'].includes(q.data.status) && (
+            <Space orientation="vertical" style={{ width: '100%' }}>
+              <Typography.Title level={5}>Suivi du projet</Typography.Title>
+              <Input.TextArea rows={2} maxLength={1000} placeholder="Note visible par le demandeur (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
+              <Space wrap>
+                <Button onClick={() => setStatus.mutate('in_progress')} loading={setStatus.isPending}>Projet en cours</Button>
+                <Button onClick={() => setStatus.mutate('completed')} loading={setStatus.isPending}>Projet terminé</Button>
+                <Button danger onClick={() => setStatus.mutate('cancelled')} loading={setStatus.isPending}>Annuler la demande</Button>
+              </Space>
+            </Space>
+          )}
+          <Timeline items={q.data.events.map((e) => ({ children: <><Typography.Text strong>{e.type}</Typography.Text> — {fmtDateTime(e.createdAt)}{e.note && <div>{e.note}</div>}</> }))} />
+        </Space>
+      )}
+    </QueryState>
+  );
+}
+
+function Projects() {
+  const ref = useRef<ActionType>(null);
+  const [rubric, setRubric] = useState<Rubric | undefined>();
+  const [status, setStatus] = useState<string | undefined>('received');
+  const [open, setOpen] = useState<Project | null>(null);
+  return (
+    <>
+      <ProTable<Project>
+        actionRef={ref}
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        params={{ rubric, status }}
+        headerTitle="Demandes de projet"
+        toolBarRender={() => [
+          <Select key="r" allowClear placeholder="Design et Build" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
+          <Select key="s" allowClear placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
+        ]}
+        request={async (params) => {
+          const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
+          return { data: r.items, success: true, total: r.total };
+        }}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
+        onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: 'Référence', dataIndex: 'reference', width: 140, render: (_, p) => <a>{p.reference}</a> },
+          { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, p) => RUBRIC[p.rubric] },
+          { title: 'Ville', dataIndex: 'city', width: 140 },
+          { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Tag> },
+          { title: 'Reçue le', dataIndex: 'createdAt', width: 160, render: (_, p) => fmtDateTime(p.createdAt) },
+        ]}
+      />
+      <Drawer open={!!open} onClose={() => setOpen(null)} size={720} title={open ? `Demande ${open.reference}` : ''} destroyOnHidden>
+        {open && <ProjectPanel id={open.id} onChanged={() => ref.current?.reload()} />}
+      </Drawer>
+    </>
+  );
+}
+
+function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
+  const [reason, setReason] = useState('');
+  const moderate = useAction((v: { decision: 'approve' | 'reject' | 'suspend'; reason?: string }) => api(`/api/admin/designbuild/profiles/${p.id}/moderate`, { body: v }), { success: 'Décision enregistrée', onSuccess: onDone });
+  return (
+    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+      <Descriptions
+        bordered
+        size="small"
+        column={1}
+        items={[
+          { key: 'o', label: 'Structure', children: <Space>{p.organizationName}{p.verified ? <Tag color="success">Vérifiée</Tag> : <Tag color="warning">Non vérifiée</Tag>}</Space> },
+          { key: 'r', label: 'Rubriques', children: p.rubrics.map((r) => RUBRIC[r]).join(', ') },
+          { key: 'c', label: 'Villes', children: p.cities.join(', ') },
+          { key: 's', label: 'Prestations', children: p.services.join(', ') || '—' },
+          { key: 'y', label: 'Expérience', children: [p.yearsExperience && `${p.yearsExperience} ans`, p.dentalProjectsCount && `${p.dentalProjectsCount} projets dentaires`].filter(Boolean).join(' · ') || '—' },
+          { key: 'w', label: 'Site', children: p.website ?? '—' },
+          ...(p.rejectionReason ? [{ key: 'x', label: 'Dernier motif', children: p.rejectionReason }] : []),
+        ]}
+      />
+      <div>
+        <Typography.Title level={5}>{p.headline}</Typography.Title>
+        <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{p.description}</Typography.Paragraph>
+      </div>
+      {p.status === 'published' && <a href={`${env.NEXT_PUBLIC_SITE_URL}/${p.rubrics[0]}/pro/${p.slug}`} target="_blank" rel="noreferrer">Voir la fiche publique</a>}
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        {p.status !== 'published' && (
+          <Button type="primary" block loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'approve' })}>
+            Publier la fiche
+          </Button>
+        )}
+        <Input.TextArea rows={3} maxLength={500} showCount placeholder="Motif (envoyé au professionnel)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <Space>
+          {p.status !== 'rejected' && <Button danger disabled={!reason.trim()} loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'reject', reason: reason.trim() })}>Demander des corrections</Button>}
+          {p.status === 'published' && <Button danger disabled={!reason.trim()} loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'suspend', reason: reason.trim() })}>Suspendre</Button>}
+        </Space>
+      </Space>
+    </Space>
+  );
+}
+
+function Profiles() {
+  const ref = useRef<ActionType>(null);
+  const [status, setStatus] = useState('pending');
+  const [open, setOpen] = useState<Profile | null>(null);
+  return (
+    <>
+      <ProTable<Profile>
+        actionRef={ref}
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        params={{ status }}
+        headerTitle="Fiches des professionnels (architectes, designers, entreprises)"
+        toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={Object.entries(PROFILE_STATUS).map(([value, s]) => ({ value, label: s.label }))} />]}
+        request={async (params) => {
+          const r = await api<{ items: Profile[]; total: number }>('/api/admin/designbuild/profiles', { query: { status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
+          return { data: r.items, success: true, total: r.total };
+        }}
+        pagination={{ pageSize: 20, showSizeChanger: false }}
+        onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: 'Structure', dataIndex: 'organizationName', render: (_, p) => <Space><a>{p.organizationName}</a>{p.verified && <Tag color="success">Vérifiée</Tag>}</Space> },
+          { title: 'Accroche', dataIndex: 'headline', ellipsis: true },
+          { title: 'Rubriques', dataIndex: 'rubrics', width: 140, render: (_, p) => p.rubrics.map((r) => RUBRIC[r]).join(', ') },
+          { title: 'Soumise le', dataIndex: 'submittedAt', width: 160, render: (_, p) => fmtDateTime(p.submittedAt) },
+        ]}
+      />
+      <Drawer open={!!open} onClose={() => setOpen(null)} size={600} title={open?.organizationName} destroyOnHidden>
+        {open && <ProfileModeration p={open} onDone={() => { setOpen(null); ref.current?.reload(); }} />}
+      </Drawer>
+    </>
+  );
+}
+
+/** Recherche des professionnels publiés (vue « candidats » de l'équipe commerciale). */
+function Candidates() {
+  const [rubric, setRubric] = useState<Rubric | undefined>();
+  return (
+    <ProTable<Candidate>
+      rowKey="id"
+      options={{ reload: true, density: false, setting: false }}
+      search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
+      params={{ rubric }}
+      headerTitle="Professionnels publiés"
+      toolBarRender={() => [<Select key="r" allowClear placeholder="Design et Build" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />]}
+      request={async (params) => {
+        const r = await api<{ items: Candidate[]; total: number }>('/api/admin/designbuild/candidates', { query: { rubric, q: params.q, city: params.city, verified: params.verified ? 'true' : undefined, page: params.current ?? 1, perPage: 24 } });
+        return { data: r.items, success: true, total: r.total };
+      }}
+      pagination={{ pageSize: 24, showSizeChanger: false }}
+      columns={[
+        { title: 'Recherche', dataIndex: 'q', hideInTable: true },
+        { title: 'Ville', dataIndex: 'city', hideInTable: true },
+        { title: 'Vérifiés seulement', dataIndex: 'verified', hideInTable: true, valueType: 'switch' },
+        { title: 'Professionnel', dataIndex: 'name', search: false, render: (_, c) => <Space><a href={`${env.NEXT_PUBLIC_SITE_URL}/${rubric ?? 'design'}/pro/${c.slug}`} target="_blank" rel="noreferrer">{c.name}</a>{c.verified && <Tag color="success">Vérifié</Tag>}</Space> },
+        { title: 'Accroche', dataIndex: 'headline', search: false, ellipsis: true },
+        { title: 'Villes', dataIndex: 'cities', search: false, render: (_, c) => c.cities.slice(0, 4).join(', ') },
+      ]}
+    />
+  );
+}
+
+type InspForm = { rubric: Rubric; title: string; description?: string; tags?: string[]; position?: number; status?: 'draft' | 'published' };
+
+function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; trigger: React.ReactElement; onDone: () => void }) {
+  const save = useAction(
+    (v: InspForm) => {
+      const body = { rubric: v.rubric, title: v.title, description: v.description ?? '', tags: v.tags ?? [], position: v.position ?? 0 };
+      return initial ? api(`/api/admin/designbuild/inspirations/${initial.id}`, { method: 'PATCH', body: { ...body, status: v.status ?? initial.status } }) : api('/api/admin/designbuild/inspirations', { body });
+    },
+    { success: 'Inspiration enregistrée', onSuccess: onDone },
+  );
+  return (
+    <ModalForm<InspForm>
+      title={initial ? `Modifier « ${initial.title} »` : 'Nouvelle inspiration'}
+      trigger={trigger}
+      submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+      modalProps={{ destroyOnHidden: true }}
+      initialValues={initial ?? { rubric: 'design', position: 0, tags: [] }}
+      onFinish={async (v) => {
+        await save.mutateAsync(v);
+        return true;
+      }}
+    >
+      <ProFormSelect name="rubric" label="Rubrique" options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} rules={[{ required: true }]} />
+      <ProFormText name="title" label="Titre" rules={[{ required: true, min: 3, max: 160 }]} />
+      <ProFormTextArea name="description" label="Description" fieldProps={{ maxLength: 3000, showCount: true, rows: 4 }} />
+      <ProFormSelect name="tags" label="Étiquettes" mode="tags" fieldProps={{ tokenSeparators: [','], open: false }} rules={[{ type: 'array', max: 10 }]} />
+      <ProFormDigit name="position" label="Ordre" min={0} max={10000} />
+      {initial && <ProFormSelect name="status" label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
+    </ModalForm>
+  );
+}
+
+function Inspirations() {
+  const { modal, message } = App.useApp();
+  const ref = useRef<ActionType>(null);
+  const reload = () => ref.current?.reload();
+  const del = useAction((id: string) => api(`/api/admin/designbuild/inspirations/${id}`, { method: 'DELETE' }), { success: 'Inspiration supprimée', onSuccess: reload });
+  const upload = async (id: string, file: File) => {
+    const form = new FormData();
+    form.append('image', file);
+    try {
+      await api(`/api/admin/designbuild/inspirations/${id}/image`, { form });
+      void message.success('Photo enregistrée');
+      reload();
+    } catch (e) {
+      void message.error(e instanceof Error ? e.message : 'Envoi impossible');
+    }
+  };
+  return (
+    <ProTable<Inspiration>
+      actionRef={ref}
+      rowKey="id"
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      headerTitle="Galerie d’inspirations (cabinets réalisés)"
+      toolBarRender={() => [<InspirationForm key="n" trigger={<Button type="primary">Nouvelle inspiration</Button>} onDone={reload} />]}
+      request={async () => ({ data: (await api<{ items: Inspiration[] }>('/api/admin/designbuild/inspirations')).items, success: true })}
+      pagination={{ pageSize: 20, showSizeChanger: false }}
+      columns={[
+        { title: 'Photo', dataIndex: 'image', width: 110, render: (_, i) => (i.image ? <Image src={i.image.small} alt={i.title} width={88} height={60} style={{ objectFit: 'cover', borderRadius: 6 }} preview={{ src: i.image.large }} /> : <Tag color="warning">Sans photo</Tag>) },
+        { title: 'Titre', dataIndex: 'title', ellipsis: true },
+        { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, i) => RUBRIC[i.rubric] },
+        { title: 'Étiquettes', dataIndex: 'tags', render: (_, i) => i.tags.map((t) => <Tag key={t}>{t}</Tag>) },
+        { title: 'Ordre', dataIndex: 'position', width: 70 },
+        { title: 'Statut', dataIndex: 'status', width: 110, render: (_, i) => (i.status === 'published' ? <Tag color="success">Publiée</Tag> : <Tag>Brouillon</Tag>) },
+        {
+          title: '',
+          valueType: 'option',
+          width: 230,
+          render: (_, i) => [
+            <InspirationForm key="e" initial={i} trigger={<a>Modifier</a>} onDone={reload} />,
+            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { void upload(i.id, f); return false; }}>
+              <a>{i.image ? 'Changer la photo' : 'Ajouter la photo'}</a>
+            </Upload>,
+            <a key="d" onClick={() => modal.confirm({ title: `Supprimer « ${i.title} » ?`, okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(i.id) })}>
+              Supprimer
+            </a>,
+          ],
+        },
+      ]}
+    />
+  );
+}
+
+/** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
+export default function DesignBuildAdmin() {
+  return (
+    <PageContainer title="Design + Build">
+      <Tabs
+        destroyOnHidden
+        items={[
+          { key: 'projets', label: 'Demandes de projet', children: <Projects /> },
+          { key: 'fiches', label: 'Fiches à modérer', children: <Profiles /> },
+          { key: 'pros', label: 'Professionnels', children: <Candidates /> },
+          { key: 'inspirations', label: 'Inspirations', children: <Inspirations /> },
+        ]}
+      />
+    </PageContainer>
+  );
+}

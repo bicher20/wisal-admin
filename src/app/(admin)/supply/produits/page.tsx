@@ -1,0 +1,274 @@
+'use client';
+
+import {
+  ModalForm,
+  PageContainer,
+  ProFormDigit,
+  ProFormGroup,
+  ProFormList,
+  ProFormSelect,
+  ProFormSwitch,
+  ProFormText,
+  ProFormTextArea,
+  ProTable,
+  type ActionType,
+} from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
+import { App, Button, Descriptions, Drawer, Image, Space, Table, Tag, Typography, Upload } from 'antd';
+import { useRef, useState } from 'react';
+import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm } from '@/components/supply/api';
+import { QueryState } from '@/components/query-state';
+import { api, errorMessage } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { centsToMad, fmtCents } from '@/lib/rubrics';
+
+type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; variants?: VariantForm[] };
+
+const variantInitial = (v: Variant): VariantForm => ({ sku: v.sku, label: v.label, priceMad: centsToMad(v.priceCents)!, compareAtMad: centsToMad(v.compareAtCents) ?? null, stock: v.stock, active: v.active, tiers: (v.tiers ?? []).map((t) => ({ minQty: t.minQty, unitPriceMad: centsToMad(t.unitPriceCents)! })) });
+
+function VariantFields() {
+  return (
+    <>
+      <ProFormGroup>
+        <ProFormText name="sku" label="Référence (SKU)" width="sm" rules={[{ required: true, pattern: /^[A-Za-z0-9._-]{2,40}$/, message: 'Lettres, chiffres, . _ -' }]} />
+        <ProFormText name="label" label="Libellé" width="sm" placeholder="Boîte de 100" rules={[{ required: true, max: 80 }]} />
+      </ProFormGroup>
+      <ProFormGroup>
+        <ProFormDigit name="priceMad" label="Prix TTC (MAD)" width="xs" min={0} fieldProps={{ precision: 2 }} rules={[{ required: true }]} />
+        <ProFormDigit name="compareAtMad" label="Prix barré (MAD)" width="xs" min={0} fieldProps={{ precision: 2 }} />
+        <ProFormDigit name="stock" label="Stock" width="xs" min={0} max={1_000_000} rules={[{ required: true }]} />
+        <ProFormSwitch name="active" label="Active" />
+      </ProFormGroup>
+      <ProFormList name="tiers" label="Prix dégressifs (6 paliers au plus)" max={6} creatorButtonProps={{ creatorButtonText: 'Ajouter un palier' }} copyIconProps={false}>
+        <ProFormGroup>
+          <ProFormDigit name="minQty" label="À partir de" width="xs" min={2} max={10_000} rules={[{ required: true }]} fieldProps={{ addonAfter: 'unités' }} />
+          <ProFormDigit name="unitPriceMad" label="Prix unitaire (MAD)" width="xs" min={0} fieldProps={{ precision: 2 }} rules={[{ required: true }]} />
+        </ProFormGroup>
+      </ProFormList>
+    </>
+  );
+}
+
+function NewProduct({ onDone }: { onDone: () => void }) {
+  const cats = useSupplyCategories();
+  const create = useAction(
+    (v: ProductForm) =>
+      api<Product>('/api/admin/supply/products', {
+        body: { name: v.name, brand: v.brand || null, description: v.description || undefined, categoryId: v.categoryId ?? null, status: v.status ?? 'draft', featured: !!v.featured, variants: (v.variants ?? []).map(variantBody) },
+      }),
+    { success: 'Produit créé', onSuccess: onDone },
+  );
+  return (
+    <ModalForm<ProductForm>
+      title="Nouveau produit"
+      width={760}
+      trigger={<Button type="primary">Nouveau produit</Button>}
+      submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+      modalProps={{ destroyOnHidden: true }}
+      initialValues={{ status: 'draft', featured: false, variants: [{ sku: '', label: 'Unité', priceMad: undefined, stock: 0, active: true, tiers: [] }] }}
+      onFinish={async (v) => {
+        await create.mutateAsync(v);
+        return true;
+      }}
+    >
+      <ProFormText name="name" label="Nom" rules={[{ required: true, min: 3, max: 160 }]} />
+      <ProFormGroup>
+        <ProFormText name="brand" label="Marque" width="md" rules={[{ max: 80 }]} />
+        <ProFormSelect name="categoryId" label="Catégorie" width="md" allowClear options={categoryOptions(cats.data)} />
+      </ProFormGroup>
+      <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 4, maxLength: 20000 }} />
+      <ProFormGroup>
+        <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        <ProFormSwitch name="featured" label="Mis en avant" />
+      </ProFormGroup>
+      <ProFormList name="variants" label="Variantes" min={1} max={30} creatorButtonProps={{ creatorButtonText: 'Ajouter une variante' }} itemRender={({ listDom, action }) => <div style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 12, marginBottom: 12 }}>{listDom}<div style={{ textAlign: 'right' }}>{action}</div></div>}>
+        <VariantFields />
+      </ProFormList>
+    </ModalForm>
+  );
+}
+
+function VariantModal({ productId, initial, trigger, onDone }: { productId: string; initial?: Variant; trigger: React.ReactElement; onDone: () => void }) {
+  const save = useAction((v: VariantForm) => (initial ? api(`/api/admin/supply/variants/${initial.id}`, { method: 'PATCH', body: variantBody(v) }) : api(`/api/admin/supply/products/${productId}/variants`, { body: variantBody(v) })), { success: 'Variante enregistrée', onSuccess: onDone });
+  return (
+    <ModalForm<VariantForm>
+      title={initial ? `Variante ${initial.sku}` : 'Nouvelle variante'}
+      width={640}
+      trigger={trigger}
+      submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+      modalProps={{ destroyOnHidden: true }}
+      initialValues={initial ? variantInitial(initial) : { active: true, stock: 0, tiers: [] }}
+      onFinish={async (v) => {
+        await save.mutateAsync(v);
+        return true;
+      }}
+    >
+      <VariantFields />
+    </ModalForm>
+  );
+}
+
+function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
+  const { modal, message } = App.useApp();
+  const cats = useSupplyCategories();
+  const q = useQuery({ queryKey: ['supply-product', id], queryFn: () => api<Product>(`/api/admin/supply/products/${id}`) });
+  const refresh = () => {
+    void q.refetch();
+    onChanged();
+  };
+  const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured } }), { success: 'Produit enregistré', onSuccess: refresh });
+  const remove = useAction(() => api<{ archived?: boolean }>(`/api/admin/supply/products/${id}`, { method: 'DELETE' }), { success: (r) => (r?.archived ? 'Produit archivé (déjà commandé)' : 'Produit supprimé'), onSuccess: () => { onChanged(); onClose(); } });
+  const delImage = useAction((imageId: string) => api(`/api/admin/supply/products/${id}/images/${imageId}`, { method: 'DELETE' }), { success: 'Photo retirée', onSuccess: refresh });
+  const upload = async (files: File[]) => {
+    const form = new FormData();
+    for (const f of files) form.append('images', f);
+    try {
+      await api(`/api/admin/supply/products/${id}/images`, { form });
+      void message.success('Photos ajoutées');
+      refresh();
+    } catch (e) {
+      void message.error(errorMessage(e));
+    }
+  };
+  const p = q.data;
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {p && (
+        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+          <Descriptions
+            bordered
+            size="small"
+            column={2}
+            items={[
+              { key: 's', label: 'Statut', children: <Tag color={PRODUCT_STATUS[p.status]?.color}>{PRODUCT_STATUS[p.status]?.label}</Tag> },
+              { key: 'u', label: 'Mise à jour', children: fmtDateTime(p.updatedAt) },
+            ]}
+          />
+          <Space>
+            <ModalForm<ProductForm>
+              title="Modifier le produit"
+              width={720}
+              trigger={<Button>Modifier le produit</Button>}
+              submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+              modalProps={{ destroyOnHidden: true }}
+              initialValues={{ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured }}
+              onFinish={async (v) => {
+                await update.mutateAsync(v);
+                return true;
+              }}
+            >
+              <ProFormText name="name" label="Nom" rules={[{ required: true, min: 3, max: 160 }]} />
+              <ProFormGroup>
+                <ProFormText name="brand" label="Marque" width="md" rules={[{ max: 80 }]} />
+                <ProFormSelect name="categoryId" label="Catégorie" width="md" allowClear options={categoryOptions(cats.data)} />
+              </ProFormGroup>
+              <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 6, maxLength: 20000 }} />
+              <ProFormGroup>
+                <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+                <ProFormSwitch name="featured" label="Mis en avant" />
+              </ProFormGroup>
+            </ModalForm>
+            {p.status === 'active' && (
+              <a href={`${env.NEXT_PUBLIC_SITE_URL}/supply/${p.slug}`} target="_blank" rel="noreferrer">
+                Voir sur la boutique
+              </a>
+            )}
+            <Button danger onClick={() => modal.confirm({ title: `Supprimer « ${p.name} » ?`, content: 'Un produit déjà commandé est archivé au lieu d’être supprimé.', okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => remove.mutateAsync() })}>
+              Supprimer
+            </Button>
+          </Space>
+          <div>
+            <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+              <Typography.Title level={5}>Variantes, prix et stock</Typography.Title>
+              <VariantModal productId={p.id} trigger={<Button size="small">Ajouter une variante</Button>} onDone={refresh} />
+            </Space>
+            <Table<Variant>
+              rowKey="id"
+              size="small"
+              pagination={false}
+              dataSource={p.variants}
+              columns={[
+                { title: 'SKU', dataIndex: 'sku', render: (s: string) => <Typography.Text code>{s}</Typography.Text> },
+                { title: 'Libellé', dataIndex: 'label' },
+                { title: 'Prix', render: (_, v) => <Space orientation="vertical" size={0}>{fmtCents(v.priceCents)}{v.compareAtCents && <Typography.Text delete type="secondary">{fmtCents(v.compareAtCents)}</Typography.Text>}</Space> },
+                { title: 'Paliers', render: (_, v) => (v.tiers ?? []).map((t) => <Tag key={t.minQty}>≥ {t.minQty} : {fmtCents(t.unitPriceCents)}</Tag>) },
+                { title: 'Stock', dataIndex: 'stock', render: (s: number) => (s === 0 ? <Tag color="error">Rupture</Tag> : s <= 5 ? <Tag color="warning">{s}</Tag> : s) },
+                { title: '', render: (_, v) => (v.active ? null : <Tag>Inactive</Tag>) },
+                { title: '', render: (_, v) => <VariantModal productId={p.id} initial={v} trigger={<a>Modifier</a>} onDone={refresh} /> },
+              ]}
+            />
+          </div>
+          <div>
+            <Typography.Title level={5}>Photos (10 au plus)</Typography.Title>
+            <Space wrap>
+              {(p.images ?? []).map((i) => (
+                <Space key={i.id} orientation="vertical" align="center">
+                  <Image src={i.small} width={96} height={96} style={{ objectFit: 'cover', borderRadius: 8 }} preview={{ src: i.large }} alt={p.name} />
+                  <a onClick={() => delImage.mutate(i.id)}>Retirer</a>
+                </Space>
+              ))}
+              {(p.images ?? []).length < 10 && (
+                <Upload
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  showUploadList={false}
+                  beforeUpload={(f, list) => {
+                    if (f === list[0]) void upload(list.slice(0, 10 - (p.images ?? []).length));
+                    return false;
+                  }}
+                >
+                  <Button>Ajouter des photos</Button>
+                </Upload>
+              )}
+            </Space>
+          </div>
+        </Space>
+      )}
+    </QueryState>
+  );
+}
+
+/** Supply : catalogue (produits, variantes, prix dégressifs, stock, photos). */
+export default function SupplyProducts() {
+  const ref = useRef<ActionType>(null);
+  const [open, setOpen] = useState<Product | null>(null);
+  const cats = useSupplyCategories();
+  const catName = (id: string | null) => categoryOptions(cats.data).find((c) => c.value === id)?.label ?? '—';
+  return (
+    <PageContainer title="Supply — produits">
+      <ProTable<Product>
+        actionRef={ref}
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        toolBarRender={() => [<NewProduct key="n" onDone={() => ref.current?.reload()} />]}
+        request={async (params) => {
+          const page = params.current ?? 1;
+          const items = (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page } })).items;
+          return { data: items, success: true, total: (page - 1) * 50 + items.length + (items.length === 50 ? 1 : 0) };
+        }}
+        pagination={{ pageSize: 50, showSizeChanger: false }}
+        onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: 'Produit', dataIndex: 'name', ellipsis: true, render: (_, p) => <Space><a>{p.name}</a>{p.featured && <Tag color="blue">Mis en avant</Tag>}</Space> },
+          { title: 'Marque', dataIndex: 'brand', width: 140 },
+          { title: 'Catégorie', dataIndex: 'categoryId', width: 200, render: (_, p) => catName(p.categoryId) },
+          { title: 'Prix', key: 'price', width: 150, render: (_, p) => { const prices = p.variants.map((v) => v.priceCents); return prices.length ? (Math.min(...prices) === Math.max(...prices) ? fmtCents(prices[0]) : `dès ${fmtCents(Math.min(...prices))}`) : '—'; } },
+          { title: 'Stock', key: 'stock', width: 100, render: (_, p) => { const s = p.variants.reduce((n, v) => n + v.stock, 0); return s === 0 ? <Tag color="error">Rupture</Tag> : s; } },
+          { title: 'Statut', dataIndex: 'status', width: 110, render: (_, p) => <Tag color={PRODUCT_STATUS[p.status]?.color}>{PRODUCT_STATUS[p.status]?.label ?? p.status}</Tag> },
+        ]}
+      />
+      <Drawer open={!!open} onClose={() => setOpen(null)} size={820} title={open?.name} destroyOnHidden>
+        {open && (
+          <ProductPanel
+            id={open.id}
+            onChanged={() => ref.current?.reload()}
+            onClose={() => setOpen(null)}
+          />
+        )}
+      </Drawer>
+    </PageContainer>
+  );
+}

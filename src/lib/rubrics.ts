@@ -96,7 +96,7 @@ export function vertexCount(g: AreaGeometry): number {
  * suffisante à l'échelle d'une ville). Renvoie un chemin « d » par géométrie.
  */
 export function svgPaths(geoms: AreaGeometry[], width: number, height: number, pad = 8): string[] {
-  const all = geoms.flatMap((g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flat(2) as unknown as number[]);
+  const all = geoms.flatMap((g) => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flat(3) as unknown as number[]);
   if (all.length === 0) return [];
   let minX = Infinity;
   let minY = Infinity;
