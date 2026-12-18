@@ -106,8 +106,10 @@ const route = {
       name: 'Contenus',
       icon: <FileTextOutlined />,
       routes: [
+        { path: '/cms/blocs', name: 'Pages et blocs' },
         { path: '/cms/pages', name: 'Pages et articles' },
-        { path: '/cms/menus', name: 'Menus' },
+        { path: '/cms/libelles', name: 'Libellés et listes' },
+        { path: '/cms/menus', name: 'Menus et pied de page' },
         { path: '/cms/emails', name: 'Emails automatiques' },
         { path: '/cms/referencement', name: 'Référencement' },
         { path: '/cms/categories', name: 'Catégories' },

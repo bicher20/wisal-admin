@@ -8,6 +8,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BlockEditor, cleanBlocks } from '@/components/cms/block-editor';
 import { MediaInput } from '@/components/cms/media-input';
+import { openPreview } from '@/components/cms/preview';
 import { CMS_STATUS, publicPath, type CmsPage } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
 import { SeoPreview } from '@/components/seo/seo-preview';
@@ -77,6 +78,21 @@ export default function CmsEditor() {
               Voir sur le site
             </Button>
           ),
+          p.type === 'page' && (
+            <Button
+              key="preview"
+              onClick={() =>
+                void openPreview(p.slug, cleanBlocks(form.getFieldValue('blocks'))).then((err) => err && void message.warning(err))
+              }
+            >
+              Aperçu
+            </Button>
+          ),
+          p.type === 'page' && (
+            <Button key="preview-m" onClick={() => void openPreview(p.slug, cleanBlocks(form.getFieldValue('blocks')), true).then((err) => err && void message.warning(err))}>
+              Aperçu mobile
+            </Button>
+          ),
           <Button key="save" type="primary" loading={save.isPending} onClick={() => form.submit()}>
             Enregistrer
           </Button>,
@@ -106,6 +122,11 @@ export default function CmsEditor() {
                 <Form.Item name="excerpt" label="Résumé (listes et partages)">
                   <Input.TextArea rows={2} maxLength={300} showCount />
                 </Form.Item>
+                {p?.status === 'published' && (
+                  <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
+                    Page en ligne : « Enregistrer » met le site à jour aussitôt. Vérifiez d’abord avec « Aperçu » ; en cas d’erreur, « Versions » permet de revenir en arrière.
+                  </Typography.Paragraph>
+                )}
                 <BlockEditor />
               </Card>
             </Col>
