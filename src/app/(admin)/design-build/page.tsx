@@ -11,7 +11,7 @@ import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 
-const RUBRIC = { design: 'Design', build: 'Build' } as const;
+const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 type Rubric = keyof typeof RUBRIC;
 const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
   received: { label: 'Reçue', color: 'gold' },
@@ -432,7 +432,7 @@ function Inspirations() {
 /** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
 export default function DesignBuildAdmin() {
   return (
-    <PageContainer title="Design + Build">
+    <PageContainer title="Aménagement et travaux">
       <Tabs
         destroyOnHidden
         items={[

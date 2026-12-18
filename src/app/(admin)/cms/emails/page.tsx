@@ -14,7 +14,8 @@ const NAMES: Record<string, string> = {
   guest_lead_ack: 'Accusé de réception d’une demande (sans compte)',
   listing_expiry: 'Rappel d’expiration d’annonce',
   verify_email: 'Code de confirmation d’adresse',
-  login_otp: 'Code de connexion',
+  login_otp: 'Code de connexion (nouvel appareil, après le mot de passe)',
+  login_code: 'Code de connexion sans mot de passe (« Recevoir un code par e-mail »)',
 };
 
 /** Emails automatiques : texte personnalisé avec variables {{nom}}, ou retour au texte par défaut. */

@@ -18,7 +18,7 @@ export default function FinanceAdmin() {
   const staff = useStaff();
   const [docsFor, setDocsFor] = useState<Lead | null>(null);
   return (
-    <PageContainer title="Finance — demandes de financement">
+    <PageContainer title="Financement — demandes">
       <ProTable<Lead>
         rowKey="id"
         options={{ reload: true, density: false, setting: false }}

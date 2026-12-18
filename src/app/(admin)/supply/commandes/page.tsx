@@ -133,7 +133,7 @@ export default function SupplyOrders() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <PageContainer title="Supply — commandes">
+    <PageContainer title="Fournitures — commandes">
       <ProTable<OrderRow>
         actionRef={ref}
         rowKey="id"

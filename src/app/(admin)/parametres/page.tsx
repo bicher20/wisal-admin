@@ -271,9 +271,9 @@ export default function SettingsPage() {
               { key: 'credits', label: 'Crédits', children: <CreditsTab s={s} /> },
               { key: 'paiements', label: 'Paiements en ligne', children: <OnlinePaymentsTab s={s} /> },
               { key: 'listings', label: 'Annonces et sécurité', children: <ListingsTab s={s} /> },
-              { key: 'finance', label: 'Finance', children: <FinanceTab s={s} /> },
-              { key: 'transfer', label: 'Transfer', children: <TransferTab s={s} /> },
-              { key: 'equip', label: 'Equip', children: <EquipTab s={s} /> },
+              { key: 'finance', label: 'Financement', children: <FinanceTab s={s} /> },
+              { key: 'transfer', label: 'Cession de cabinets', children: <TransferTab s={s} /> },
+              { key: 'equip', label: 'Équipement', children: <EquipTab s={s} /> },
             ]}
           />
         )}

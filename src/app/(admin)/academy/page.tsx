@@ -221,7 +221,7 @@ function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
 /** Academy : modération des formations soumises par les organismes, vue des sessions. */
 export default function AcademyAdmin() {
   return (
-    <PageContainer title="Academy">
+    <PageContainer title="Formation">
       <Tabs
         destroyOnHidden
         items={[

@@ -176,7 +176,7 @@ function FlashSales() {
 /** Supply : codes promo et ventes flash. */
 export default function SupplyPromotions() {
   return (
-    <PageContainer title="Supply — promotions">
+    <PageContainer title="Fournitures — promotions">
       <Tabs
         destroyOnHidden
         items={[

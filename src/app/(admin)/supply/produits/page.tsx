@@ -240,7 +240,7 @@ export default function SupplyProducts() {
   const cats = useSupplyCategories();
   const catName = (id: string | null) => categoryOptions(cats.data).find((c) => c.value === id)?.label ?? '—';
   return (
-    <PageContainer title="Supply — produits">
+    <PageContainer title="Fournitures — produits">
       <ProTable<Product>
         actionRef={ref}
         rowKey="id"

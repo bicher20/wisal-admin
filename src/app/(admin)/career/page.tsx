@@ -116,7 +116,7 @@ const ACCOUNT: Record<string, string> = { practitioner: 'Praticien', clinic: 'Ca
 /** Career + Campus : offres d'emploi à modérer, événements Campus, déblocages de CV et équipes de recrutement. */
 export default function CareerAdmin() {
   return (
-    <PageContainer title="Career + Campus">
+    <PageContainer title="Emploi et Campus">
       <Tabs
         destroyOnHidden
         items={[

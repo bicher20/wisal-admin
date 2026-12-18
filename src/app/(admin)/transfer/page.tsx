@@ -103,7 +103,7 @@ function Dossiers() {
 
 export default function TransferAdmin() {
   return (
-    <PageContainer title="Transfer — cessions de cabinets">
+    <PageContainer title="Cession de cabinets">
       <Tabs
         items={[
           { key: 'req', label: 'Demandes d’accès aux dossiers', children: <Requests /> },
