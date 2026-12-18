@@ -3,6 +3,7 @@
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { App, Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
+import { ContentListings } from '@/components/content/content-listings';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
@@ -120,7 +121,9 @@ export default function CareerAdmin() {
       <Tabs
         destroyOnHidden
         items={[
-          { key: 'offres', label: 'Offres d’emploi', children: <ListingsModeration embedded fixedRubric="career" /> },
+          { key: 'offres', label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
+          { key: 'campus-offres', label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
+          { key: 'moderation', label: 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
           { key: 'campus', label: 'Événements Campus', children: <CampusEvents /> },
           {
             key: 'cv',

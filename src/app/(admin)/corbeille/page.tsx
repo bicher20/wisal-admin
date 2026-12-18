@@ -1,0 +1,88 @@
+'use client';
+
+import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { App, Input, Select, Space, Tag, Typography } from 'antd';
+import { useRef, useState } from 'react';
+import { explain } from '@/components/content/shared';
+import { api } from '@/lib/api';
+import { fmtDate, fmtDateTime } from '@/lib/format';
+import { RUBRICS } from '@/lib/labels';
+
+type TrashItem = { id: string; targetType: string; targetId: string; rubric: string; title: string; previousStatus: string; reason: string | null; deletedAt: string; purgeAfter: string; deletedBy: string | null };
+const TYPES: Record<string, string> = { listing: 'Annonce', academy_course: 'Formation', cms_page: 'Page ou article' };
+const PAGE_TYPES: Record<string, string> = { article: 'Actualités', guide: 'Guide', page: 'Page', city: 'Page ville', faq: 'FAQ' };
+
+/** Corbeille commune : contenus supprimés par l'équipe, restaurables 30 jours ; suppression définitive par un super admin. */
+export default function Corbeille() {
+  const { modal, message } = App.useApp();
+  const ref = useRef<ActionType>(null);
+  const [type, setType] = useState<string | undefined>();
+  const [q, setQ] = useState('');
+  const restore = async (t: TrashItem) => {
+    try {
+      await api(`/api/admin/content/trash/${t.id}/restore`, { body: {} });
+      void message.success(`« ${t.title} » restauré`);
+      ref.current?.reload();
+    } catch (e) {
+      void message.error(explain(e));
+    }
+  };
+  const purge = (t: TrashItem) =>
+    modal.confirm({
+      title: `Supprimer définitivement « ${t.title} » ?`,
+      content: 'Action irréversible : le contenu, ses photos et ses éléments rattachés (candidatures, sessions, favoris…) sont effacés. Réservé aux super admins ; un contenu lié à un paiement est conservé.',
+      okText: 'Supprimer définitivement',
+      cancelText: 'Annuler',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await api(`/api/admin/content/trash/${t.id}`, { method: 'DELETE' });
+          void message.success('Supprimé définitivement');
+          ref.current?.reload();
+        } catch (e) {
+          void message.error(explain(e));
+        }
+      },
+    });
+  return (
+    <PageContainer title="Corbeille" content={<Typography.Text type="secondary">Les contenus supprimés restent ici 30 jours, retirés du site, puis sont effacés automatiquement.</Typography.Text>}>
+      <ProTable<TrashItem>
+        actionRef={ref}
+        rowKey="id"
+        search={false}
+        options={{ reload: true, density: false, setting: false }}
+        params={{ type, q }}
+        toolBarRender={() => [
+          <Input.Search key="q" allowClear placeholder="Titre" style={{ width: 220 }} onSearch={(v) => setQ(v.trim())} />,
+          <Select key="t" allowClear placeholder="Tous les types" style={{ width: 180 }} value={type} onChange={setType} options={Object.entries(TYPES).map(([value, label]) => ({ value, label }))} />,
+        ]}
+        request={async (params) => {
+          const pageSize = params.pageSize ?? 20;
+          const r = await api<{ items: TrashItem[]; total: number }>('/api/admin/content/trash', { query: { type, q: q || undefined, limit: pageSize, offset: ((params.current ?? 1) - 1) * pageSize } });
+          return { data: r.items, total: r.total, success: true };
+        }}
+        pagination={{ defaultPageSize: 20, showTotal: (t) => `${t} élément(s)` }}
+        columns={[
+          { title: 'Titre', dataIndex: 'title', ellipsis: true },
+          { title: 'Type', dataIndex: 'targetType', width: 200, render: (_, t) => <Space>{TYPES[t.targetType] ?? t.targetType}<Tag>{RUBRICS[t.rubric] ?? PAGE_TYPES[t.rubric] ?? t.rubric}</Tag></Space> },
+          { title: 'Supprimé', dataIndex: 'deletedAt', width: 200, render: (_, t) => `${fmtDateTime(t.deletedAt)}${t.deletedBy ? ` · ${t.deletedBy}` : ''}` },
+          { title: 'Motif', dataIndex: 'reason', ellipsis: true, render: (_, t) => t.reason ?? '—' },
+          { title: 'Effacement', dataIndex: 'purgeAfter', width: 120, render: (_, t) => fmtDate(t.purgeAfter) },
+          {
+            title: '',
+            valueType: 'option',
+            width: 220,
+            render: (_, t) => [
+              <a key="r" onClick={() => void restore(t)} data-testid={`trash-restore-${t.targetId}`}>
+                Restaurer
+              </a>,
+              <a key="p" style={{ color: 'var(--ant-color-error)' }} onClick={() => purge(t)} data-testid={`trash-purge-${t.targetId}`}>
+                Supprimer définitivement
+              </a>,
+            ],
+          },
+        ]}
+      />
+    </PageContainer>
+  );
+}

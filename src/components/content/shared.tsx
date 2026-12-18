@@ -1,0 +1,171 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { useEffect, useState } from 'react';
+import { api, ApiError, errorMessage, fieldErrors, withQuery } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
+
+/** Message d'erreur de l'API complété par la première erreur de champ (validation Zod). */
+export function explain(e: unknown): string {
+  const f = Object.entries(fieldErrors(e));
+  return f.length ? `${errorMessage(e)} — ${f.map(([k, m]) => `${k.replace(/^data\./, '')} : ${m}`).slice(0, 3).join(' ; ')}` : errorMessage(e);
+}
+
+/** Téléchargement d'un export CSV de l'API (cookies de session, nom de fichier donné par l'API). */
+export function useCsvDownload() {
+  const { message } = App.useApp();
+  const [loading, setLoading] = useState(false);
+  const download = async (path: string, query: Record<string, unknown>, fallbackName: string) => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${env.NEXT_PUBLIC_API_URL}${withQuery(path, query)}`, { credentials: 'include' });
+      if (!res.ok) throw new ApiError(res.status, 'EXPORT', res.status === 403 ? 'Accès refusé.' : 'Export impossible.');
+      const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+      void message.success('Export téléchargé');
+    } catch (e) {
+      void message.error(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+  return { download, loading };
+}
+
+export type Owner = { id: string; email: string; name: string; accountType: string; status: string; organizations: { id: string; name: string; type: string; role: string }[] };
+
+/** Recherche d'un compte (client) au nom duquel créer un contenu. */
+export function OwnerSelect({ value, onChange, onOwner }: { value?: string; onChange?: (v: string) => void; onOwner?: (o: Owner | null) => void }) {
+  const [q, setQ] = useState('');
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const res = useQuery({ queryKey: ['content-owners', debounced], enabled: debounced.length >= 2, queryFn: () => api<{ items: Owner[] }>('/api/admin/content/owners', { query: { q: debounced } }) });
+  const items = res.data?.items ?? [];
+  return (
+    <Select
+      showSearch={{ filterOption: false, onSearch: setQ }}
+      value={value}
+      placeholder="Nom ou email du compte (2 lettres au moins)"
+      notFoundContent={res.isFetching ? <Spin size="small" /> : debounced.length < 2 ? 'Tapez un nom ou un email' : 'Aucun compte'}
+      options={items.map((o) => ({ value: o.id, label: `${o.name} · ${o.email}${o.organizations[0] ? ` · ${o.organizations[0].name}` : ''}` }))}
+      onChange={(v: string) => {
+        onChange?.(v);
+        onOwner?.(items.find((o) => o.id === v) ?? null);
+      }}
+      data-testid="owner-select"
+    />
+  );
+}
+
+type HistoryItem = { id: string; action: string; createdAt: string; actorName: string | null; meta: { byStaff?: boolean; before?: Record<string, unknown>; after?: Record<string, unknown>; reason?: string } | null };
+
+const ACTION_LABELS: Record<string, string> = {
+  created_by_staff: 'Créé par l’équipe',
+  course_created_by_staff: 'Créée par l’équipe',
+  updated_by_staff: 'Modifié par l’équipe',
+  course_updated_by_staff: 'Modifiée par l’équipe',
+  publish_by_staff: 'Publié par l’équipe',
+  unpublish_by_staff: 'Retiré du site',
+  request_changes_by_staff: 'Correction demandée',
+  archive_by_staff: 'Archivé',
+  trashed: 'Mis à la corbeille',
+  restored: 'Restauré',
+  photos_added_by_staff: 'Photos ajoutées',
+  photo_deleted_by_staff: 'Photo supprimée',
+  photos_reordered_by_staff: 'Photos réordonnées',
+  updated: 'Modifié par l’annonceur',
+  submitted: 'Envoyé en modération',
+  approved: 'Approuvé',
+  rejected: 'Refusé',
+  archived: 'Archivé par l’annonceur',
+  renewed: 'Prolongé',
+  auto_published: 'Publié automatiquement',
+};
+const labelOf = (action: string) => {
+  const key = action.split('.').slice(1).join('.').replace(/^course_(?!created|updated)/, '');
+  return ACTION_LABELS[key] ?? ACTION_LABELS[action.split('.').slice(1).join('.')] ?? action;
+};
+const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+/** Historique d'un contenu (journal d'audit) avec le détail avant/après des champs modifiés. */
+export function History({ targetType, targetId }: { targetType: string; targetId: string }) {
+  const res = useQuery({ queryKey: ['content-history', targetType, targetId], queryFn: () => api<{ items: HistoryItem[] }>('/api/admin/content/history', { query: { targetType, targetId } }) });
+  if (res.isPending) return <Spin />;
+  if (res.isError) return <Typography.Text type="danger">{errorMessage(res.error)}</Typography.Text>;
+  if (!res.data.items.length) return <Empty description="Aucune action enregistrée" />;
+  return (
+    <Timeline
+      data-testid="history"
+      items={res.data.items.map((h) => ({
+        key: h.id,
+        content: (
+          <Space orientation="vertical" size={2} style={{ width: '100%' }}>
+            <Typography.Text strong>{labelOf(h.action)}</Typography.Text>
+            <Typography.Text type="secondary">
+              {fmtDateTime(h.createdAt)} · {h.actorName ?? 'Système'}
+              {h.meta?.byStaff ? ' (équipe)' : ''}
+            </Typography.Text>
+            {h.meta?.reason && <Typography.Text>Motif : {h.meta.reason}</Typography.Text>}
+            {h.meta?.after && Object.keys(h.meta.after).length > 0 && (
+              <Descriptions
+                size="small"
+                column={1}
+                bordered
+                items={Object.keys(h.meta.after).map((k) => ({ key: k, label: k, children: <span>{show(h.meta?.before?.[k])} → <strong>{show(h.meta?.after?.[k])}</strong></span> }))}
+              />
+            )}
+          </Space>
+        ),
+      }))}
+    />
+  );
+}
+
+/** Confirmation avant mise à la corbeille : motif facultatif et rappel des 30 jours. */
+export function useTrashConfirm() {
+  const { modal } = App.useApp();
+  return (title: string, impact: string | null, onOk: (reason?: string) => Promise<unknown>) => {
+    let reason = '';
+    modal.confirm({
+      title: `Mettre « ${title} » à la corbeille ?`,
+      content: (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Typography.Text>Le contenu est retiré du site immédiatement. Il reste restaurable 30 jours depuis la Corbeille, puis il est supprimé définitivement.</Typography.Text>
+          {impact && <Typography.Text type="secondary">{impact}</Typography.Text>}
+          <Input.TextArea rows={2} maxLength={500} placeholder="Motif (facultatif, visible dans la corbeille et l’historique)" onChange={(e) => (reason = e.target.value)} />
+        </Space>
+      ),
+      okText: 'Mettre à la corbeille',
+      cancelText: 'Annuler',
+      okButtonProps: { danger: true },
+      onOk: () => onOk(reason.trim().length >= 3 ? reason.trim() : undefined),
+    });
+  };
+}
+
+export function TrashTag({ purgeAfter }: { purgeAfter?: string | null }) {
+  return <Tag color="error">Corbeille{purgeAfter ? ` · suppression le ${fmtDateTime(purgeAfter).slice(0, 10)}` : ''}</Tag>;
+}
+
+export function SelectedBar({ count, children, onClear }: { count: number; children: React.ReactNode; onClear: () => void }) {
+  if (!count) return null;
+  return (
+    <Space wrap style={{ marginBottom: 12 }} data-testid="bulk-bar">
+      <Typography.Text strong>{count} sélectionné(s)</Typography.Text>
+      {children}
+      <Button size="small" type="link" onClick={onClear}>
+        Désélectionner
+      </Button>
+    </Space>
+  );
+}

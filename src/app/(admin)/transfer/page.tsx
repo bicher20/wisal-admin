@@ -4,6 +4,7 @@ import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-compon
 import { Alert, Button, Popconfirm, Segmented, Space, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { ContentListings } from '@/components/content/content-listings';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -105,7 +106,9 @@ export default function TransferAdmin() {
   return (
     <PageContainer title="Cession de cabinets">
       <Tabs
+        destroyOnHidden
         items={[
+          { key: 'annonces', label: 'Annonces', children: <ContentListings rubric="transfer" /> },
           { key: 'req', label: 'Demandes d’accès aux dossiers', children: <Requests /> },
           { key: 'dossiers', label: 'Dossiers de cession', children: <Dossiers /> },
           {
