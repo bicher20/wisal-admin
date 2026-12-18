@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { CATEGORY_LABELS, TEAM_CATEGORIES, type CategorySetting, type Delivery, type FeedItem, type SettingsResponse, type TeamCategory } from '@/components/notifications/api';
+import { DELIVERY_STATUS } from '@/components/emails/api';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime, fromNow } from '@/lib/format';
@@ -17,11 +18,7 @@ const OUTCOME: Record<FeedItem['emailOutcome'], { label: string; color: string }
   skipped_disabled: { label: 'Email désactivé', color: 'default' },
   skipped_no_recipients: { label: 'Aucun destinataire', color: 'warning' },
 };
-const DELIVERY: Record<Delivery['status'], { label: string; color: string }> = {
-  queued: { label: 'En attente', color: 'processing' },
-  sent: { label: 'Envoyé', color: 'success' },
-  failed: { label: 'Échec', color: 'error' },
-};
+const DELIVERY = DELIVERY_STATUS;
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function Feed() {
