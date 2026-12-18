@@ -90,6 +90,9 @@ const ACTION_LABELS: Record<string, string> = {
   archived: 'Archivé par l’annonceur',
   renewed: 'Prolongé',
   auto_published: 'Publié automatiquement',
+  profile_saved: 'Fiche enregistrée',
+  photo_added: 'Photo ajoutée',
+  photo_deleted: 'Photo supprimée',
 };
 const labelOf = (action: string) => {
   const key = action.split('.').slice(1).join('.').replace(/^course_(?!created|updated)/, '');

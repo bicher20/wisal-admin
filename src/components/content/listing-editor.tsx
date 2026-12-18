@@ -172,6 +172,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
   const [owner, setOwner] = useState<Owner | null>(null);
   return (
     <ProForm
+      dateFormatter={(d) => d.format('YYYY-MM-DD')}
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
       onFinish={async (v) => {
@@ -358,6 +359,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
               </Typography.Paragraph>
               <ProForm
                 key={l.updatedAt}
+                dateFormatter={(d) => d.format('YYYY-MM-DD')}
                 initialValues={initialValues(l)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
                 onFinish={async (v) => {

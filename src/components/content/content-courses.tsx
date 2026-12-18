@@ -6,7 +6,7 @@ import { Alert, App, Button, Col, Descriptions, Drawer, Input, Row, Segmented, S
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { publicUrl } from '@/lib/content-fields';
-import { dayjs, fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { explain, History, SelectedBar, useCsvDownload, useTrashConfirm } from './shared';
 
@@ -52,14 +52,12 @@ const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value
 const useMeta = () => useQuery({ queryKey: ['academy-meta'], staleTime: 3600_000, queryFn: () => api<Meta>('/api/academy/meta') });
 const WISAL = '__wisal__';
 
-function useTrainingOrgs() {
-  return useQuery({ queryKey: ['content-orgs', 'training_org'], queryFn: () => api<{ items: { id: string; name: string; city: string | null; verificationStatus: string }[] }>('/api/admin/content/organizations', { query: { type: 'training_org' } }) });
-}
+type TrainingOrg = { id: string; name: string; city: string | null; verificationStatus: string };
+const orgLabel = (o: TrainingOrg) => `${o.name}${o.city ? ` · ${o.city}` : ''}${o.verificationStatus === 'approved' ? ' · vérifié' : ''}`;
 
 /** Champs d'une formation (création et modification). */
-function CourseFields() {
+function CourseFields({ current }: { current?: { id: string; name: string } | null }) {
   const meta = useMeta();
-  const orgs = useTrainingOrgs();
   const m = meta.data;
   return (
     <>
@@ -68,8 +66,16 @@ function CourseFields() {
         label="Organisme de formation"
         rules={[{ required: true, message: 'Choisissez l’organisme (ou Wisal).' }]}
         showSearch
-        options={[{ value: WISAL, label: 'Wisal (formation proposée par la plateforme)' }, ...(orgs.data?.items ?? []).map((o) => ({ value: o.id, label: `${o.name}${o.city ? ` · ${o.city}` : ''}${o.verificationStatus === 'approved' ? ' · vérifié' : ''}` }))]}
-        tooltip="La formation est publiée au nom de cet organisme ; ses administrateurs la retrouvent dans leur espace."
+        debounceTime={300}
+        // Recherche côté API (nom de l'organisme) : la liste n'est pas limitée aux premiers résultats
+        request={async ({ keyWords }: { keyWords?: string }) => {
+          const r = await api<{ items: TrainingOrg[] }>('/api/admin/content/organizations', { query: { type: 'training_org', q: keyWords || undefined, limit: 50 } });
+          const opts = r.items.map((o) => ({ value: o.id, label: orgLabel(o) }));
+          if (current && !opts.some((o) => o.value === current.id)) opts.unshift({ value: current.id, label: current.name });
+          return [{ value: WISAL, label: 'Wisal (formation proposée par la plateforme)' }, ...opts];
+        }}
+        fieldProps={{ filterOption: false }}
+        tooltip="La formation est publiée au nom de cet organisme ; ses administrateurs la retrouvent dans leur espace. Tapez une partie du nom pour chercher."
       />
       <ProFormText name="title" label="Titre" rules={[{ required: true, min: 5, max: 140 }]} />
       <ProFormTextArea name="summary" label="Résumé" rules={[{ required: true, min: 20, max: 300 }]} fieldProps={{ rows: 2, showCount: true, maxLength: 300 }} />
@@ -124,6 +130,8 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
       title={initial ? 'Modifier la session' : 'Nouvelle session'}
       trigger={trigger}
       modalProps={{ destroyOnHidden: true }}
+      // Dates envoyées en ISO (l'affichage JJ/MM/AAAA ne doit pas devenir la valeur transmise)
+      dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       initialValues={initial ? { ...initial, city: initial.city ?? undefined, venue: initial.venue ?? undefined, onlineUrl: initial.onlineUrl ?? undefined, capacity: initial.capacity ?? undefined, registrationDeadline: initial.registrationDeadline ?? undefined } : { price: 0 }}
       onFinish={async (v: Record<string, unknown>) => {
@@ -131,7 +139,7 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
         for (const [k, x] of Object.entries(v)) {
           if (x === undefined || x === '' || x === null) {
             if (initial && ['city', 'venue', 'onlineUrl', 'capacity', 'registrationDeadline'].includes(k)) body[k] = null;
-          } else body[k] = ['startsAt', 'endsAt', 'registrationDeadline'].includes(k) ? dayjs(x as string).toISOString() : x;
+          } else body[k] = x;
         }
         try {
           if (initial) await api(`/api/admin/content/sessions/${initial.id}`, { method: 'PATCH', body });
@@ -312,7 +320,7 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
                 }
               }}
             >
-              <CourseFields />
+              <CourseFields current={c.organizationId ? { id: c.organizationId, name: c.organizationName } : null} />
             </ProForm>
           ),
         },
