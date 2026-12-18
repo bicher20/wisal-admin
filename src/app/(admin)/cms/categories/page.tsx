@@ -1,7 +1,7 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Menu, Modal, Row, Select, Space, Tag, Tree, Typography } from 'antd';
+import { Alert, App, Form, Button, Card, Col, Descriptions, Empty, Menu, Modal, Row, Select, Space, Tag, Tree, Typography } from 'antd';
 import type { TreeProps } from 'antd';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -41,6 +41,7 @@ const usageText = (u: Record<string, number>) =>
     .join(' · ');
 
 function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme: Scheme; tree: Term[]; icons: string[]; initial?: Term; parentId?: string | null; trigger: React.ReactElement }) {
+  const [form] = Form.useForm<TermForm>();
   const save = useAction(
     (v: TermForm) => {
       const body = { labelFr: v.labelFr, labelAr: v.labelAr || null, description: v.description || null, icon: v.icon || null, seoTitle: v.seoTitle || null, seoDescription: v.seoDescription || null, ...(v.slug ? { slug: v.slug } : {}) };
@@ -51,6 +52,9 @@ function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme
   const roots = tree.filter((t) => !t.parentId && t.status === 'active');
   return (
     <ModalForm<TermForm>
+      form={form}
+      // Formulaire vide à chaque nouvelle création (sinon la saisie précédente réapparaît)
+      onOpenChange={(open) => open && !initial && form.resetFields()}
       title={initial ? `Modifier « ${initial.labelFr} »` : 'Nouvelle catégorie'}
       trigger={trigger}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

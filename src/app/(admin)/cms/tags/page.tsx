@@ -1,7 +1,7 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
-import { Alert, App, Button, Descriptions, Input, Modal, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Form, Button, Descriptions, Input, Modal, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { QueryState } from '@/components/query-state';
@@ -13,6 +13,7 @@ type TagForm = { labelFr: string; labelAr?: string; description?: string; synony
 const facetOptions = (Object.keys(FACET_LABELS) as TagFacet[]).map((f) => ({ value: f, label: FACET_LABELS[f] }));
 
 function TagFormModal({ initial, facet, trigger }: { initial?: AdminTag; facet?: TagFacet; trigger: React.ReactElement }) {
+  const [form] = Form.useForm<TagForm>();
   const save = useAction(
     (v: TagForm) => {
       const body = { labelFr: v.labelFr, facet: v.facet, labelAr: v.labelAr || null, description: v.description || null, synonyms: v.synonyms ?? [], ...(v.slug ? { slug: v.slug } : {}), ...(v.sortOrder !== undefined ? { sortOrder: v.sortOrder } : {}) };
@@ -22,6 +23,9 @@ function TagFormModal({ initial, facet, trigger }: { initial?: AdminTag; facet?:
   );
   return (
     <ModalForm<TagForm>
+      form={form}
+      // Formulaire vide à chaque nouvelle création (sinon la saisie précédente réapparaît)
+      onOpenChange={(open) => open && !initial && form.resetFields()}
       title={initial ? `Modifier « ${initial.labelFr} »` : 'Nouveau tag'}
       trigger={trigger}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
