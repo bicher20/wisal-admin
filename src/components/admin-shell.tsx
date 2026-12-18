@@ -41,6 +41,8 @@ const route = {
   routes: [
     { path: '/', name: 'Tableau de bord', icon: <DashboardOutlined /> },
     {
+      // Clé propre au groupe : son premier élément a le même chemin (/crm), et deux entrées de même clé cassent le menu
+      key: 'crm-groupe',
       path: '/crm',
       name: 'CRM',
       icon: <FundOutlined />,
