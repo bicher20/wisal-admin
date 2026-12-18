@@ -176,6 +176,8 @@ export function toApiData(spec: RubricSpec, v: Record<string, unknown>, opts: { 
     else if (!empty(x)) details[f.name] = x;
   }
   out.details = details;
+  // Tags communs (Emploi) : liste envoyée telle quelle, vide comprise (pour retirer tous les tags choisis)
+  if (Array.isArray(v.tags)) out.tags = v.tags;
   if (spec.location) {
     if (!empty(v.addressPrivate)) out.addressPrivate = v.addressPrivate;
     if (!empty(v.lat) && !empty(v.lng)) {

@@ -9,6 +9,7 @@ import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
 import { explain, SelectedBar, useCsvDownload } from './shared';
+import { useRubricLists } from './use-taxonomy';
 
 const STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'expired', 'archived'] as const;
 type BulkAction = 'publish' | 'unpublish' | 'archive' | 'trash' | 'restore';
@@ -22,6 +23,7 @@ const BULK_LABEL: Record<BulkAction, string> = { publish: 'Publier', unpublish: 
 export function ContentListings({ rubric, levels, title }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string }) {
   const { modal, message } = App.useApp();
   const spec = RUBRIC_SPECS[rubric];
+  const lists = useRubricLists(rubric, spec);
   const ref = useRef<ActionType>(null);
   const csv = useCsvDownload();
   const [view, setView] = useState<'exclude' | 'only'>('exclude');
@@ -109,8 +111,8 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
             <Space wrap>
               <Input.Search allowClear placeholder="Titre, ville, email de l’annonceur…" style={{ width: 260 }} onSearch={(v) => setQ(v.trim())} data-testid="listing-search" />
               <Select allowClear placeholder="Statut" style={{ width: 150 }} value={status} onChange={setStatus} options={STATUSES.map((s) => ({ value: s, label: LISTING_STATUS[s]!.label }))} />
-              <Select allowClear placeholder={spec.transactionLabel} style={{ width: 170 }} value={transaction} onChange={setTransaction} options={Object.entries(spec.transactions).map(([value, label]) => ({ value, label }))} />
-              <Select allowClear placeholder={spec.categoryLabel} style={{ width: 190 }} value={category} onChange={setCategory} options={Object.entries(spec.categories).map(([value, label]) => ({ value, label }))} />
+              <Select allowClear placeholder={spec.transactionLabel} style={{ width: 170 }} value={transaction} onChange={setTransaction} options={Object.entries(lists.transactions).map(([value, label]) => ({ value, label }))} />
+              <Select allowClear placeholder={spec.categoryLabel} style={{ width: 190 }} value={category} onChange={setCategory} options={Object.entries(lists.categories).map(([value, label]) => ({ value, label }))} />
               {rubric === 'career' && (
                 <Select allowClear placeholder="Niveau" style={{ width: 190 }} value={level} onChange={setLevel} options={Object.entries(EXPERIENCE_LEVELS).filter(([k]) => !levels || levels.includes(k as keyof typeof EXPERIENCE_LEVELS)).map(([value, label]) => ({ value, label }))} />
               )}
@@ -119,7 +121,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
         }}
         columns={[
           { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, l) => <a>{l.title}</a> },
-          { title: spec.transactionLabel, dataIndex: 'transaction', width: 150, render: (_, l) => spec.transactions[l.transaction] ?? l.transaction },
+          { title: spec.transactionLabel, dataIndex: 'transaction', width: 150, render: (_, l) => lists.transactions[l.transaction] ?? l.transaction },
           { title: 'Ville', dataIndex: 'city', width: 120 },
           { title: 'Annonceur', dataIndex: 'ownerEmail', width: 200, ellipsis: true, render: (_, l) => <Typography.Text ellipsis title={l.ownerEmail}>{l.organizationName ?? l.ownerName}</Typography.Text> },
           ...(rubric === 'career' ? [] : [{ title: 'Prix', dataIndex: 'price', width: 130, render: (_: unknown, l: ContentListing) => fmtMad(l.price) }]),

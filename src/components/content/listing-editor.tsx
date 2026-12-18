@@ -9,7 +9,9 @@ import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric,
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
+import { TagSelect } from '@/components/tags/tag-select';
 import { explain, History, OwnerSelect, TrashTag, useTrashConfirm, type Owner } from './shared';
+import { useRubricLists } from './use-taxonomy';
 
 export type ContentListing = {
   id: string;
@@ -49,6 +51,7 @@ type Detail = ContentListing & {
   photoItems: { id: string; large: string; small: string }[];
   trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null;
   impact: { photos: number; favorites: number; applications: number; accessRequests: number; promotions: number; paidOrders: number };
+  tags: { slug: string; label: string; facet: string }[];
 };
 
 const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value, label]) => ({ value, label }));
@@ -77,15 +80,16 @@ function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
 }
 
 /** Champs de la fiche (communs + propres à la rubrique) : utilisés en création comme en modification. */
-function ListingFields({ spec }: { spec: RubricSpec }) {
+function ListingFields({ spec, rubric, knownTags = [] }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[] }) {
+  const lists = useRubricLists(rubric, spec);
   return (
     <>
       <Row gutter={12}>
         <Col xs={24} md={12}>
-          <ProFormSelect name="transaction" label={spec.transactionLabel} options={opts(spec.transactions)} rules={[{ required: true, message: 'Obligatoire.' }]} />
+          <ProFormSelect name="transaction" label={spec.transactionLabel} options={opts(lists.transactions)} rules={[{ required: true, message: 'Obligatoire.' }]} />
         </Col>
         <Col xs={24} md={12}>
-          <ProFormSelect name="category" label={spec.categoryLabel} options={opts(spec.categories)} rules={[{ required: true, message: 'Obligatoire.' }]} />
+          <ProFormSelect name="category" label={spec.categoryLabel} options={opts(lists.categories)} rules={[{ required: true, message: 'Obligatoire.' }]} />
         </Col>
       </Row>
       <ProFormText name="title" label="Titre" rules={[{ required: true, min: 10, max: 120, message: 'Entre 10 et 120 caractères.' }]} fieldProps={{ showCount: true, maxLength: 120 }} />
@@ -113,6 +117,11 @@ function ListingFields({ spec }: { spec: RubricSpec }) {
           </Col>
         ))}
       </Row>
+      {rubric === 'career' && (
+        <ProForm.Item name="tags" label="Tags (compétences, spécialités)" tooltip="Vocabulaire commun géré dans Contenus > Tags ; les spécialités cochées ci-dessus sont ajoutées automatiquement.">
+          <TagSelect target="listing" known={knownTags} data-testid="listing-tags" />
+        </ProForm.Item>
+      )}
       {spec.location && (
         <>
           <Divider titlePlacement="start">Adresse et position</Divider>
@@ -162,6 +171,7 @@ function initialValues(l: Detail) {
     lat: l.lat ?? undefined,
     lng: l.lng ?? undefined,
     details: l.details,
+    tags: l.tags.map((t) => t.slug),
   };
 }
 
@@ -194,7 +204,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       {owner && owner.organizations.length > 0 && (
         <ProFormSelect name="organizationId" label="Structure" options={owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))} tooltip="Par défaut : la structure que le compte administre." allowClear />
       )}
-      <ListingFields spec={spec} />
+      <ListingFields spec={spec} rubric={rubric} />
     </ProForm>
   );
 }
@@ -381,7 +391,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                   }
                 }}
               >
-                <ListingFields spec={spec} />
+                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} />
               </ProForm>
             </>
           ),

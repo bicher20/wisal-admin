@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { publicUrl } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { TagSelect } from '@/components/tags/tag-select';
 import { explain, History, SelectedBar, useCsvDownload, useTrashConfirm } from './shared';
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -46,7 +47,7 @@ type CourseRow = {
   updatedAt: string;
   trashId: string | null;
 };
-type CourseDetail = CourseRow & { sessions: Session[]; trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null; impact: { sessions: number; registrations: number; paidRegistrations: number } };
+type CourseDetail = CourseRow & { tags: { slug: string; label: string; facet: string }[]; sessions: Session[]; trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null; impact: { sessions: number; registrations: number; paidRegistrations: number } };
 
 const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value, label]) => ({ value, label }));
 const useMeta = () => useQuery({ queryKey: ['academy-meta'], staleTime: 3600_000, queryFn: () => api<Meta>('/api/academy/meta') });
@@ -56,7 +57,7 @@ type TrainingOrg = { id: string; name: string; city: string | null; verification
 const orgLabel = (o: TrainingOrg) => `${o.name}${o.city ? ` · ${o.city}` : ''}${o.verificationStatus === 'approved' ? ' · vérifié' : ''}`;
 
 /** Champs d'une formation (création et modification). */
-function CourseFields({ current }: { current?: { id: string; name: string } | null }) {
+function CourseFields({ current, knownTags = [] }: { current?: { id: string; name: string } | null; knownTags?: { slug: string; label: string; facet: string }[] }) {
   const meta = useMeta();
   const m = meta.data;
   return (
@@ -105,6 +106,9 @@ function CourseFields({ current }: { current?: { id: string; name: string } | nu
         </Col>
       </Row>
       <ProFormText name="elearningUrl" label="Lien d’accès e-learning (https)" tooltip="Communiqué aux seuls inscrits." />
+      <ProForm.Item name="tags" label="Tags (spécialités, thèmes)" tooltip="Vocabulaire commun géré dans Contenus > Tags ; le thème choisi ajoute son tag automatiquement.">
+        <TagSelect target="course" known={knownTags} data-testid="course-tags" />
+      </ProForm.Item>
       <ProFormText name="trainers" label="Formateurs" rules={[{ max: 300 }]} />
       <ProFormText name="accreditation" label="Accréditation déclarée" rules={[{ max: 200 }]} tooltip="Déclarée par l’organisme, non vérifiée par Wisal." />
     </>
@@ -304,10 +308,10 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
           children: (
             <ProForm
               key={c.updatedAt}
-              initialValues={{ ...c, organizationId: c.organizationId ?? WISAL, durationHours: c.durationHours ?? undefined, trainers: c.trainers ?? undefined, accreditation: c.accreditation ?? undefined, elearningPrice: c.elearningPrice ?? undefined, elearningUrl: c.elearningUrl ?? undefined }}
+              initialValues={{ ...c, tags: c.tags.map((t) => t.slug), organizationId: c.organizationId ?? WISAL, durationHours: c.durationHours ?? undefined, trainers: c.trainers ?? undefined, accreditation: c.accreditation ?? undefined, elearningPrice: c.elearningPrice ?? undefined, elearningUrl: c.elearningUrl ?? undefined }}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v) => {
-                const pick = ['organizationId', 'title', 'summary', 'description', 'objectives', 'theme', 'audiences', 'level', 'format', 'language', 'durationHours', 'trainers', 'accreditation', 'elearningPrice', 'elearningUrl'];
+                const pick = ['organizationId', 'tags', 'title', 'summary', 'description', 'objectives', 'theme', 'audiences', 'level', 'format', 'language', 'durationHours', 'trainers', 'accreditation', 'elearningPrice', 'elearningUrl'];
                 const body = courseBody(Object.fromEntries(pick.map((k) => [k, (v as Record<string, unknown>)[k]])), true);
                 try {
                   await api(`/api/admin/content/courses/${c.id}`, { method: 'PATCH', body });
@@ -320,7 +324,7 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
                 }
               }}
             >
-              <CourseFields current={c.organizationId ? { id: c.organizationId, name: c.organizationName } : null} />
+              <CourseFields current={c.organizationId ? { id: c.organizationId, name: c.organizationName } : null} knownTags={c.tags} />
             </ProForm>
           ),
         },
