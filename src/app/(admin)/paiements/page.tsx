@@ -104,6 +104,8 @@ export default function Payments() {
   const [status, setStatus] = useState('');
   const [payableType, setPayableType] = useState<string | undefined>();
   const [open, setOpen] = useState<Payment | null>(null);
+  const [q, setQ] = useState('');
+  const [sum, setSum] = useState<{ total: number; amountCents: number } | null>(null);
   return (
     <PageContainer title="Paiements en ligne (CMI)">
       <ProTable<Payment>
@@ -111,17 +113,20 @@ export default function Payments() {
         rowKey="id"
         search={false}
         options={{ reload: true, density: false, setting: false }}
-        params={{ status, payableType }}
+        params={{ status, payableType, q }}
+        headerTitle={sum ? `${sum.total} paiement${sum.total > 1 ? 's' : ''} · ${fmtCents(sum.amountCents)}` : undefined}
         toolBarRender={() => [
+          <Input.Search key="q" allowClear placeholder="Référence ou email" style={{ width: 220 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
           <Select key="t" allowClear placeholder="Tous les objets" style={{ width: 200 }} value={payableType} onChange={setPayableType} options={Object.entries(PAYABLE_TYPES).map(([value, label]) => ({ value, label }))} />,
           <Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={[{ value: '', label: 'Tous' }, ...Object.entries(PAYMENT_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />,
         ]}
         request={async (params) => {
-          const page = params.current ?? 1;
-          const items = (await api<{ items: Payment[] }>('/api/admin/payments', { query: { status, payableType, page } })).items;
-          return { data: items, success: true, total: (page - 1) * 50 + items.length + (items.length === 50 ? 1 : 0) };
+          // Pagination complète : l'API renvoie le nombre total et la somme des montants pour les filtres choisis
+          const r = await api<{ items: Payment[]; total: number; amountCents: number }>('/api/admin/payments', { query: { status, payableType, q: q || undefined, page: params.current ?? 1, pageSize: params.pageSize ?? 50 } });
+          setSum({ total: r.total, amountCents: r.amountCents });
+          return { data: r.items, success: true, total: r.total };
         }}
-        pagination={{ pageSize: 50, showSizeChanger: false }}
+        pagination={{ defaultPageSize: 50, pageSizeOptions: [20, 50, 100], showSizeChanger: true, showTotal: (t) => `${t} au total` }}
         onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Référence', dataIndex: 'reference', width: 200, render: (_, p) => <a>{p.reference}</a> },
