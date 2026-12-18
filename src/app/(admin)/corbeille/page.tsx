@@ -9,8 +9,8 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { RUBRICS } from '@/lib/labels';
 
 type TrashItem = { id: string; targetType: string; targetId: string; rubric: string; title: string; previousStatus: string; reason: string | null; deletedAt: string; purgeAfter: string; deletedBy: string | null };
-const TYPES: Record<string, string> = { listing: 'Annonce', academy_course: 'Formation', cms_page: 'Page ou article' };
-const PAGE_TYPES: Record<string, string> = { article: 'Actualités', guide: 'Guide', page: 'Page', city: 'Page ville', faq: 'FAQ' };
+const TYPES: Record<string, string> = { listing: 'Annonce', academy_course: 'Formation', cms_page: 'Page ou article', pro_profile: 'Fiche Aménagement / Travaux', product: 'Produit Équipement', supply_product: 'Produit Fournitures', campus_event: 'Événement Campus' };
+const PAGE_TYPES: Record<string, string> = { article: 'Actualités', guide: 'Guide', page: 'Page', city: 'Page ville', faq: 'FAQ', design: 'Aménagement', build: 'Travaux', 'design+build': 'Aménagement et travaux', campus: 'Campus', equip: 'Équipement', supply: 'Fournitures' };
 
 /** Corbeille commune : contenus supprimés par l'équipe, restaurables 30 jours ; suppression définitive par un super admin. */
 export default function Corbeille() {

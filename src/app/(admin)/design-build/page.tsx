@@ -12,6 +12,7 @@ import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ExampleTag } from '@/components/example-tag';
+import { ContentPros } from '@/components/content/content-pros';
 
 const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 type Rubric = keyof typeof RUBRIC;
@@ -442,6 +443,7 @@ export default function DesignBuildAdmin() {
         items={[
           { key: 'projets', label: 'Demandes de projet', children: <Projects /> },
           { key: 'fiches', label: 'Fiches à modérer', children: <Profiles /> },
+          { key: 'gestion', label: 'Fiches (gérer)', children: <ContentPros /> },
           { key: 'pros', label: 'Professionnels', children: <Candidates /> },
           { key: 'inspirations', label: 'Inspirations', children: <Inspirations /> },
         ]}

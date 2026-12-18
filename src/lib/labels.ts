@@ -67,6 +67,8 @@ export const ACCOUNT_TYPES: Record<string, string> = {
   candidate: 'Candidat',
   buyer: 'Repreneur',
   advertiser: 'Annonceur',
+  design_firm: 'Cabinet de conception',
+  contractor: 'Entreprise de travaux',
 };
 
 export const USER_STATUS: Record<string, { label: string; color: string }> = {
