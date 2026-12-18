@@ -2,8 +2,10 @@
 
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Form, Input, List, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Form, Input, List, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
+import type { Preview } from '@/components/emails/api';
+import { EmailFrame } from '@/components/emails/email-frame';
 import { RichText } from '@/components/cms/rich-text';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -16,6 +18,8 @@ const NAMES: Record<string, string> = {
   verify_email: 'Code de confirmation d’adresse',
   login_otp: 'Code de connexion (nouvel appareil, après le mot de passe)',
   login_code: 'Code de connexion sans mot de passe (« Recevoir un code par e-mail »)',
+  career_application_new: 'Emploi : nouvelle candidature (au recruteur)',
+  career_application_status: 'Emploi : statut de candidature (au candidat)',
 };
 
 /** Emails automatiques : texte personnalisé avec variables {{nom}}, ou retour au texte par défaut. */
@@ -28,6 +32,11 @@ export default function EmailTemplates() {
     onSuccess: () => setEditing(null),
   });
   const reset = useAction((key: string) => api(`/api/admin/cms/email-templates/${key}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli' });
+  const [preview, setPreview] = useState<Preview | null>(null);
+  // Aperçu du texte en cours d'édition (non enregistré), dans l'enveloppe commune, avec des données d'exemple
+  const draft = useAction((v: { key: string; subject: string; body: string }) => api<Preview>(`/api/admin/emails/previews/template/${v.key}`, { method: 'POST', body: { subject: v.subject, body: v.body } }), {
+    onSuccess: (p) => setPreview(p),
+  });
   return (
     <PageContainer title="Emails automatiques">
       <QueryState isPending={q.isPending} error={q.error}>
@@ -37,6 +46,13 @@ export default function EmailTemplates() {
           style={{ marginBottom: 16 }}
           title="Variables"
           description="Insérez les variables entre doubles accolades, par exemple {{firstName}}. Les codes de sécurité restent obligatoires dans les emails de code."
+        />
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+          title="Mise en page automatique"
+          description="Chaque e-mail reçoit la même enveloppe : logo Wisal.ma, mise en page adaptée au mobile et au mode sombre, pied de page. Un paragraphe qui ne contient qu’un lien devient un bouton ; un paragraphe qui ne contient que {{code}} devient le grand encadré du code. Utilisez « Aperçu » avant d’enregistrer."
         />
         <List
           dataSource={Object.entries(q.data?.templates ?? {})}
@@ -58,6 +74,9 @@ export default function EmailTemplates() {
                   <Space>
                     <Button type="primary" htmlType="submit" loading={save.isPending}>
                       Enregistrer
+                    </Button>
+                    <Button onClick={() => draft.mutate({ key, ...form.getFieldsValue() })} loading={draft.isPending}>
+                      Aperçu
                     </Button>
                     <Button onClick={() => setEditing(null)}>Annuler</Button>
                   </Space>
@@ -81,6 +100,9 @@ export default function EmailTemplates() {
           )}
         />
       </QueryState>
+      <Modal open={!!preview} onCancel={() => setPreview(null)} footer={null} width={760} title={preview ? `Aperçu : ${preview.subject}` : 'Aperçu'} destroyOnHidden>
+        {preview && <EmailFrame html={preview.html} title="Aperçu du modèle" height={640} />}
+      </Modal>
     </PageContainer>
   );
 }
