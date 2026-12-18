@@ -201,7 +201,7 @@ function OrderDetailView({ id }: { id: string }) {
 /** Wisal Lab : vérification des laboratoires, annuaire, consultation des bons de travail. */
 export default function LabAdmin() {
   return (
-    <PageContainer title="Wisal Lab">
+    <PageContainer title="Laboratoires">
       <Tabs
         destroyOnHidden
         items={[

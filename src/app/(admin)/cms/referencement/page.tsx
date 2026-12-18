@@ -13,7 +13,7 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { CMS_TYPES, RUBRICS } from '@/lib/labels';
+import { CMS_TYPES, RUBRIC_SEO_DEFAULTS, RUBRICS } from '@/lib/labels';
 
 type Missing = {
   pages: { id: string; type: string; slug: string; locale: string; title: string; issues: string[]; updatedAt: string }[];
@@ -103,11 +103,11 @@ function RubricsEditor() {
         </Col>
         <Col xs={24} lg={10}>
           <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
-            <Form.Item name="title" label="Titre SEO" extra="60 caractères conseillés. Laisser vide pour garder le titre par défaut.">
-              <Input maxLength={70} showCount />
+            <Form.Item name="title" label="Titre SEO" extra="60 caractères conseillés. Laisser vide pour garder le titre par défaut (affiché en gris).">
+              <Input maxLength={70} showCount placeholder={RUBRIC_SEO_DEFAULTS[rubric]?.title} />
             </Form.Item>
             <Form.Item name="description" label="Description SEO" extra="70 à 160 caractères, réponse directe dès la première phrase.">
-              <Input.TextArea rows={4} maxLength={170} showCount />
+              <Input.TextArea rows={4} maxLength={170} showCount placeholder={RUBRIC_SEO_DEFAULTS[rubric]?.description} />
             </Form.Item>
             <Form.Item name="ogImage" label="Image de partage">
               <MediaInput />
@@ -119,7 +119,7 @@ function RubricsEditor() {
           </Form>
         </Col>
         <Col xs={24} lg={8}>
-          <SeoPreview title={title || RUBRICS[rubric] || ''} description={description} path={`/${rubric}`} image={ogImage} noindex={noindex} />
+          <SeoPreview title={title || RUBRIC_SEO_DEFAULTS[rubric]?.title || RUBRICS[rubric] || ''} description={description || RUBRIC_SEO_DEFAULTS[rubric]?.description || ''} path={`/${rubric}`} image={ogImage} noindex={noindex} />
         </Col>
       </Row>
     </QueryState>

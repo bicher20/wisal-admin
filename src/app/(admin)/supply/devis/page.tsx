@@ -88,7 +88,7 @@ export default function SupplyQuotes() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<QuoteRow | null>(null);
   return (
-    <PageContainer title="Supply — devis">
+    <PageContainer title="Fournitures — devis">
       <ProTable<QuoteRow>
         rowKey="id"
         search={false}

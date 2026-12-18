@@ -11,7 +11,7 @@ import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 
-const RUBRIC = { design: 'Design', build: 'Build' } as const;
+const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 type Rubric = keyof typeof RUBRIC;
 const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
   received: { label: 'Reçue', color: 'gold' },
@@ -219,7 +219,7 @@ function Projects() {
         params={{ rubric, status }}
         headerTitle="Demandes de projet"
         toolBarRender={() => [
-          <Select key="r" allowClear placeholder="Design et Build" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
+          <Select key="r" allowClear placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
           <Select key="s" allowClear placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
         ]}
         request={async (params) => {
@@ -327,7 +327,7 @@ function Candidates() {
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
       params={{ rubric }}
       headerTitle="Professionnels publiés"
-      toolBarRender={() => [<Select key="r" allowClear placeholder="Design et Build" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />]}
+      toolBarRender={() => [<Select key="r" allowClear placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />]}
       request={async (params) => {
         const r = await api<{ items: Candidate[]; total: number }>('/api/admin/designbuild/candidates', { query: { rubric, q: params.q, city: params.city, verified: params.verified ? 'true' : undefined, page: params.current ?? 1, perPage: 24 } });
         return { data: r.items, success: true, total: r.total };
@@ -432,7 +432,7 @@ function Inspirations() {
 /** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
 export default function DesignBuildAdmin() {
   return (
-    <PageContainer title="Design + Build">
+    <PageContainer title="Aménagement et travaux">
       <Tabs
         destroyOnHidden
         items={[

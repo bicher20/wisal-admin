@@ -112,7 +112,7 @@ function Products() {
 
 export default function Page() {
   return (
-    <PageContainer title="Equip — produits et reventes">
+    <PageContainer title="Équipement — produits et reventes">
       <Suspense>
         <Products />
       </Suspense>

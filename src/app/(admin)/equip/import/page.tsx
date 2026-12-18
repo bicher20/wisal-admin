@@ -31,7 +31,7 @@ export default function ImportPage() {
     }
   };
   return (
-    <PageContainer title="Equip — import du catalogue">
+    <PageContainer title="Équipement — import du catalogue">
       <Card>
         <Space orientation="vertical" style={{ width: '100%' }} size="large">
           <Typography.Paragraph>

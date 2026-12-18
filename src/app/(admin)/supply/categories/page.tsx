@@ -45,7 +45,7 @@ export default function SupplyCategories() {
   const del = useAction((id: string) => api(`/api/admin/supply/categories/${id}`, { method: 'DELETE' }), { success: 'Catégorie supprimée', invalidate: [['supply-categories']] });
   const parentOf = (id: string) => (cats.data ?? []).find((c) => c.children?.some((k) => k.id === id))?.id ?? null;
   return (
-    <PageContainer title="Supply — catégories">
+    <PageContainer title="Fournitures — catégories">
       <QueryState isPending={cats.isPending} error={cats.error}>
         <ProTable<SupplyCategory>
           rowKey="id"

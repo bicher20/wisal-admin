@@ -41,10 +41,10 @@ export const PAYMENT_STATUS: Record<string, { label: string; color: string }> = 
 };
 
 export const PAYABLE_TYPES: Record<string, string> = {
-  supply_order: 'Commande Supply',
+  supply_order: 'Commande de fournitures',
   credit_pack: 'Pack de crédits',
   promotion: 'Mise en avant',
-  academy_registration: 'Inscription Academy',
+  academy_registration: 'Inscription à une formation',
 };
 
 // ------------------------------------------------------------------ GeoJSON (quartiers)

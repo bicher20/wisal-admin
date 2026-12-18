@@ -1,17 +1,17 @@
-/** Libellés d'interface (français) des valeurs techniques de l'API. */
+/** Libellés d'interface (français) des valeurs techniques de l'API. Rubriques : mêmes libellés que le menu du site (18/12/2026). */
 export const RUBRICS: Record<string, string> = {
-  immo: 'Immo',
-  transfer: 'Transfer',
-  finance: 'Finance',
-  equip: 'Equip',
-  career: 'Career',
-  academy: 'Academy',
-  design: 'Design',
-  build: 'Build',
-  supply: 'Supply',
+  immo: 'Immobilier',
+  transfer: 'Cession de cabinets',
+  finance: 'Financement',
+  equip: 'Équipement',
+  career: 'Emploi',
+  academy: 'Formation',
+  design: 'Aménagement',
+  build: 'Travaux',
+  supply: 'Fournitures',
   campus: 'Campus',
-  lab: 'Lab',
-  media: 'Media',
+  lab: 'Laboratoires',
+  media: 'Actualités',
 };
 
 export const LEAD_TYPES: Record<string, string> = {
@@ -136,3 +136,22 @@ export const SERVICES: Record<string, string> = { installation: 'Installation', 
 
 export const valueEnum = (m: Record<string, string | { label: string; color?: string }>) =>
   Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === 'string' ? { text: v } : { text: v.label, status: undefined }]));
+
+/**
+ * Titre et description SEO par défaut des accueils de rubrique (valeurs du code du site, wisal-front src/app/<rubrique>/page.tsx),
+ * affichés quand l'équipe n'a rien saisi : ce que Google voit tant que le champ reste vide.
+ */
+export const RUBRIC_SEO_DEFAULTS: Record<string, { title: string; description: string }> = {
+  immo: { title: 'Locaux pour cabinet dentaire à louer ou à vendre', description: 'Plateaux médicaux, locaux nus et cabinets équipés pour dentistes partout au Maroc. Annonces vérifiées et contact accompagné par l’équipe Wisal.' },
+  transfer: { title: 'Cabinets dentaires à reprendre au Maroc', description: 'Cessions, associations et collaborations de cabinets dentaires au Maroc. Annonces anonymes : dossier complet après engagement de confidentialité.' },
+  finance: { title: 'Financement pour dentistes : crédit et leasing', description: 'Simulez un crédit ou un leasing (local, reprise de cabinet, équipement dentaire), calculez votre capacité d’emprunt et faites étudier votre dossier sans frais.' },
+  equip: { title: 'Matériel dentaire : fauteuils, autoclaves, radiologie, scanners', description: 'Catalogue d’équipement dentaire neuf, de démonstration et reconditionné, avec devis, installation, formation et financement partout au Maroc.' },
+  career: { title: 'Emplois et remplacements dentaires au Maroc', description: 'Offres d’emploi pour dentistes, assistant(e)s, secrétaires et prothésistes : CDI, CDD, remplacements et stages en cabinet au Maroc. Candidature gratuite.' },
+  academy: { title: 'Formations continues pour dentistes et assistant(e)s au Maroc', description: 'Formations dentaires en implantologie, endodontie, orthodontie, prothèse et gestion du cabinet, en présentiel au Maroc ou en ligne.' },
+  design: { title: 'Aménagement de cabinet dentaire : architectes au Maroc', description: 'Architectes et designers vérifiés pour concevoir votre cabinet dentaire : annuaire par ville et prestation, brief gratuit, propositions relayées par Wisal.' },
+  build: { title: 'Travaux de cabinet dentaire : entreprises vérifiées au Maroc', description: 'Plomberie dentaire, électricité, radioprotection, climatisation : demandez des devis à des entreprises vérifiées pour les travaux de votre cabinet dentaire.' },
+  supply: { title: 'Consommables dentaires : commande en ligne et livraison au Maroc', description: 'Consommables et petit matériel dentaire : prix dégressifs par quantité, livraison partout au Maroc, paiement à la livraison ou par carte.' },
+  campus: { title: 'Campus : stages et premiers emplois dentaires', description: 'Étudiants et jeunes diplômés en médecine dentaire, assistanat et prothèse : stages, premiers emplois, guides d’installation et événements au Maroc.' },
+  lab: { title: 'Laboratoires de prothèse dentaire au Maroc', description: 'Laboratoires de prothèse dentaire vérifiés (fixe, amovible, orthodontie, CFAO). Envoyez vos bons de travail et suivez chaque étape en ligne.' },
+  media: { title: 'Actualités et guides du dentaire au Maroc', description: 'Actualités, guides pratiques et conseils pour s’installer, gérer son cabinet, s’équiper et se former : la rédaction Wisal au service des dentistes au Maroc.' },
+};

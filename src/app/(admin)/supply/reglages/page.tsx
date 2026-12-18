@@ -89,7 +89,7 @@ export default function SupplySettings() {
   const vat = settings.data?.['supply.vat'] as { defaultRateBp: number; shippingRateBp: number } | undefined;
   const save = useAction((v: { key: string; value: unknown }) => putSetting(v.key, v.value), { success: 'Réglage enregistré', invalidate: [['settings']] });
   return (
-    <PageContainer title="Supply — livraison, vendeur, TVA et paiement">
+    <PageContainer title="Fournitures — livraison, vendeur, TVA et paiement">
       <Row gutter={[16, 16]}>
         <Col xs={24} xl={12}>
           <Cities />

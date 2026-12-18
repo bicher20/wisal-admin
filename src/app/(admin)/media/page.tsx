@@ -58,7 +58,7 @@ function Categories() {
         options={false}
         pagination={false}
         dataSource={cats.data ?? []}
-        headerTitle="Rubriques éditoriales de Wisal Media"
+        headerTitle="Rubriques éditoriales des actualités"
         toolBarRender={() => [<CategoryForm key="n" trigger={<Button type="primary">Nouvelle rubrique</Button>} />]}
         columns={[
           { title: 'Nom', dataIndex: 'name' },
@@ -128,7 +128,7 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
             </Space>
           )}
         </Form.List>
-        <Form.Item name="featured" label="Mise en avant sur l’accueil Media" valuePropName="checked" style={{ marginTop: 16 }}>
+        <Form.Item name="featured" label="Mise en avant sur l’accueil des actualités" valuePropName="checked" style={{ marginTop: 16 }}>
           <Switch />
         </Form.Item>
         <Space>
@@ -180,7 +180,7 @@ function Articles() {
 /** Wisal Media : rubriques éditoriales et métadonnées des articles (mots-clés, sources, mise en avant). */
 export default function MediaAdmin() {
   return (
-    <PageContainer title="Wisal Media">
+    <PageContainer title="Actualités">
       <Tabs
         destroyOnHidden
         items={[

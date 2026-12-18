@@ -42,7 +42,7 @@ export default function Categories() {
   const pricing = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
   const general = (pricing.data?.['equip.pricing'] as { globalCoefficient?: number } | undefined)?.globalCoefficient;
   return (
-    <PageContainer title="Equip — catégories" content={general ? <Typography.Text type="secondary">Coefficient général : {general} (modifiable dans Paramètres).</Typography.Text> : undefined}>
+    <PageContainer title="Équipement — catégories" content={general ? <Typography.Text type="secondary">Coefficient général : {general} (modifiable dans Paramètres).</Typography.Text> : undefined}>
       <QueryState isPending={cats.isPending} error={cats.error}>
         <ProTable<Category>
           rowKey="id"

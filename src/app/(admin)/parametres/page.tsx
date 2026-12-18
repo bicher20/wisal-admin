@@ -94,7 +94,7 @@ function OnlinePaymentsTab({ s }: { s: Settings }) {
           </ProFormList>
         </ProForm>
       </Section>
-      <Section title="Formations Academy payantes" help="Paiement par carte sur Wisal : la place est réservée pendant le paiement et confirmée à l’accord de la banque. Désactivé : le participant règle directement l’organisateur.">
+      <Section title="Formations payantes" help="Paiement par carte sur Wisal : la place est réservée pendant le paiement et confirmée à l’accord de la banque. Désactivé : le participant règle directement l’organisateur.">
         <ProForm submitter={submitter} initialValues={academy} onFinish={(v) => save({ 'academy.payments': { online: !!v.online, waitlistPayHours: v.waitlistPayHours } })}>
           <ProFormSwitch name="online" label="Encaisser les formations payantes par carte sur Wisal" />
           <ProFormDigit name="waitlistPayHours" label="Délai de paiement après une place libérée (heures)" min={2} max={168} />
@@ -247,7 +247,7 @@ function EquipTab({ s }: { s: Settings }) {
   const p = s['equip.pricing'] as { globalCoefficient: number; roundTo: number };
   const amd = s['equip.allMedicalDental'] as { enabled: boolean };
   return (
-    <Section title="Prix du catalogue Equip">
+    <Section title="Prix du catalogue d’équipement">
       <ProForm submitter={submitter} initialValues={{ ...p, amd: amd.enabled }} onFinish={(v) => save({ 'equip.pricing': { globalCoefficient: v.globalCoefficient, roundTo: v.roundTo }, 'equip.allMedicalDental': { enabled: !!v.amd } })}>
         <ProFormDigit name="globalCoefficient" label="Coefficient général (marge ou remise)" min={0.1} max={10} fieldProps={{ step: 0.05 }} />
         <ProFormDigit name="roundTo" label="Arrondir les prix à (MAD)" min={1} max={10000} />
@@ -271,9 +271,9 @@ export default function SettingsPage() {
               { key: 'credits', label: 'Crédits', children: <CreditsTab s={s} /> },
               { key: 'paiements', label: 'Paiements en ligne', children: <OnlinePaymentsTab s={s} /> },
               { key: 'listings', label: 'Annonces et sécurité', children: <ListingsTab s={s} /> },
-              { key: 'finance', label: 'Finance', children: <FinanceTab s={s} /> },
-              { key: 'transfer', label: 'Transfer', children: <TransferTab s={s} /> },
-              { key: 'equip', label: 'Equip', children: <EquipTab s={s} /> },
+              { key: 'finance', label: 'Financement', children: <FinanceTab s={s} /> },
+              { key: 'transfer', label: 'Cession de cabinets', children: <TransferTab s={s} /> },
+              { key: 'equip', label: 'Équipement', children: <EquipTab s={s} /> },
             ]}
           />
         )}

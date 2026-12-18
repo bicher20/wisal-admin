@@ -79,7 +79,7 @@ function RoleForm({ initial, trigger }: { initial?: Role; trigger: React.ReactEl
         return true;
       }}
     >
-      <ProFormText name="name" label="Nom du rôle" rules={[{ required: true, min: 2, max: 80 }]} placeholder="ex. Commercial Immo Casablanca" />
+      <ProFormText name="name" label="Nom du rôle" rules={[{ required: true, min: 2, max: 80 }]} placeholder="ex. Commercial Immobilier Casablanca" />
       <ProFormText name="key" label="Identifiant" rules={[{ required: true, pattern: /^[a-z0-9_-]{2,40}$/, message: 'Minuscules, chiffres, - et _.' }]} />
       <ProFormTextArea name="description" label="Description" fieldProps={{ maxLength: 300 }} />
       <ProFormCheckbox.Group name="relations" label="Droits accordés" layout="vertical" options={relationOptions} rules={[{ required: true, message: 'Au moins un droit.' }]} />

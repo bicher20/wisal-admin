@@ -17,7 +17,7 @@ export default function SupplyReviews() {
     onSuccess: () => ref.current?.reload(),
   });
   return (
-    <PageContainer title="Supply — avis clients">
+    <PageContainer title="Fournitures — avis clients">
       <ProTable<Review>
         actionRef={ref}
         rowKey="id"

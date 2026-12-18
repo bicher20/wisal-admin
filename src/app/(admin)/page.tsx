@@ -21,8 +21,8 @@ export default function Dashboard() {
         { label: 'Signalements ouverts', n: o.toReview.reports, href: '/moderation/signalements' },
         { label: 'Praticiens à vérifier', n: o.toReview.practitioners, href: '/verifications' },
         { label: 'Structures à valider', n: o.toReview.organizations, href: '/verifications?onglet=organisations' },
-        { label: 'Reventes Equip à vérifier', n: o.toReview.resales, href: '/equip/produits?statut=pending_review' },
-        { label: 'Demandes de dossier Transfer', n: o.toReview.accessRequests, href: '/transfer' },
+        { label: 'Reventes d’équipement à vérifier', n: o.toReview.resales, href: '/equip/produits?statut=pending_review' },
+        { label: 'Demandes de dossier (cessions)', n: o.toReview.accessRequests, href: '/transfer' },
       ]
     : [];
   return (
