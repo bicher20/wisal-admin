@@ -65,3 +65,11 @@ describe('GeoJSON des quartiers', () => {
     expect(svgPaths([], 100, 100)).toEqual([]);
   });
 });
+
+describe('TVA Supply', () => {
+  it('20 % par défaut, taux marocains seulement (points de base)', async () => {
+    const { VAT_OPTIONS } = await import('@/components/supply/api');
+    expect(VAT_OPTIONS[0]!.value).toBe(2000);
+    expect(VAT_OPTIONS.map((o) => o.value).sort((a, b) => a - b)).toEqual([0, 700, 1000, 1400, 2000]);
+  });
+});

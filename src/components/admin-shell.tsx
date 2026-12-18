@@ -85,11 +85,12 @@ const route = {
       icon: <ShoppingCartOutlined />,
       routes: [
         { path: '/supply/commandes', name: 'Commandes' },
+        { path: '/supply/devis', name: 'Devis' },
         { path: '/supply/produits', name: 'Produits' },
         { path: '/supply/categories', name: 'Catégories' },
         { path: '/supply/promotions', name: 'Promotions' },
         { path: '/supply/avis', name: 'Avis clients' },
-        { path: '/supply/reglages', name: 'Livraison et vendeur' },
+        { path: '/supply/reglages', name: 'Livraison, vendeur et TVA' },
       ],
     },
     { path: '/paiements', name: 'Paiements', icon: <CreditCardOutlined /> },
