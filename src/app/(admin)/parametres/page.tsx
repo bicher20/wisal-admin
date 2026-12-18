@@ -56,7 +56,7 @@ function CreditsTab({ s }: { s: Settings }) {
           <ProFormDigit name="cvUnlock" label="Coût d’un CV (crédits)" min={0} max={100} />
         </ProForm>
       </Section>
-      <Section title="Packs de crédits" help="Payés par virement puis crédités par l’équipe (page Crédits).">
+      <Section title="Packs de crédits" help="Prix en MAD TTC. Prix renseigné : le pack s’achète par carte (CMI) dans l’espace du client, crédité automatiquement. Prix 0 : demande à l’équipe, payée par virement puis créditée à la main (page Crédits).">
         <ProForm submitter={submitter} initialValues={{ packs: s['credits.packs'] }} onFinish={(v) => save({ 'credits.packs': v.packs ?? [] })}>
           <ProFormList name="packs" max={10} creatorButtonProps={{ creatorButtonText: 'Ajouter un pack' }}>
             <ProForm.Group>
@@ -66,6 +66,38 @@ function CreditsTab({ s }: { s: Settings }) {
               <ProFormDigit name="priceMad" label="Prix (MAD)" min={0} rules={[{ required: true }]} width="xs" />
             </ProForm.Group>
           </ProFormList>
+        </ProForm>
+      </Section>
+    </>
+  );
+}
+
+/** Paiements en ligne (CMI) : « À la une » vendu aux annonceurs et formations Academy. */
+function OnlinePaymentsTab({ s }: { s: Settings }) {
+  const save = useSave();
+  const academy = s['academy.payments'] as { online: boolean; waitlistPayHours: number };
+  return (
+    <>
+      <Section
+        title="Formules « À la une » vendues en ligne"
+        help="L’annonceur choisit une formule dans « Mes annonces » et paie par carte ; la mise en avant « Sponsorisée » démarre à l’accord de la banque (ou à la fin de la période déjà achetée). Prix 0 = formule non proposée."
+      >
+        <ProForm submitter={submitter} initialValues={{ offers: s['promotions.offers'] }} onFinish={(v) => save({ 'promotions.offers': v.offers ?? [] })}>
+          <ProFormList name="offers" max={6} creatorButtonProps={{ creatorButtonText: 'Ajouter une formule' }}>
+            <ProForm.Group>
+              <ProFormText name="key" label="Identifiant" rules={[{ required: true, pattern: /^[a-z0-9_]{2,30}$/, message: 'Minuscules, chiffres et _' }]} width="sm" />
+              <ProFormText name="label" label="Nom affiché" rules={[{ required: true, min: 2, max: 60 }]} width="sm" />
+              <ProFormDigit name="days" label="Durée (jours)" min={1} max={90} rules={[{ required: true }]} width="xs" />
+              <ProFormDigit name="priceMad" label="Prix (MAD TTC)" min={0} max={100000} rules={[{ required: true }]} width="xs" />
+              <ProFormDigit name="priority" label="Priorité (1 à 10)" min={1} max={10} rules={[{ required: true }]} width="xs" tooltip="Poids dans la rotation de l’encart « À la une »." />
+            </ProForm.Group>
+          </ProFormList>
+        </ProForm>
+      </Section>
+      <Section title="Formations Academy payantes" help="Paiement par carte sur Wisal : la place est réservée pendant le paiement et confirmée à l’accord de la banque. Désactivé : le participant règle directement l’organisateur.">
+        <ProForm submitter={submitter} initialValues={academy} onFinish={(v) => save({ 'academy.payments': { online: !!v.online, waitlistPayHours: v.waitlistPayHours } })}>
+          <ProFormSwitch name="online" label="Encaisser les formations payantes par carte sur Wisal" />
+          <ProFormDigit name="waitlistPayHours" label="Délai de paiement après une place libérée (heures)" min={2} max={168} />
         </ProForm>
       </Section>
     </>
@@ -237,6 +269,7 @@ export default function SettingsPage() {
             items={[
               { key: 'crm', label: 'CRM et délais', children: <CrmTab s={s} /> },
               { key: 'credits', label: 'Crédits', children: <CreditsTab s={s} /> },
+              { key: 'paiements', label: 'Paiements en ligne', children: <OnlinePaymentsTab s={s} /> },
               { key: 'listings', label: 'Annonces et sécurité', children: <ListingsTab s={s} /> },
               { key: 'finance', label: 'Finance', children: <FinanceTab s={s} /> },
               { key: 'transfer', label: 'Transfer', children: <TransferTab s={s} /> },
