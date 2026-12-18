@@ -1,8 +1,9 @@
 'use client';
 
+import { TagSelect } from '@/components/tags/tag-select';
 import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
@@ -370,7 +371,9 @@ function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; 
       <ProFormSelect name="rubric" label="Rubrique" options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} rules={[{ required: true }]} />
       <ProFormText name="title" label="Titre" rules={[{ required: true, min: 3, max: 160 }]} />
       <ProFormTextArea name="description" label="Description" fieldProps={{ maxLength: 3000, showCount: true, rows: 4 }} />
-      <ProFormSelect name="tags" label="Étiquettes" mode="tags" fieldProps={{ tokenSeparators: [','], open: false }} rules={[{ type: 'array', max: 10 }]} />
+      <Form.Item name="tags" label="Tags" tooltip="Espaces du cabinet, thèmes, spécialités : vocabulaire commun (Contenus > Tags) ; un nouveau libellé est créé à l’enregistrement." rules={[{ type: 'array', max: 10 }]}>
+        <TagSelect target="inspiration" allowCreate />
+      </Form.Item>
       <ProFormDigit name="position" label="Ordre" min={0} max={10000} />
       {initial && <ProFormSelect name="status" label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
     </ModalForm>

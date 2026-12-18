@@ -1,5 +1,6 @@
 'use client';
 
+import { CrmLabelSelect } from '@/components/tags/crm-label-select';
 import { PageContainer, ProDescriptions } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Form, Input, Popconfirm, Row, Select, Space, Tag, Timeline, Typography } from 'antd';
@@ -131,6 +132,10 @@ export default function LeadPage() {
             <Col xs={24} lg={9}>
               <Card title="Suivi">
                 <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+                  <div>
+                    <Typography.Text type="secondary">Étiquettes</Typography.Text>
+                    <CrmLabelSelect target="leads" id={l.id} value={l.labels ?? []} invalidate={[['leads', id]]} />
+                  </div>
                   <div>
                     <Typography.Text type="secondary">Étape</Typography.Text>
                     <Select

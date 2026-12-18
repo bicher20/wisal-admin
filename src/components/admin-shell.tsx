@@ -106,6 +106,8 @@ const route = {
         { path: '/cms/menus', name: 'Menus' },
         { path: '/cms/emails', name: 'Emails automatiques' },
         { path: '/cms/referencement', name: 'Référencement' },
+        { path: '/cms/categories', name: 'Catégories' },
+        { path: '/cms/tags', name: 'Tags' },
       ],
     },
     { path: '/publicites', name: 'Publicités', icon: <NotificationOutlined /> },
