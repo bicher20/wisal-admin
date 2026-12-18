@@ -14,6 +14,9 @@ export const RUBRICS: Record<string, string> = {
   media: 'Actualités',
 };
 
+/** Rubriques d'un lead (CRM, délais, tableau de bord) : rubriques publiques + « Compte » (demandes de crédits…). */
+export const LEAD_RUBRICS: Record<string, string> = { ...RUBRICS, account: 'Compte' };
+
 export const LEAD_TYPES: Record<string, string> = {
   contact_annonce: 'Contact sur une annonce',
   demande_financement: 'Demande de financement',

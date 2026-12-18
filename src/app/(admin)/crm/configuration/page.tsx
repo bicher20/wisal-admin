@@ -7,7 +7,7 @@ import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
-import { RUBRICS } from '@/lib/labels';
+import { LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { LostReason, RoutingRule, Stage } from '@/lib/types';
 
@@ -79,7 +79,7 @@ function RuleForm({ initial, trigger }: { initial?: RoutingRule; trigger: React.
         return true;
       }}
     >
-      <ProFormSelect name="rubric" label="Rubrique" rules={[{ required: true }]} options={Object.entries(RUBRICS).map(([value, label]) => ({ value, label }))} />
+      <ProFormSelect name="rubric" label="Rubrique" rules={[{ required: true }]} options={Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }))} />
       <ProFormText name="city" label="Ville (facultatif)" placeholder="Toutes les villes" />
       <ProFormSelect name="assigneeIds" label="Responsables (attribution à tour de rôle)" mode="multiple" rules={[{ required: true, message: 'Au moins une personne.' }]} options={staff.options} />
       <ProFormDigit name="priority" label="Priorité (plus petit = appliqué en premier)" min={0} max={1000} />
@@ -158,7 +158,7 @@ export default function CrmConfig() {
                   headerTitle={<Typography.Text type="secondary">Une nouvelle demande est attribuée par la première règle active qui correspond (rubrique, puis ville).</Typography.Text>}
                   toolBarRender={() => [<RuleForm key="new" trigger={<Button type="primary">Ajouter une règle</Button>} />]}
                   columns={[
-                    { title: 'Rubrique', dataIndex: 'rubric', render: (_, r) => RUBRICS[r.rubric] ?? r.rubric },
+                    { title: 'Rubrique', dataIndex: 'rubric', render: (_, r) => LEAD_RUBRICS[r.rubric] ?? r.rubric },
                     { title: 'Ville', dataIndex: 'city', render: (_, r) => r.city ?? 'Toutes' },
                     { title: 'Responsables', dataIndex: 'assigneeIds', render: (_, r) => r.assigneeIds.map((id) => <Tag key={id}>{staff.name(id)}</Tag>) },
                     { title: 'Priorité', dataIndex: 'priority', width: 90 },

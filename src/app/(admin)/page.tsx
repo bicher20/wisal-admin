@@ -8,7 +8,7 @@ import { NotificationWarnings } from '@/components/notification-warnings';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtNumber } from '@/lib/format';
-import { RUBRICS } from '@/lib/labels';
+import { LEAD_RUBRICS } from '@/lib/labels';
 import type { LeadStats, Overview } from '@/lib/types';
 
 export default function Dashboard() {
@@ -82,7 +82,7 @@ export default function Dashboard() {
                       <Row gutter={16} style={{ marginTop: 16 }}>
                         <Col xs={24} md={12}>
                           <Typography.Title level={5}>Par rubrique</Typography.Title>
-                          <List size="small" dataSource={stats.data.byRubric} renderItem={(r) => <List.Item extra={r.n}>{RUBRICS[r.rubric] ?? r.rubric}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
+                          <List size="small" dataSource={stats.data.byRubric} renderItem={(r) => <List.Item extra={r.n}>{LEAD_RUBRICS[r.rubric] ?? r.rubric}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
                         </Col>
                         <Col xs={24} md={12}>
                           <Typography.Title level={5}>Par source</Typography.Title>

@@ -49,3 +49,12 @@ describe('safeNext / publicPath', () => {
     expect(publicPath({ type: 'legal', slug: 'conditions' })).toBe('/conditions');
   });
 });
+
+describe('rubriques des leads', () => {
+  it('ajoute « Compte » (demandes de crédits) sans l’ajouter aux rubriques publiques', async () => {
+    const { LEAD_RUBRICS, RUBRICS } = await import('@/lib/labels');
+    expect(LEAD_RUBRICS.account).toBe('Compte');
+    expect(RUBRICS.account).toBeUndefined();
+    expect(LEAD_RUBRICS.career).toBe(RUBRICS.career);
+  });
+});

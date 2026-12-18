@@ -9,7 +9,7 @@ import { leadContact, slaState } from '@/components/crm/lead-contact';
 import { useStages } from '@/components/crm/use-crm';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { LEAD_TYPES, RUBRICS } from '@/lib/labels';
+import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { Lead } from '@/lib/types';
@@ -41,7 +41,7 @@ function LeadsTable() {
       },
     },
     { title: 'Référence', dataIndex: 'reference', search: false, copyable: true, width: 150 },
-    { title: 'Rubrique', dataIndex: 'rubric', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(RUBRICS).map(([k, v]) => [k, { text: v }])), width: 110 },
+    { title: 'Rubrique', dataIndex: 'rubric', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(LEAD_RUBRICS).map(([k, v]) => [k, { text: v }])), width: 110 },
     { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => LEAD_TYPES[l.type] ?? l.type },
     { title: 'Ville', dataIndex: 'city', search: false },
     {
