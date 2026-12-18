@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Card, Col, Row, Tabs, Typography } from 'antd';
 import { QueryState } from '@/components/query-state';
 import { api, errorMessage } from '@/lib/api';
-import { RUBRICS } from '@/lib/labels';
+import { LEAD_RUBRICS } from '@/lib/labels';
 
 type Settings = Record<string, unknown>;
 const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercredi'], ['4', 'Jeudi'], ['5', 'Vendredi'], ['6', 'Samedi'], ['7', 'Dimanche']];
@@ -130,7 +130,7 @@ function CrmTab({ s }: { s: Settings }) {
       <Section title="Délai de premier contact par rubrique" help="En minutes ouvrées : au-delà, la demande est signalée en retard et l’équipe est alertée.">
         <ProForm submitter={submitter} initialValues={sla} onFinish={(v) => save({ 'leads.slaMinutes': Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')) })}>
           <Row gutter={16}>
-            {Object.entries(RUBRICS).map(([k, label]) => (
+            {Object.entries(LEAD_RUBRICS).map(([k, label]) => (
               <Col key={k} xs={12} md={6}>
                 <ProFormDigit name={k} label={label} min={5} max={10080} />
               </Col>

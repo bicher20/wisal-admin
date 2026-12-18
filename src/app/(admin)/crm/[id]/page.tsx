@@ -15,7 +15,7 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, RUBRICS } from '@/lib/labels';
+import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { LeadDetail, Stage } from '@/lib/types';
 
@@ -75,7 +75,7 @@ export default function LeadPage() {
               </Card>
               <Card title="Détails" style={{ marginTop: 16 }}>
                 <ProDescriptions column={{ xs: 1, md: 2 }} dataSource={l} columns={[
-                  { title: 'Rubrique', dataIndex: 'rubric', render: () => RUBRICS[l.rubric] ?? l.rubric },
+                  { title: 'Rubrique', dataIndex: 'rubric', render: () => LEAD_RUBRICS[l.rubric] ?? l.rubric },
                   { title: 'Type', dataIndex: 'type', render: () => LEAD_TYPES[l.type] ?? l.type },
                   { title: 'Ville', dataIndex: 'city' },
                   { title: 'Créée le', dataIndex: 'createdAt', render: () => fmtDateTime(l.createdAt) },

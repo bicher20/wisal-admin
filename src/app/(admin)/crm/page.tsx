@@ -13,7 +13,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fromNow } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { LEAD_TYPES, RUBRICS } from '@/lib/labels';
+import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { Lead, Stage } from '@/lib/types';
 
@@ -44,7 +44,7 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
             {LEAD_TYPES[lead.type] ?? lead.type} · {lead.city ?? '—'}
           </Typography.Text>
           <Space size={4} wrap>
-            <Tag>{RUBRICS[lead.rubric] ?? lead.rubric}</Tag>
+            <Tag>{LEAD_RUBRICS[lead.rubric] ?? lead.rubric}</Tag>
             {c.guest && <Tag color="gold">Sans compte</Tag>}
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -114,7 +114,7 @@ export default function Pipeline() {
             { value: 'none', label: 'Non attribuées' },
           ]}
         />,
-        <Select key="rubric" allowClear placeholder="Toutes les rubriques" style={{ width: 200 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRICS).map(([value, label]) => ({ value, label }))} />,
+        <Select key="rubric" allowClear placeholder="Toutes les rubriques" style={{ width: 200 }} value={rubric} onChange={setRubric} options={Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }))} />,
       ]}
     >
       <QueryState isPending={stages.isPending || leads.isPending} error={stages.error ?? leads.error}>
