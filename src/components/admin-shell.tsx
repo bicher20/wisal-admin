@@ -109,6 +109,7 @@ const route = {
         { path: '/cms/blocs', name: 'Pages et blocs' },
         { path: '/cms/pages', name: 'Pages et articles' },
         { path: '/cms/libelles', name: 'Libellés et listes' },
+        { path: '/cms/medias', name: 'Médiathèque' },
         { path: '/cms/menus', name: 'Menus et pied de page' },
         { path: '/cms/emails', name: 'Emails automatiques' },
         { path: '/cms/referencement', name: 'Référencement' },

@@ -24,6 +24,7 @@ export const BLOCK_TYPES: Record<string, string> = {
   steps: 'Étapes',
   intro: 'Introduction de page',
   notice: 'Mention',
+  video: 'Vidéo',
   main: 'Contenu de la rubrique',
 };
 
@@ -47,6 +48,7 @@ const DEFAULTS: Record<string, object> = {
   steps: { numbering: 'badge', items: [{ title: '' }] },
   intro: { title: '' },
   notice: { text: '' },
+  video: { source: 'youtube', title: '' },
 };
 
 const hrefRule = { pattern: /^(\/|https:\/\/|mailto:|tel:)/, message: 'Lien interne (/…) ou https:// attendu.' };
@@ -96,6 +98,7 @@ function BlockFields({ type, n }: { type: string; n: number }) {
             </Form.Item>
           </Col>
           <Col md={12} span={24}><Form.Item name={[n, 'image']} label="Image (si aucune tuile)"><MediaInput /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'video']} label="Vidéo de fond (si aucune tuile)" extra="Muette, en boucle ; l’affiche la remplace si le visiteur réduit les animations."><MediaInput kind="video" /></Form.Item></Col>
         </Row>
       );
     case 'rich_text':
@@ -241,11 +244,43 @@ function BlockFields({ type, n }: { type: string; n: number }) {
           <Col span={24}><Form.Item name={[n, 'text']} label="Texte" rules={[req(), { min: 3 }]}><Input.TextArea rows={4} maxLength={1000} showCount /></Form.Item></Col>
         </Row>
       );
+    case 'video':
+      return <VideoFields n={n} />;
     case 'main':
       return <Typography.Text type="secondary">Emplacement du contenu propre à la rubrique (simulateurs, annuaire, résultats). Déplacez-le avec les flèches ; il ne peut pas être supprimé.</Typography.Text>;
     default:
       return <Typography.Text type="secondary">Bloc inconnu.</Typography.Text>;
   }
+}
+
+/** Bloc vidéo : lien YouTube ou Vimeo (lecteur chargé au clic) ou vidéo courte de la médiathèque. */
+function VideoFields({ n }: { n: number }) {
+  const form = Form.useFormInstance();
+  const source = Form.useWatch(['blocks', n, 'source'], form) as string | undefined;
+  return (
+    <Row gutter={12}>
+      <Col md={10} span={24}>
+        <Form.Item name={[n, 'source']} label="Source" rules={[req()]}>
+          <Select options={[{ value: 'youtube', label: 'YouTube (sans cookie)' }, { value: 'vimeo', label: 'Vimeo' }, { value: 'file', label: 'Vidéo de la médiathèque (30 s max.)' }]} />
+        </Form.Item>
+      </Col>
+      <Col md={14} span={24}>
+        {source === 'file' ? (
+          <Form.Item name={[n, 'media']} label="Vidéo" rules={[req('Choisissez une vidéo.')]}><MediaInput kind="video" /></Form.Item>
+        ) : (
+          <Form.Item
+            name={[n, 'url']}
+            label={source === 'vimeo' ? 'Lien Vimeo' : 'Lien YouTube'}
+            rules={[req(), { pattern: source === 'vimeo' ? /^https:\/\/(www\.|player\.)?vimeo\.com\/(video\/)?\d{6,12}/ : /^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|shorts\/|embed\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)[A-Za-z0-9_-]{11}/, message: 'Collez le lien de la vidéo (bouton « Partager »).' }]}
+          >
+            <Input placeholder={source === 'vimeo' ? 'https://vimeo.com/123456789' : 'https://www.youtube.com/watch?v=…'} />
+          </Form.Item>
+        )}
+      </Col>
+      <Col md={12} span={24}><Form.Item name={[n, 'title']} label="Titre (lecteurs d’écran)" rules={[req(), { min: 3 }]}><Input maxLength={120} /></Form.Item></Col>
+      <Col md={12} span={24}><Form.Item name={[n, 'caption']} label="Légende"><Input maxLength={200} /></Form.Item></Col>
+    </Row>
+  );
 }
 
 /** Liste ordonnable de blocs (à placer dans un Form antd, champ « blocks »). */

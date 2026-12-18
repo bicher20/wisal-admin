@@ -13,4 +13,7 @@ describe('CSP du back-office', () => {
     expect(dir('object-src')).toBe("object-src 'none'");
     expect(csp).toContain('upgrade-insecure-requests');
   });
+  it('vidéos de la médiathèque lisibles depuis le domaine des médias (aperçu)', () => {
+    expect(dir('media-src')).toBe("media-src 'self' blob: https://media.wisal.ma https://api.wisal.ma");
+  });
 });
