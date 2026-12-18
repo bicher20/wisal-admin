@@ -1,0 +1,190 @@
+/**
+ * Champs des fiches de chaque rubrique à annonces, tels que l'équipe les édite dans l'admin.
+ * Mêmes valeurs et mêmes bornes que les schémas de l'API (immo.schema, transfer.schema, career.schema) :
+ * l'API reste la seule à valider ; ces bornes servent à guider la saisie.
+ * Les listes de valeurs (types, métiers, spécialités…) seront remplacées par les sélecteurs de la taxonomie
+ * (catégories et tags gérés dans l'admin) dès sa fusion.
+ */
+import { env } from './env';
+
+export type FieldKind = 'text' | 'textarea' | 'int' | 'bool' | 'select' | 'multi' | 'tags' | 'date';
+export type FieldSpec = { name: string; label: string; kind: FieldKind; options?: Record<string, string>; required?: boolean; min?: number; max?: number; help?: string };
+export type ListingRubric = 'immo' | 'transfer' | 'career';
+
+const IMMO_TRANSACTIONS = { rent: 'Location', sale: 'Vente', lease_transfer: 'Cession de droit au bail', part_time: 'Location à temps partiel / partage de cabinet' };
+const IMMO_CATEGORIES = {
+  bare_premises: 'Local nu',
+  medical_floor: 'Plateau médical',
+  equipped_cabinet: 'Cabinet déjà équipé',
+  medical_center_unit: 'Local dans un centre médical',
+  professional_apartment: 'Appartement à usage professionnel',
+  villa: 'Villa à usage professionnel',
+};
+const PRICE_UNITS = { month: 'par mois', total: 'prix total', half_day: 'par demi-journée' };
+
+const TRANSFER_TRANSACTIONS = { full_sale: 'Cession totale', progressive_sale: 'Cession progressive', collaboration: 'Collaboration en vue de cession', association: 'Association (entrée au capital)', wanted: 'Recherche de cabinet (repreneur)' };
+const PRACTICE_TYPES = { general: 'Omnipratique', orthodontics: 'Orthodontie', implantology: 'Implantologie', pediatric: 'Pédodontie', periodontics: 'Parodontologie', multi: 'Cabinet de groupe / centre' };
+const REVENUE_RANGES = { lt_500k: 'Moins de 500 000 MAD', '500k_1m': '500 000 à 1 M MAD', '1m_2m': '1 à 2 M MAD', '2m_4m': '2 à 4 M MAD', gt_4m: 'Plus de 4 M MAD' };
+
+export const CONTRACT_TYPES = { cdi: 'CDI', cdd: 'CDD', replacement: 'Remplacement', shift: 'Vacations / temps partiel', collaboration: 'Collaboration libérale', internship: 'Stage' };
+const PROFESSIONS = {
+  dentist: 'Chirurgien-dentiste',
+  orthodontist: 'Orthodontiste',
+  oral_surgeon: 'Chirurgien oral / implantologue',
+  pediatric_dentist: 'Pédodontiste',
+  dental_assistant: 'Assistant(e) dentaire',
+  secretary: 'Secrétaire / accueil',
+  prosthetist: 'Prothésiste dentaire',
+  radiology_tech: 'Manipulateur(trice) radio',
+  sales: 'Commercial(e) / délégué(e) dentaire',
+  practice_manager: 'Responsable de cabinet ou de centre',
+  other: 'Autre métier',
+};
+export const EXPERIENCE_LEVELS = { student: 'Étudiant(e) / stage', junior: 'Débutant(e) (0 à 2 ans)', experienced: 'Confirmé(e) (3 à 7 ans)', senior: 'Expert(e) (8 ans et plus)' };
+const SPECIALTIES = { general: 'Omnipratique', orthodontics: 'Orthodontie', implantology: 'Implantologie', endodontics: 'Endodontie', periodontics: 'Parodontologie', pediatric: 'Pédodontie', prosthodontics: 'Prothèse', aesthetics: 'Esthétique', surgery: 'Chirurgie orale' };
+const LANGUAGES = { fr: 'Français', ar: 'Arabe', amz: 'Amazigh', en: 'Anglais', es: 'Espagnol' };
+const BENEFITS = { health_insurance: 'Mutuelle / assurance maladie', transport: 'Prime de transport', bonus: 'Primes / intéressement', training: 'Formation continue prise en charge', equipment: 'Plateau technique récent', flexible_hours: 'Horaires aménageables' };
+
+export type RubricSpec = {
+  label: string;
+  transactionLabel: string;
+  transactions: Record<string, string>;
+  categoryLabel: string;
+  categories: Record<string, string>;
+  /** Champs principaux en plus de titre, description, ville, quartier. */
+  core: FieldSpec[];
+  details: FieldSpec[];
+  /** Position (épingle) et adresse privée : Immobilier seulement. */
+  location: boolean;
+  photos: boolean;
+  /** Types de comptes au nom desquels publier (règle de l'API). */
+  ownerHint: string;
+  descriptionMin: number;
+};
+
+export const RUBRIC_SPECS: Record<ListingRubric, RubricSpec> = {
+  immo: {
+    label: 'Immobilier',
+    transactionLabel: 'Transaction',
+    transactions: IMMO_TRANSACTIONS,
+    categoryLabel: 'Type de bien',
+    categories: IMMO_CATEGORIES,
+    core: [
+      { name: 'price', label: 'Prix (MAD)', kind: 'int', min: 0, max: 10_000_000_000 },
+      { name: 'priceUnit', label: 'Unité du prix', kind: 'select', options: PRICE_UNITS, help: 'Obligatoire si un prix est indiqué ; une vente s’affiche en prix total.' },
+      { name: 'surfaceM2', label: 'Surface (m²)', kind: 'int', min: 5, max: 100_000, required: true },
+    ],
+    details: [
+      { name: 'floor', label: 'Étage', kind: 'int', min: -2, max: 60 },
+      { name: 'elevator', label: 'Ascenseur', kind: 'bool' },
+      { name: 'roomsPossible', label: 'Salles de soins possibles', kind: 'int', min: 1, max: 30 },
+      { name: 'waterAndDrainage', label: 'Arrivées d’eau et évacuations', kind: 'bool' },
+      { name: 'electricalPowerKva', label: 'Puissance électrique (kVA)', kind: 'int', min: 1, max: 500 },
+      { name: 'parking', label: 'Parking', kind: 'bool' },
+      { name: 'accessibility', label: 'Accessible PMR', kind: 'bool' },
+      { name: 'airConditioning', label: 'Climatisation', kind: 'bool' },
+      { name: 'streetVisibility', label: 'Visibilité sur rue', kind: 'bool' },
+      { name: 'professionalUseAllowed', label: 'Usage professionnel autorisé', kind: 'bool' },
+      { name: 'dentalSuitable', label: 'Adapté à un cabinet dentaire', kind: 'bool' },
+      { name: 'availableFrom', label: 'Disponible à partir du', kind: 'date' },
+      { name: 'monthlyCharges', label: 'Charges mensuelles (MAD)', kind: 'int', min: 0, max: 1_000_000 },
+      { name: 'depositMonths', label: 'Dépôt de garantie (mois)', kind: 'int', min: 0, max: 24 },
+      { name: 'equipmentIncluded', label: 'Équipements inclus', kind: 'tags', help: 'Saisissez puis Entrée (30 au plus).' },
+      { name: 'slotsAvailable', label: 'Créneaux disponibles (temps partiel)', kind: 'tags' },
+    ],
+    location: true,
+    photos: true,
+    ownerHint: 'Praticien, agence ou propriétaire',
+    descriptionMin: 50,
+  },
+  transfer: {
+    label: 'Cession de cabinets',
+    transactionLabel: 'Type d’opération',
+    transactions: TRANSFER_TRANSACTIONS,
+    categoryLabel: 'Type de cabinet',
+    categories: PRACTICE_TYPES,
+    core: [{ name: 'price', label: 'Prix demandé (MAD)', kind: 'int', min: 0, max: 1_000_000_000 }],
+    details: [
+      { name: 'priceVisible', label: 'Prix visible sur l’annonce', kind: 'bool' },
+      { name: 'revenueRange', label: 'Chiffre d’affaires annuel', kind: 'select', options: REVENUE_RANGES },
+      { name: 'profitRange', label: 'Bénéfice annuel', kind: 'select', options: REVENUE_RANGES },
+      { name: 'chairs', label: 'Fauteuils', kind: 'int', min: 1, max: 50 },
+      { name: 'staffCount', label: 'Salariés', kind: 'int', min: 0, max: 200 },
+      { name: 'yearsActive', label: 'Années d’activité', kind: 'int', min: 0, max: 80 },
+      { name: 'premises', label: 'Locaux', kind: 'select', options: { lease: 'En location', owned: 'En propriété' } },
+      { name: 'activePatientsRange', label: 'Patients actifs', kind: 'select', options: { lt_500: 'Moins de 500', '500_1500': '500 à 1 500', '1500_3000': '1 500 à 3 000', gt_3000: 'Plus de 3 000' } },
+      { name: 'equipmentSummary', label: 'Équipement (résumé)', kind: 'textarea', max: 1000 },
+      { name: 'reason', label: 'Motif de la cession', kind: 'select', options: { retirement: 'Retraite', relocation: 'Déménagement', career_change: 'Reconversion', health: 'Santé', other: 'Autre' } },
+      { name: 'timeline', label: 'Délai souhaité', kind: 'select', options: { immediate: 'Immédiat', lt_6_months: 'Moins de 6 mois', '6_12_months': '6 à 12 mois', gt_12_months: 'Plus de 12 mois' } },
+      { name: 'accompanimentMonths', label: 'Accompagnement par le cédant (mois)', kind: 'int', min: 0, max: 36 },
+      { name: 'budgetMax', label: 'Budget maximum du repreneur (MAD)', kind: 'int', min: 0, max: 1_000_000_000, help: 'Annonce de recherche uniquement.' },
+    ],
+    location: false,
+    photos: true,
+    ownerHint: 'Praticien (cession) ou repreneur (recherche)',
+    descriptionMin: 50,
+  },
+  career: {
+    label: 'Emploi',
+    transactionLabel: 'Contrat',
+    transactions: CONTRACT_TYPES,
+    categoryLabel: 'Métier',
+    categories: PROFESSIONS,
+    core: [{ name: 'price', label: 'Salaire minimum (ou montant unique)', kind: 'int', min: 0, max: 10_000_000 }],
+    details: [
+      { name: 'experienceLevel', label: 'Niveau', kind: 'select', options: EXPERIENCE_LEVELS, required: true, help: 'Stage = Étudiant(e) ; premier emploi = Débutant(e) : affichés aussi dans Campus.' },
+      { name: 'schedule', label: 'Temps de travail', kind: 'select', options: { full_time: 'Temps plein', part_time: 'Temps partiel' }, required: true },
+      { name: 'salaryPeriod', label: 'Période du salaire', kind: 'select', options: { month: 'par mois', day: 'par jour', percent: '% des honoraires (rétrocession)' } },
+      { name: 'salaryMax', label: 'Salaire maximum', kind: 'int', min: 0, max: 10_000_000 },
+      { name: 'salaryVisible', label: 'Salaire visible', kind: 'bool' },
+      { name: 'startDate', label: 'Début', kind: 'date' },
+      { name: 'endDate', label: 'Fin (CDD, stage, remplacement)', kind: 'date' },
+      { name: 'daysPerWeek', label: 'Jours par semaine', kind: 'int', min: 1, max: 7 },
+      { name: 'positions', label: 'Postes à pourvoir', kind: 'int', min: 1, max: 50 },
+      { name: 'urgent', label: 'Urgent', kind: 'bool' },
+      { name: 'specialties', label: 'Spécialités', kind: 'multi', options: SPECIALTIES },
+      { name: 'languages', label: 'Langues', kind: 'multi', options: LANGUAGES },
+      { name: 'benefits', label: 'Avantages', kind: 'multi', options: BENEFITS },
+    ],
+    location: false,
+    photos: false,
+    ownerHint: 'Structure qui recrute : cabinet, laboratoire, fournisseur ou organisme de formation',
+    descriptionMin: 80,
+  },
+};
+
+/** Adresse publique d'une fiche sur le site. */
+export function publicUrl(rubric: string, slug: string): string {
+  const path = rubric === 'career' ? `/career/${slug}` : rubric === 'academy' ? `/academy/${slug}` : `/${rubric}/annonce/${slug}`;
+  return `${env.NEXT_PUBLIC_SITE_URL}${path}`;
+}
+
+const empty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
+
+/**
+ * Valeurs du formulaire → corps attendu par l'API : champs vides retirés (l'API refuse une chaîne vide),
+ * détails regroupés, position envoyée seulement avec ses deux coordonnées.
+ */
+export function toApiData(spec: RubricSpec, v: Record<string, unknown>, opts: { keepEmptyArrays?: boolean } = {}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of ['transaction', 'category', 'title', 'description', 'city', 'district', ...spec.core.map((f) => f.name)]) if (!empty(v[k])) out[k] = v[k];
+  const details: Record<string, unknown> = {};
+  const src = (v.details ?? {}) as Record<string, unknown>;
+  for (const f of spec.details) {
+    const x = src[f.name];
+    if (Array.isArray(x) && x.length === 0 && opts.keepEmptyArrays) details[f.name] = [];
+    else if (!empty(x)) details[f.name] = x;
+  }
+  out.details = details;
+  // Tags communs (Emploi) : liste envoyée telle quelle, vide comprise (pour retirer tous les tags choisis)
+  if (Array.isArray(v.tags)) out.tags = v.tags;
+  if (spec.location) {
+    if (!empty(v.addressPrivate)) out.addressPrivate = v.addressPrivate;
+    if (!empty(v.lat) && !empty(v.lng)) {
+      out.lat = v.lat;
+      out.lng = v.lng;
+      out.locationConfirmed = v.locationConfirmed === true;
+    }
+  }
+  return out;
+}

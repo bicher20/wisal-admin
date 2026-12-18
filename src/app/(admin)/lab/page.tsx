@@ -4,6 +4,7 @@ import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-compon
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { LabProfiles } from '@/components/content/lab-profiles';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
@@ -207,6 +208,7 @@ export default function LabAdmin() {
         items={[
           { key: 'verif', label: 'Vérification', children: <Verification /> },
           { key: 'annuaire', label: 'Annuaire', children: <Directory /> },
+          { key: 'fiches', label: 'Fiches (modifier)', children: <LabProfiles /> },
           { key: 'bons', label: 'Bons de travail', children: <OrdersList /> },
         ]}
       />

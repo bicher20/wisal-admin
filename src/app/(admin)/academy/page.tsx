@@ -4,6 +4,7 @@ import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-compon
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { ContentCourses } from '@/components/content/content-courses';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
@@ -225,7 +226,8 @@ export default function AcademyAdmin() {
       <Tabs
         destroyOnHidden
         items={[
-          { key: 'formations', label: 'Formations', children: <Courses /> },
+          { key: 'toutes', label: 'Toutes les formations', children: <ContentCourses /> },
+          { key: 'formations', label: 'À modérer', children: <Courses /> },
           { key: 'sessions', label: 'Sessions', children: <AllSessions /> },
         ]}
       />

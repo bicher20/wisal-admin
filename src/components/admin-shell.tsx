@@ -2,6 +2,8 @@
 
 import {
   AuditOutlined,
+  BankOutlined,
+  DeleteOutlined,
   BookOutlined,
   BgColorsOutlined,
   CreditCardOutlined,
@@ -64,8 +66,9 @@ const route = {
         { path: '/verifications', name: 'Vérifications' },
       ],
     },
+    { path: '/immo', name: 'Immobilier', icon: <HomeOutlined /> },
     { path: '/transfer', name: 'Cession de cabinets', icon: <SwapOutlined /> },
-    { path: '/finance', name: 'Financement', icon: <HomeOutlined /> },
+    { path: '/finance', name: 'Financement', icon: <BankOutlined /> },
     {
       path: '/equip',
       name: 'Équipement',
@@ -115,6 +118,7 @@ const route = {
     { path: '/utilisateurs', name: 'Utilisateurs', icon: <UserOutlined /> },
     { path: '/equipe', name: 'Équipe et rôles', icon: <TeamOutlined /> },
     { path: '/notifications', name: 'Notifications', icon: <BellOutlined /> },
+    { path: '/corbeille', name: 'Corbeille', icon: <DeleteOutlined /> },
     { path: '/audit', name: 'Journal d’audit', icon: <AuditOutlined /> },
     { path: '/parametres', name: 'Paramètres', icon: <SettingOutlined /> },
   ],

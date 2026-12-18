@@ -1,9 +1,11 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProTable } from '@ant-design/pro-components';
+import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Tag } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useRef } from 'react';
+import { useTrashConfirm } from '@/components/content/shared';
 import { CMS_STATUS, type CmsPageRow } from '@/components/cms/types';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -13,6 +15,9 @@ import { CMS_TYPES } from '@/lib/labels';
 /** Pages, articles, guides, FAQ, pages ville et pages légales du site. */
 export default function CmsPages() {
   const router = useRouter();
+  const ref = useRef<ActionType>(null);
+  const trashConfirm = useTrashConfirm();
+  const trash = useAction((v: { id: string; reason?: string }) => api(`/api/admin/content/pages/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: 'Page mise à la corbeille', onSuccess: () => ref.current?.reload() });
   const create = useAction((v: { type: string; title: string; slug: string }) => api<{ id: string }>('/api/admin/cms/pages', { body: { ...v, seo: { noindex: false } } }), {
     success: 'Brouillon créé',
     onSuccess: (r) => router.push(`/cms/pages/${r.id}`),
@@ -20,6 +25,7 @@ export default function CmsPages() {
   return (
     <PageContainer title="Pages et articles">
       <ProTable<CmsPageRow>
+        actionRef={ref}
         rowKey="id"
         options={{ reload: true, density: false, setting: false }}
         search={{ labelWidth: 'auto', searchText: 'Filtrer', resetText: 'Réinitialiser' }}
@@ -55,6 +61,17 @@ export default function CmsPages() {
           { title: 'Statut', dataIndex: 'status', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(CMS_STATUS).map(([k, v]) => [k, { text: v.label }])), render: (_, p) => <Tag color={CMS_STATUS[p.status]?.color}>{CMS_STATUS[p.status]?.label ?? p.status}{p.status === 'scheduled' && p.publishAt ? ` · ${fmtDateTime(p.publishAt)}` : ''}</Tag> },
           { title: 'Version', dataIndex: 'version', search: false, width: 80 },
           { title: 'Modifiée le', dataIndex: 'updatedAt', search: false, render: (_, p) => fmtDateTime(p.updatedAt) },
+          {
+            title: '',
+            valueType: 'option',
+            width: 170,
+            render: (_, p) =>
+              p.type === 'legal' ? null : (
+                <a key="d" onClick={() => trashConfirm(p.title, null, (reason) => trash.mutateAsync({ id: p.id, reason }))}>
+                  Mettre à la corbeille
+                </a>
+              ),
+          },
         ]}
       />
     </PageContainer>

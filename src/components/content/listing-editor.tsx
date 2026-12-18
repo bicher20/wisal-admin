@@ -1,0 +1,405 @@
+'use client';
+
+import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, App, Button, Col, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
+import { fmtDate, fmtDateTime } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
+import { LISTING_STATUS } from '@/lib/labels';
+import { TagSelect } from '@/components/tags/tag-select';
+import { explain, History, OwnerSelect, TrashTag, useTrashConfirm, type Owner } from './shared';
+import { useRubricLists } from './use-taxonomy';
+
+export type ContentListing = {
+  id: string;
+  slug: string;
+  rubric: ListingRubric;
+  status: string;
+  transaction: string;
+  category: string;
+  title: string;
+  description: string;
+  city: string;
+  district: string | null;
+  addressPrivate: string | null;
+  lat: number | null;
+  lng: number | null;
+  placeId: string | null;
+  price: number | null;
+  priceUnit: string | null;
+  surfaceM2: number | null;
+  details: Record<string, unknown>;
+  ownerId: string;
+  ownerEmail: string;
+  ownerName: string;
+  organizationId: string | null;
+  organizationName: string | null;
+  photos: number;
+  rejectionReason: string | null;
+  publishedAt: string | null;
+  expiresAt: string | null;
+  updatedAt: string;
+  createdAt: string;
+  viewsCount: number;
+  contactsCount: number;
+  trashId: string | null;
+};
+type Detail = ContentListing & {
+  photoItems: { id: string; large: string; small: string }[];
+  trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null;
+  impact: { photos: number; favorites: number; applications: number; accessRequests: number; promotions: number; paidOrders: number };
+  tags: { slug: string; label: string; facet: string }[];
+};
+
+const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value, label]) => ({ value, label }));
+
+function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
+  const name = prefix ? [prefix, f.name] : f.name;
+  const rules = f.required ? [{ required: true, message: `${f.label} : obligatoire.` }] : [];
+  switch (f.kind) {
+    case 'bool':
+      return <ProFormSwitch name={name} label={f.label} tooltip={f.help} />;
+    case 'int':
+      return <ProFormDigit name={name} label={f.label} min={f.min} max={f.max} fieldProps={{ precision: 0, style: { width: '100%' } }} rules={rules} tooltip={f.help} />;
+    case 'select':
+      return <ProFormSelect name={name} label={f.label} options={opts(f.options)} rules={rules} tooltip={f.help} allowClear={!f.required} />;
+    case 'multi':
+      return <ProFormSelect name={name} label={f.label} options={opts(f.options)} mode="multiple" tooltip={f.help} />;
+    case 'tags':
+      return <ProFormSelect name={name} label={f.label} mode="tags" tooltip={f.help} fieldProps={{ tokenSeparators: [','], open: false }} />;
+    case 'date':
+      return <ProFormDatePicker name={name} label={f.label} fieldProps={{ format: 'DD/MM/YYYY', style: { width: '100%' } }} tooltip={f.help} />;
+    case 'textarea':
+      return <ProFormTextArea name={name} label={f.label} fieldProps={{ maxLength: f.max, showCount: true, rows: 3 }} tooltip={f.help} />;
+    default:
+      return <ProFormText name={name} label={f.label} rules={rules} tooltip={f.help} />;
+  }
+}
+
+/** Champs de la fiche (communs + propres à la rubrique) : utilisés en création comme en modification. */
+function ListingFields({ spec, rubric, knownTags = [] }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[] }) {
+  const lists = useRubricLists(rubric, spec);
+  return (
+    <>
+      <Row gutter={12}>
+        <Col xs={24} md={12}>
+          <ProFormSelect name="transaction" label={spec.transactionLabel} options={opts(lists.transactions)} rules={[{ required: true, message: 'Obligatoire.' }]} />
+        </Col>
+        <Col xs={24} md={12}>
+          <ProFormSelect name="category" label={spec.categoryLabel} options={opts(lists.categories)} rules={[{ required: true, message: 'Obligatoire.' }]} />
+        </Col>
+      </Row>
+      <ProFormText name="title" label="Titre" rules={[{ required: true, min: 10, max: 120, message: 'Entre 10 et 120 caractères.' }]} fieldProps={{ showCount: true, maxLength: 120 }} />
+      <ProFormTextArea name="description" label="Description" rules={[{ required: true, min: spec.descriptionMin, message: `${spec.descriptionMin} caractères au moins.` }]} fieldProps={{ rows: 6, showCount: true, maxLength: 8000 }} />
+      <Row gutter={12}>
+        <Col xs={24} md={12}>
+          <ProFormText name="city" label="Ville" rules={[{ required: true, min: 2, max: 80 }]} />
+        </Col>
+        <Col xs={24} md={12}>
+          <ProFormText name="district" label="Quartier" rules={[{ min: 2, max: 80, message: 'Entre 2 et 80 caractères.' }]} />
+        </Col>
+      </Row>
+      <Row gutter={12}>
+        {spec.core.map((f) => (
+          <Col key={f.name} xs={24} md={8}>
+            <Field f={f} />
+          </Col>
+        ))}
+      </Row>
+      <Divider titlePlacement="start">Détails</Divider>
+      <Row gutter={12}>
+        {spec.details.map((f) => (
+          <Col key={f.name} xs={24} md={f.kind === 'textarea' || f.kind === 'multi' || f.kind === 'tags' ? 24 : 12}>
+            <Field f={f} prefix="details" />
+          </Col>
+        ))}
+      </Row>
+      {rubric === 'career' && (
+        <ProForm.Item name="tags" label="Tags (compétences, spécialités)" tooltip="Vocabulaire commun géré dans Contenus > Tags ; les spécialités cochées ci-dessus sont ajoutées automatiquement.">
+          <TagSelect target="listing" known={knownTags} data-testid="listing-tags" />
+        </ProForm.Item>
+      )}
+      {spec.location && (
+        <>
+          <Divider titlePlacement="start">Adresse et position</Divider>
+          <ProFormText name="addressPrivate" label="Adresse exacte (jamais publiée)" rules={[{ max: 300 }]} />
+          <Row gutter={12}>
+            <Col xs={12}>
+              <ProFormDigit name="lat" label="Latitude" min={20} max={36.5} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
+            </Col>
+            <Col xs={12}>
+              <ProFormDigit name="lng" label="Longitude" min={-17.5} max={-0.9} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
+            </Col>
+          </Row>
+          <ProForm.Item noStyle shouldUpdate>
+            {(form) => {
+              const lat = form.getFieldValue('lat') as number | undefined;
+              const lng = form.getFieldValue('lng') as number | undefined;
+              return lat && lng ? (
+                <Typography.Paragraph>
+                  <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`} target="_blank" rel="noreferrer">
+                    Vérifier l’épingle sur la carte
+                  </a>{' '}
+                  <Typography.Text type="secondary">(le site n’affiche qu’une position arrondie à environ 500 m)</Typography.Text>
+                </Typography.Paragraph>
+              ) : null;
+            }}
+          </ProForm.Item>
+          <ProFormCheckbox name="locationConfirmed">Position vérifiée avec l’annonceur (obligatoire pour enregistrer des coordonnées nouvelles ou modifiées)</ProFormCheckbox>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Valeurs initiales du formulaire à partir de la fiche de l'API. */
+function initialValues(l: Detail) {
+  return {
+    transaction: l.transaction,
+    category: l.category,
+    title: l.title,
+    description: l.description,
+    city: l.city,
+    district: l.district ?? undefined,
+    price: l.price ?? undefined,
+    priceUnit: l.priceUnit ?? undefined,
+    surfaceM2: l.surfaceM2 ?? undefined,
+    addressPrivate: l.addressPrivate ?? undefined,
+    lat: l.lat ?? undefined,
+    lng: l.lng ?? undefined,
+    details: l.details,
+    tags: l.tags.map((t) => t.slug),
+  };
+}
+
+/** Création d'une annonce au nom d'un utilisateur (étape 1 : compte et fiche ; les photos viennent ensuite). */
+export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; onCreated: (id: string) => void }) {
+  const spec = RUBRIC_SPECS[rubric];
+  const { message } = App.useApp();
+  const [owner, setOwner] = useState<Owner | null>(null);
+  return (
+    <ProForm
+      dateFormatter={(d) => d.format('YYYY-MM-DD')}
+      submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
+      initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
+      onFinish={async (v) => {
+        try {
+          const r = await api<{ id: string }>('/api/admin/content/listings', { body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) } });
+          void message.success('Annonce créée en brouillon : ajoutez les photos puis publiez-la.');
+          onCreated(r.id);
+          return true;
+        } catch (e) {
+          void message.error(explain(e));
+          return false;
+        }
+      }}
+    >
+      <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
+      <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
+        <OwnerSelect onOwner={setOwner} />
+      </ProForm.Item>
+      {owner && owner.organizations.length > 0 && (
+        <ProFormSelect name="organizationId" label="Structure" options={owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))} tooltip="Par défaut : la structure que le compte administre." allowClear />
+      )}
+      <ListingFields spec={spec} rubric={rubric} />
+    </ProForm>
+  );
+}
+
+function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
+  const { message, modal } = App.useApp();
+  const [uploading, setUploading] = useState(false);
+  const del = useAction((photoId: string) => api(`/api/admin/content/listings/${l.id}/photos/${photoId}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: onChange });
+  const order = useAction((ids: string[]) => api(`/api/admin/content/listings/${l.id}/photos/order`, { body: { ids } }), { success: 'Ordre enregistré', onSuccess: onChange });
+  const move = (i: number, d: -1 | 1) => {
+    const ids = l.photoItems.map((p) => p.id);
+    [ids[i], ids[i + d]] = [ids[i + d]!, ids[i]!];
+    order.mutate(ids);
+  };
+  return (
+    <Space orientation="vertical" style={{ width: '100%' }}>
+      <Typography.Text type="secondary">20 photos au plus ; JPEG, PNG ou WebP (SVG refusé), réencodées par Wisal. La première est la photo principale.</Typography.Text>
+      <Upload
+        multiple
+        accept="image/jpeg,image/png,image/webp"
+        showUploadList={false}
+        customRequest={async ({ file, onSuccess, onError }) => {
+          setUploading(true);
+          const fd = new FormData();
+          fd.append('photos', file as File);
+          try {
+            await api(`/api/admin/content/listings/${l.id}/photos`, { form: fd });
+            onSuccess?.({});
+            void message.success('Photo ajoutée');
+            onChange();
+          } catch (e) {
+            onError?.(e as Error);
+            void message.error(explain(e));
+          } finally {
+            setUploading(false);
+          }
+        }}
+      >
+        <Button loading={uploading} data-testid="photo-upload">
+          Ajouter des photos
+        </Button>
+      </Upload>
+      <Row gutter={[8, 8]}>
+        {l.photoItems.map((p, i) => (
+          <Col key={p.id} xs={12} md={8}>
+            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+              <Image src={p.small} alt={`Photo ${i + 1}`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8 }} preview={{ src: p.large }} />
+              <Space size={4} wrap>
+                {i === 0 && <Tag color="blue">Principale</Tag>}
+                <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Avancer">
+                  ←
+                </Button>
+                <Button size="small" disabled={i === l.photoItems.length - 1} onClick={() => move(i, 1)} aria-label="Reculer">
+                  →
+                </Button>
+                <Button size="small" danger onClick={() => modal.confirm({ title: 'Supprimer cette photo ?', content: 'Le fichier est supprimé définitivement.', okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(p.id) })}>
+                  Supprimer
+                </Button>
+              </Space>
+            </Space>
+          </Col>
+        ))}
+      </Row>
+    </Space>
+  );
+}
+
+function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
+  const { modal } = App.useApp();
+  const trashConfirm = useTrashConfirm();
+  const [reason, setReason] = useState('');
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
+  const restore = useAction(() => api(`/api/admin/content/listings/${l.id}/restore`, { body: {} }), { success: 'Annonce restaurée', onSuccess: onChange });
+  const i = l.impact;
+  const impact = [i.applications && `${i.applications} candidature(s)`, i.accessRequests && `${i.accessRequests} demande(s) d’accès au dossier`, i.favorites && `${i.favorites} favori(s)`, i.promotions && `${i.promotions} mise(s) en avant`].filter(Boolean).join(', ');
+  if (l.trash)
+    return (
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        <Alert type="warning" showIcon title={`Dans la corbeille depuis le ${fmtDateTime(l.trash.deletedAt)}`} description={`Suppression définitive automatique le ${fmtDate(l.trash.purgeAfter)}.${l.trash.reason ? ` Motif : ${l.trash.reason}` : ''} La restauration rétablit le statut « ${LISTING_STATUS[l.trash.previousStatus]?.label ?? l.trash.previousStatus} ».`} />
+        <Button type="primary" loading={restore.isPending} onClick={() => restore.mutate()} data-testid="restore">
+          Restaurer
+        </Button>
+      </Space>
+    );
+  return (
+    <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+      <Descriptions
+        size="small"
+        column={1}
+        bordered
+        items={[
+          { key: 's', label: 'Statut', children: <Tag color={LISTING_STATUS[l.status]?.color}>{LISTING_STATUS[l.status]?.label ?? l.status}</Tag> },
+          { key: 'p', label: 'Publiée le', children: fmtDateTime(l.publishedAt) },
+          { key: 'e', label: 'Expire le', children: fmtDate(l.expiresAt) },
+          ...(l.rejectionReason ? [{ key: 'r', label: 'Correction demandée', children: l.rejectionReason }] : []),
+          { key: 'v', label: 'Vues / contacts', children: `${l.viewsCount} / ${l.contactsCount}` },
+        ]}
+      />
+      {l.status === 'published' && (
+        <a href={publicUrl(l.rubric, l.slug)} target="_blank" rel="noreferrer" data-testid="public-link">
+          Voir sur le site
+        </a>
+      )}
+      <Space wrap>
+        {l.status !== 'published' && (
+          <Button type="primary" loading={act.isPending} onClick={() => act.mutate({ action: 'publish' })} data-testid="publish">
+            Publier
+          </Button>
+        )}
+        {['published', 'pending_review', 'expired'].includes(l.status) && (
+          <Button loading={act.isPending} onClick={() => modal.confirm({ title: 'Retirer cette annonce du site ?', content: 'Elle repasse en brouillon ; l’annonceur est prévenu et peut la renvoyer.', okText: 'Retirer', cancelText: 'Annuler', onOk: () => act.mutateAsync({ action: 'unpublish' }) })} data-testid="unpublish">
+            Retirer du site
+          </Button>
+        )}
+        {l.status !== 'archived' && (
+          <Button loading={act.isPending} onClick={() => modal.confirm({ title: 'Archiver cette annonce ?', content: 'Elle n’est plus visible ni modifiable par l’annonceur ; vous pourrez la republier.', okText: 'Archiver', cancelText: 'Annuler', onOk: () => act.mutateAsync({ action: 'archive' }) })}>
+            Archiver
+          </Button>
+        )}
+        <Button danger loading={trash.isPending} onClick={() => trashConfirm(l.title, impact ? `Conservé pendant 30 jours : ${impact}.` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
+          Mettre à la corbeille
+        </Button>
+      </Space>
+      {!['archived', 'rejected'].includes(l.status) && (
+        <Space.Compact style={{ width: '100%' }}>
+          <Input placeholder="Ce que l’annonceur doit corriger (envoyé par notification)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          <Button disabled={reason.trim().length < 3} loading={act.isPending} onClick={() => act.mutate({ action: 'request_changes', reason: reason.trim() })}>
+            Demander une correction
+          </Button>
+        </Space.Compact>
+      )}
+    </Space>
+  );
+}
+
+/** Fiche d'une annonce pour l'équipe : contenu, photos, publication et corbeille, historique. */
+export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const res = useQuery({ queryKey: ['content-listing', id], queryFn: () => api<Detail>(`/api/admin/content/listings/${id}`) });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ['content-listing', id] });
+    void qc.invalidateQueries({ queryKey: ['content-history', 'listing', id] });
+    onChanged();
+  };
+  if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
+  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  const l = res.data;
+  const spec = RUBRIC_SPECS[l.rubric];
+  return (
+    <Tabs
+      items={[
+        {
+          key: 'fiche',
+          label: 'Fiche',
+          children: (
+            <>
+              <Typography.Paragraph type="secondary">
+                Annonceur : <strong>{l.ownerName}</strong> · {l.ownerEmail}
+                {l.organizationName ? ` · ${l.organizationName}` : ''} {l.trash && <TrashTag purgeAfter={l.trash.purgeAfter} />}
+              </Typography.Paragraph>
+              <ProForm
+                key={l.updatedAt}
+                dateFormatter={(d) => d.format('YYYY-MM-DD')}
+                initialValues={initialValues(l)}
+                submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
+                onFinish={async (v) => {
+                  const data = toApiData(spec, v, { keepEmptyArrays: true });
+                  // Coordonnées inchangées : on ne les renvoie pas (pas de nouvelle confirmation nécessaire)
+                  if (data.lat === l.lat && data.lng === l.lng) {
+                    delete data.lat;
+                    delete data.lng;
+                    delete data.locationConfirmed;
+                  }
+                  try {
+                    await api(`/api/admin/content/listings/${l.id}`, { method: 'PATCH', body: { data } });
+                    void message.success('Annonce enregistrée');
+                    refresh();
+                    return true;
+                  } catch (e) {
+                    void message.error(explain(e));
+                    return false;
+                  }
+                }}
+              >
+                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} />
+              </ProForm>
+            </>
+          ),
+        },
+        ...(spec.photos ? [{ key: 'photos', label: `Photos (${l.photoItems.length})`, children: <Photos l={l} onChange={refresh} /> }] : []),
+        { key: 'publication', label: 'Publication', children: <Publication l={l} onChange={refresh} /> },
+        { key: 'historique', label: 'Historique', children: <History targetType="listing" targetId={l.id} /> },
+      ]}
+    />
+  );
+}
