@@ -2,7 +2,7 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Space, Statistic, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Space, Statistic, Switch, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { DELIVERY_STATUS, PRIORITY, SUPPRESSION_REASON, type EmailDelivery, type Preview, type PreviewKey, type QuotaConfig, type Suppression, type UsageReport } from '@/components/emails/api';
@@ -44,29 +44,50 @@ function History({ items, cap }: { items: UsageReport['history']; cap: number })
 function QuotaForm({ config }: { config: QuotaConfig }) {
   const qc = useQueryClient();
   const [form] = Form.useForm<QuotaConfig>();
+  const pro = Form.useWatch('proMode', form) ?? config.proMode;
   const save = useAction((v: QuotaConfig) => api<UsageReport>('/api/admin/emails/quota', { method: 'PUT', body: v }), {
     success: 'Plafonds enregistrés',
     onSuccess: (r) => qc.setQueryData(['emails-usage'], r),
   });
   return (
-    <Form form={form} layout="vertical" initialValues={config} onFinish={(v) => save.mutate(v)} data-testid="quota-form">
+    <Form form={form} layout="vertical" initialValues={config} onFinish={(v) => save.mutate({ ...config, ...v })} data-testid="quota-form">
+      <Form.Item
+        name="proMode"
+        label="Mode Pro (offre Pro de Resend)"
+        valuePropName="checked"
+        extra="À activer seulement une fois l’abonnement Pro pris chez Resend : plus de limite par jour, seul le plafond du mois compte (50 000 sur l’offre Pro)."
+      >
+        <Switch
+          data-testid="pro-mode"
+          onChange={(on) => {
+            // Valeur de l'offre choisie, modifiable ensuite
+            if (on && form.getFieldValue('monthlyCap') < 50_000) form.setFieldValue('monthlyCap', 50_000);
+            if (!on && form.getFieldValue('monthlyCap') > 3000) form.setFieldValue('monthlyCap', 3000);
+          }}
+        />
+      </Form.Item>
       <Row gutter={16}>
-        <Col xs={12} md={6}>
-          <Form.Item name="dailyCap" label="Plafond par jour" rules={[{ required: true }]} extra="Offre gratuite : 100">
-            <InputNumber min={1} max={1_000_000} style={{ width: '100%' }} />
+        <Col xs={12} md={4}>
+          <Form.Item name="dailyCap" label="Plafond par jour" rules={[{ required: true }]} extra={pro ? 'Ignoré en mode Pro' : 'Offre gratuite : 100'}>
+            <InputNumber min={1} max={1_000_000} style={{ width: '100%' }} disabled={pro} />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
-          <Form.Item name="monthlyCap" label="Plafond par mois" rules={[{ required: true }]} extra="Offre gratuite : 3 000">
+        <Col xs={12} md={5}>
+          <Form.Item name="monthlyCap" label="Plafond par mois" rules={[{ required: true }]} extra={pro ? 'Offre Pro : 50 000' : 'Offre gratuite : 3 000'}>
             <InputNumber min={1} max={10_000_000} style={{ width: '100%' }} />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
-          <Form.Item name="lowDeferPct" label="Report de la priorité faible (%)" rules={[{ required: true }]} extra="Au-delà, reportée au lendemain">
+        <Col xs={12} md={5}>
+          <Form.Item name="engagementDeferPct" label="Seuil « engagement » (%)" rules={[{ required: true }]} extra="Au-delà, alertes et résumés reportés">
             <InputNumber min={10} max={100} style={{ width: '100%' }} suffix="%" />
           </Form.Item>
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={12} md={5}>
+          <Form.Item name="marketingDeferPct" label="Seuil « marketing » (%)" rules={[{ required: true }]} extra="Au-delà, newsletter reportée">
+            <InputNumber min={10} max={100} style={{ width: '100%' }} suffix="%" />
+          </Form.Item>
+        </Col>
+        <Col xs={12} md={5}>
           <Form.Item name="alertPct" label="Alerte de l’équipe (%)" rules={[{ required: true }]} extra="Centre de notifications">
             <InputNumber min={10} max={100} style={{ width: '100%' }} suffix="%" />
           </Form.Item>
@@ -89,11 +110,16 @@ function UsageTab() {
     <QueryState isPending={q.isPending} error={q.error}>
       {u && (
         <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-          {u.day.lowDeferred && <Alert type="warning" showIcon title={`Seuil de ${u.config.lowDeferPct} % du jour atteint : les e-mails de priorité faible (résumés, alertes de recherche, newsletter) partent demain.`} />}
+          {u.config.proMode && <Alert type="success" showIcon title="Mode Pro actif : pas de limite par jour, seul le plafond du mois s’applique." />}
+          {u.day.engagementDeferred ? (
+            <Alert type="warning" showIcon title={`Seuil « engagement » (${u.config.engagementDeferPct} % du jour) atteint : alertes de recherche, résumés et newsletter partent demain.`} />
+          ) : (
+            u.day.marketingDeferred && <Alert type="info" showIcon title={`Seuil « marketing » (${u.config.marketingDeferPct} % du jour) atteint : la newsletter et les campagnes partent demain.`} />
+          )}
           {(u.day.pct >= 100 || u.month.pct >= 100) && <Alert type="error" showIcon title="Plafond atteint : seuls les e-mails critiques (codes, mot de passe, commandes, reçus) partent ; les autres sont reportés, sans perte." />}
           <Row gutter={[16, 16]}>
             <Col xs={24} md={8}>
-              <UsageBar label="Aujourd’hui (UTC)" {...u.day} />
+              <UsageBar label={u.config.proMode ? 'Aujourd’hui (UTC, indicatif)' : 'Aujourd’hui (UTC)'} {...u.day} />
             </Col>
             <Col xs={24} md={8}>
               <UsageBar label="Ce mois-ci" {...u.month} />
@@ -110,8 +136,8 @@ function UsageTab() {
           </Card>
           <Card size="small" title="Plafonds et priorités">
             <Typography.Paragraph type="secondary">
-              Offre gratuite Resend : 100 e-mails par jour et 3 000 par mois. Les e-mails <Tag color={PRIORITY.critical.color}>critiques</Tag> partent toujours ; les <Tag color={PRIORITY.normal.color}>normaux</Tag> sont reportés une fois le plafond atteint ; les <Tag>faibles</Tag> au-delà du seuil
-              ci-dessous. Au passage en offre Pro, relevez simplement les plafonds (réservé aux super admins).
+              Offre gratuite Resend : 100 e-mails par jour et 3 000 par mois. Les e-mails <Tag color={PRIORITY.critical.color}>critiques</Tag> partent toujours ; les <Tag color={PRIORITY.business.color}>business</Tag> sont reportés une fois le plafond atteint ; les{' '}
+              <Tag color={PRIORITY.engagement.color}>engagement</Tag> et <Tag>marketing</Tag> au-delà de leur seuil. Au passage en offre Pro, activez le mode Pro (réservé aux super admins).
             </Typography.Paragraph>
             <QuotaForm key={JSON.stringify(u.config)} config={u.config} />
           </Card>
@@ -177,13 +203,16 @@ function JournalTab() {
             title: 'Priorité',
             dataIndex: 'priority',
             valueType: 'select',
-            width: 100,
+            width: 110,
             valueEnum: Object.fromEntries(Object.entries(PRIORITY).map(([k, v]) => [k, { text: v.label }])),
-            render: (_, d) => (
-              <Tooltip title={PRIORITY[d.priority].help}>
-                <Tag color={PRIORITY[d.priority].color}>{PRIORITY[d.priority].label}</Tag>
-              </Tooltip>
-            ),
+            render: (_, d) => {
+              const p = PRIORITY[d.priority] ?? { label: d.priority, color: 'default', help: '' };
+              return (
+                <Tooltip title={p.help}>
+                  <Tag color={p.color}>{p.label}</Tag>
+                </Tooltip>
+              );
+            },
           },
           { title: 'Public', dataIndex: 'audience', valueType: 'select', width: 100, valueEnum: { user: { text: 'Utilisateurs' }, team: { text: 'Équipe' } }, render: (_, d) => (d.audience === 'team' ? 'Équipe' : 'Utilisateur') },
           {
