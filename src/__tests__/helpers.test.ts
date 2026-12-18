@@ -44,6 +44,10 @@ describe('safeNext / publicPath', () => {
     expect(safeNext('https://evil.com')).toBe('/');
     expect(safeNext('/\\evil')).toBe('/');
   });
+  it('refuse les contournements par tabulation ou retour à la ligne (audit sécurité)', () => {
+    for (const v of ['/\t/evil.com', '/\n/evil.com', '/\r/evil.com', '/a\\b']) expect(safeNext(v)).toBe('/');
+    expect(safeNext('/crm/leads?etape=nouveau')).toBe('/crm/leads?etape=nouveau');
+  });
   it('construit l’adresse publique selon le type', () => {
     expect(publicPath({ type: 'article', slug: 'bien-choisir' })).toBe('/media/bien-choisir');
     expect(publicPath({ type: 'legal', slug: 'conditions' })).toBe('/conditions');
