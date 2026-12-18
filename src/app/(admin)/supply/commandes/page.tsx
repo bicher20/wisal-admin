@@ -117,7 +117,7 @@ function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }
           )}
           <div>
             <Typography.Title level={5}>Historique</Typography.Title>
-            <Timeline items={o.history.map((h) => ({ color: ORDER_STATUS[h.status]?.color === 'success' ? 'green' : 'blue', children: <><Typography.Text strong>{ORDER_STATUS[h.status]?.label ?? h.status}</Typography.Text> — {fmtDateTime(h.at)}{h.note && <div>{h.note}</div>}</> }))} />
+            <Timeline items={o.history.map((h) => ({ color: ORDER_STATUS[h.status]?.color === 'success' ? 'green' : 'blue', content: <><Typography.Text strong>{ORDER_STATUS[h.status]?.label ?? h.status}</Typography.Text> — {fmtDateTime(h.at)}{h.note && <div>{h.note}</div>}</> }))} />
           </div>
         </Space>
       )}

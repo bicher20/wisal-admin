@@ -41,7 +41,58 @@ type Profile = { id: string; slug: string; organizationName: string; verified: b
 type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
 
 const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
-const detailValue = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v));
+// Libellés repris de l'API (designbuild.schema.ts) pour afficher le brief en français
+const SERVICES: Record<string, string> = {
+  space_planning: 'Plan d’aménagement et circulation',
+  interior_design: 'Architecture intérieure',
+  sterilization_room: 'Salle de stérilisation',
+  radiology_room: 'Salle de radiologie',
+  furniture: 'Mobilier sur mesure',
+  lighting: 'Éclairage',
+  signage: 'Signalétique et identité',
+  permits: 'Dossiers administratifs',
+  project_management: 'Suivi de chantier',
+  '3d_rendering': 'Rendus 3D',
+  dental_plumbing: 'Plomberie dentaire',
+  electricity: 'Électricité et courants faibles',
+  radiation_protection: 'Radioprotection',
+  hvac: 'Climatisation et ventilation',
+  joinery: 'Menuiserie et agencement',
+  flooring: 'Sols et revêtements',
+  painting: 'Peinture et finitions',
+  partitions: 'Cloisons et faux plafonds',
+  compressed_air: 'Air comprimé',
+  turnkey: 'Clé en main (tous corps d’état)',
+};
+const VALUES: Record<string, string> = {
+  asap: 'Dès que possible',
+  within_3_months: 'Dans les 3 mois',
+  within_6_months: 'Dans les 6 mois',
+  later: 'Plus tard',
+  found_on_wisal: 'Local trouvé sur Wisal',
+  found_elsewhere: 'Local trouvé ailleurs',
+  searching: 'Cherche encore un local',
+  existing_cabinet: 'Cabinet existant à réaménager',
+  ...SERVICES,
+};
+const DETAIL_LABELS: Record<string, string> = {
+  surfaceM2: 'Surface (m²)',
+  chairs: 'Fauteuils',
+  budgetMad: 'Budget',
+  timeline: 'Délai',
+  premises: 'Local',
+  services: 'Prestations',
+  trades: 'Corps de métier',
+  needsRadiology: 'Salle de radiologie',
+  hasPlans: 'Plans disponibles',
+};
+const detailValue = (k: string, v: unknown): string => {
+  if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
+  if (k === 'budgetMad' && typeof v === 'number') return fmtMad(v);
+  if (Array.isArray(v)) return v.map((x) => VALUES[String(x)] ?? String(x)).join(', ') || '—';
+  if (typeof v === 'object' && v !== null) return JSON.stringify(v);
+  return VALUES[String(v)] ?? String(v);
+};
 
 /** Choix des professionnels destinataires : fiches publiées de la rubrique, plafond de transmissions réglable (Paramètres). */
 function Forward({ p, already, onDone }: { p: ProjectDetail; already: number; onDone: () => void }) {
@@ -110,7 +161,7 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               { key: 'ru', label: 'Rubrique', children: RUBRIC[q.data.rubric] },
               { key: 'c', label: 'Ville', children: q.data.city },
               { key: 's', label: 'Statut', children: <Tag color={PROJECT_STATUS[q.data.status]?.color}>{PROJECT_STATUS[q.data.status]?.label ?? q.data.status}</Tag> },
-              ...Object.entries(q.data.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: k, children: detailValue(v) })),
+              ...Object.entries(q.data.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: DETAIL_LABELS[k] ?? k, children: detailValue(k, v) })),
               { key: 'doc', label: 'Pièces jointes', children: q.data.documents.length ? q.data.documents.map((d) => d.filename).join(', ') : '—' },
             ]}
           />
@@ -146,7 +197,7 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               </Space>
             </Space>
           )}
-          <Timeline items={q.data.events.map((e) => ({ children: <><Typography.Text strong>{e.type}</Typography.Text> — {fmtDateTime(e.createdAt)}{e.note && <div>{e.note}</div>}</> }))} />
+          <Timeline items={q.data.events.map((e) => ({ content: <><Typography.Text strong>{PROJECT_STATUS[e.type]?.label ?? e.type}</Typography.Text> — {fmtDateTime(e.createdAt)}{e.note && <div>{e.note}</div>}</> }))} />
         </Space>
       )}
     </QueryState>
@@ -205,7 +256,7 @@ function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
           { key: 'o', label: 'Structure', children: <Space>{p.organizationName}{p.verified ? <Tag color="success">Vérifiée</Tag> : <Tag color="warning">Non vérifiée</Tag>}</Space> },
           { key: 'r', label: 'Rubriques', children: p.rubrics.map((r) => RUBRIC[r]).join(', ') },
           { key: 'c', label: 'Villes', children: p.cities.join(', ') },
-          { key: 's', label: 'Prestations', children: p.services.join(', ') || '—' },
+          { key: 's', label: 'Prestations', children: p.services.map((x) => SERVICES[x] ?? x).join(', ') || '—' },
           { key: 'y', label: 'Expérience', children: [p.yearsExperience && `${p.yearsExperience} ans`, p.dentalProjectsCount && `${p.dentalProjectsCount} projets dentaires`].filter(Boolean).join(' · ') || '—' },
           { key: 'w', label: 'Site', children: p.website ?? '—' },
           ...(p.rejectionReason ? [{ key: 'x', label: 'Dernier motif', children: p.rejectionReason }] : []),
