@@ -1,5 +1,6 @@
 'use client';
 
+import { TagSelect } from '@/components/tags/tag-select';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { ModalForm, PageContainer, ProFormDigit, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
@@ -13,7 +14,7 @@ import { useAction } from '@/lib/hooks';
 
 type MediaCategory = { id: string; slug: string; name: string; description: string | null; sortOrder: number; count: number };
 type Page = { id: string; type: string; slug: string; title: string; status: string; updatedAt: string; publishedAt?: string | null };
-type Meta = { pageId: string; categoryId: string | null; tags: string[]; sources: { label: string; url: string }[]; featured: boolean; updatedAt: string | null };
+type Meta = { pageId: string; categoryId: string | null; tags: string[]; tagItems?: { slug: string; label: string; facet: string }[]; sources: { label: string; url: string }[]; featured: boolean; updatedAt: string | null };
 
 const useMediaCategories = () => useQuery({ queryKey: ['media-categories'], queryFn: async () => (await api<{ items: MediaCategory[] }>('/api/admin/media/categories')).items });
 
@@ -102,8 +103,8 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
         <Form.Item name="categoryId" label="Rubrique">
           <Select allowClear placeholder="Aucune rubrique" options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
         </Form.Item>
-        <Form.Item name="tags" label="Mots-clés" tooltip="12 au plus ; servent à la recherche et aux articles liés." rules={[{ type: 'array', max: 12, message: '12 mots-clés au plus.' }]}>
-          <Select mode="tags" tokenSeparators={[',']} placeholder="implantologie, hygiène…" open={false} />
+        <Form.Item name="tags" label="Tags" tooltip="10 au plus, choisis dans le vocabulaire commun (Contenus > Tags) ou créés en les saisissant ; servent aux filtres, aux pages tag et aux suggestions entre rubriques." rules={[{ type: 'array', max: 10, message: '10 tags au plus.' }]}>
+          <TagSelect target="page" allowCreate known={meta.data?.tagItems} data-testid="media-tags" />
         </Form.Item>
         <Typography.Text strong>Sources</Typography.Text>
         <Form.List name="sources">

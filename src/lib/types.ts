@@ -20,6 +20,8 @@ export type Lead = {
   createdAt: string;
   requester: Person | null;
   guest: { name: string | null; email: string | null; phone: string | null } | null;
+  /** Étiquettes internes du CRM. */
+  labels?: { id: string; name: string; color: 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'gray' }[];
 };
 
 export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string };

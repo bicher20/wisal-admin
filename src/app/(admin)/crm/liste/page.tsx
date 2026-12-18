@@ -1,5 +1,7 @@
 'use client';
 
+import { useCrmLabels } from '@/components/tags/api';
+import { CrmLabelTags } from '@/components/tags/crm-label-select';
 import { PageContainer, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
 import { Badge, Space, Tag, Typography } from 'antd';
 import Link from 'next/link';
@@ -19,6 +21,7 @@ function LeadsTable() {
   const ref = useRef<ActionType>(null);
   const stages = useStages();
   const staff = useStaff();
+  const crmLabels = useCrmLabels();
   const columns: ProColumns<Lead>[] = [
     { title: 'Recherche', dataIndex: 'q', hideInTable: true, fieldProps: { placeholder: 'Nom, email, téléphone, référence' } },
     {
@@ -44,6 +47,13 @@ function LeadsTable() {
     { title: 'Rubrique', dataIndex: 'rubric', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(LEAD_RUBRICS).map(([k, v]) => [k, { text: v }])), width: 110 },
     { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => LEAD_TYPES[l.type] ?? l.type },
     { title: 'Ville', dataIndex: 'city', search: false },
+    {
+      title: 'Étiquettes',
+      dataIndex: 'label',
+      valueType: 'select',
+      fieldProps: { options: (crmLabels.data?.items ?? []).map((x) => ({ value: x.id, label: x.name })), placeholder: 'Toutes' },
+      render: (_, l) => <CrmLabelTags labels={l.labels} />,
+    },
     {
       title: 'Étape',
       dataIndex: 'stage',
@@ -80,7 +90,7 @@ function LeadsTable() {
         const p = pageQuery(params);
         const items = (
           await api<{ items: Lead[] }>('/api/admin/crm/leads', {
-            query: { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, overdue: params.overdue === 'true' ? true : undefined, limit: p.limit, offset: p.offset },
+            query: { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined, limit: p.limit, offset: p.offset },
           })
         ).items;
         return pageResult(items, p.current, p.pageSize);
