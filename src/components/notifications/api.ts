@@ -1,11 +1,15 @@
+import type { DeliveryStatus } from '@/components/emails/api';
+
 /** Contrat de l'API des notifications de l'équipe (/api/admin/team-notifications). */
-export const TEAM_CATEGORIES = ['new_lead', 'overdue_callback', 'chat_message', 'daily_summary'] as const;
+export const TEAM_CATEGORIES = ['new_lead', 'overdue_callback', 'chat_message', 'daily_summary', 'map_quota', 'email_quota'] as const;
 export type TeamCategory = (typeof TEAM_CATEGORIES)[number];
 export const CATEGORY_LABELS: Record<TeamCategory, string> = {
   new_lead: 'Nouveaux leads',
   overdue_callback: 'Rappels en retard',
   chat_message: 'Messages du chat',
   daily_summary: 'Résumé quotidien',
+  map_quota: 'Quota des cartes Google',
+  email_quota: 'Plafond d’envoi des e-mails',
 };
 export type CategorySetting = { category: TeamCategory; label: string; enabled: boolean; recipients: string[] };
 export type ConfigWarning = { category: TeamCategory; label: string; reason: 'disabled' | 'no_recipients'; message: string };
@@ -28,7 +32,7 @@ export type Delivery = {
   template: string;
   recipients: string[];
   subject: string;
-  status: 'queued' | 'sent' | 'failed';
+  status: DeliveryStatus;
   attempts: number;
   maxAttempts: number;
   providerId: string | null;
