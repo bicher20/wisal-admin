@@ -184,6 +184,8 @@ export function toApiData(spec: RubricSpec, v: Record<string, unknown>, opts: { 
       out.lat = v.lat;
       out.lng = v.lng;
       out.locationConfirmed = v.locationConfirmed === true;
+      // Seul identifiant Google conservable (conditions Google) ; jamais les coordonnées proposées par Google
+      if (!empty(v.placeId)) out.placeId = v.placeId;
     }
   }
   return out;

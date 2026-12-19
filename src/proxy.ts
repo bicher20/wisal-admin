@@ -8,7 +8,7 @@ import { buildAdminCsp } from '@/lib/csp';
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const local = process.env.NODE_ENV !== 'production' || /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(process.env.NEXT_PUBLIC_API_URL ?? '');
-  const csp = buildAdminCsp(nonce, { apiUrl: process.env.NEXT_PUBLIC_API_URL, mediaUrl: process.env.NEXT_PUBLIC_MEDIA_URL, dev: local });
+  const csp = buildAdminCsp(nonce, { apiUrl: process.env.NEXT_PUBLIC_API_URL, mediaUrl: process.env.NEXT_PUBLIC_MEDIA_URL, tilesUrl: process.env.NEXT_PUBLIC_TILES_URL, dev: local });
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);
