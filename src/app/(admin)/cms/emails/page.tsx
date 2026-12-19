@@ -2,9 +2,9 @@
 
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Form, Input, List, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Collapse, Drawer, Empty, Form, Input, List, Modal, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Preview } from '@/components/emails/api';
 import { EmailFrame } from '@/components/emails/email-frame';
 import { RichText } from '@/components/cms/rich-text';
@@ -12,108 +12,200 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 
-const NAMES: Record<string, string> = {
-  lead_ack: 'Accusé de réception d’une demande (compte inscrit)',
-  guest_lead_ack: 'Accusé de réception d’une demande (sans compte)',
-  verify_email: 'Code de confirmation d’adresse',
-  login_otp: 'Code de connexion (nouvel appareil, après le mot de passe)',
-  login_code: 'Code de connexion sans mot de passe (« Recevoir un code par e-mail »)',
-  career_application_new: 'Emploi : nouvelle candidature (au recruteur)',
-  career_application_status: 'Emploi : statut de candidature (au candidat)',
+type Parts = { subject: string; preheader: string; body: string; buttonLabel: string };
+type Item = {
+  key: string;
+  group: string;
+  label: string;
+  when: string;
+  audience: 'user' | 'team';
+  vars: { name: string; label: string; required: boolean; sample: string }[];
+  hasButton: boolean;
+  default: Parts;
+  custom: (Parts & { updatedAt: string }) | null;
 };
+type Data = { groups: Record<string, string>; items: Item[] };
 
-/** Emails automatiques : texte personnalisé avec variables {{nom}}, ou retour au texte par défaut. */
+/**
+ * Contenus → E-mails automatiques : chaque e-mail envoyé par Wisal, avec son texte par défaut (celui du code),
+ * modifiable (objet, préheader, texte, bouton), variables documentées, aperçu dans l'enveloppe réelle, retour au défaut.
+ * Benchmark : Postmark / Customer.io / Brevo (liste des modèles par usage, variables à côté de l'éditeur, aperçu
+ * ordinateur/mobile, état « modifié »).
+ */
 export default function EmailTemplates() {
-  const q = useQuery({ queryKey: ['email-templates'], queryFn: () => api<{ templates: Record<string, string[]>; labels?: Record<string, string> }>('/api/admin/cms/email-templates') });
-  const [editing, setEditing] = useState<string | null>(null);
-  const [form] = Form.useForm<{ subject: string; body: string }>();
-  const save = useAction((v: { key: string; subject: string; body: string }) => api(`/api/admin/cms/email-templates/${v.key}`, { method: 'PUT', body: { subject: v.subject, body: v.body } }), {
-    success: 'Modèle enregistré',
-    onSuccess: () => setEditing(null),
-  });
-  const reset = useAction((key: string) => api(`/api/admin/cms/email-templates/${key}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli' });
-  const [preview, setPreview] = useState<Preview | null>(null);
-  // Aperçu du texte en cours d'édition (non enregistré), dans l'enveloppe commune, avec des données d'exemple
-  const draft = useAction((v: { key: string; subject: string; body: string }) => api<Preview>(`/api/admin/emails/previews/template/${v.key}`, { method: 'POST', body: { subject: v.subject, body: v.body } }), {
-    onSuccess: (p) => setPreview(p),
-  });
+  const q = useQuery({ queryKey: ['email-templates'], queryFn: () => api<Data>('/api/admin/cms/email-templates') });
+  const [search, setSearch] = useState('');
+  const [group, setGroup] = useState<string | undefined>();
+  const [modifiedOnly, setModifiedOnly] = useState(false);
+  const [editing, setEditing] = useState<Item | null>(null);
+
+  const filtered = useMemo(() => {
+    const s = search.trim().toLowerCase();
+    return (q.data?.items ?? []).filter(
+      (i) => (!group || i.group === group) && (!modifiedOnly || i.custom) && (!s || `${i.label} ${i.when} ${i.key} ${(i.custom ?? i.default).subject}`.toLowerCase().includes(s)),
+    );
+  }, [q.data, search, group, modifiedOnly]);
+  const groups = Object.entries(q.data?.groups ?? {}).filter(([g]) => filtered.some((i) => i.group === g));
+
   return (
-    <PageContainer title="Emails automatiques">
+    <PageContainer title="Emails automatiques" content="Tous les e-mails envoyés par Wisal.ma. Le texte par défaut est celui envoyé jusqu’ici ; une modification s’applique aux envois suivants.">
       <QueryState isPending={q.isPending} error={q.error}>
-        <Alert
-          type="info"
-          showIcon
+        <Collapse
+          size="small"
           style={{ marginBottom: 16 }}
-          title="Variables"
-          description="Insérez les variables entre doubles accolades, par exemple {{firstName}}. Les codes de sécurité restent obligatoires dans les emails de code."
+          items={[
+            {
+              key: 'aide',
+              label: 'Comment rédiger un e-mail (variables, passages conditionnels, bouton)',
+              children: (
+                <Typography>
+                  <ul style={{ margin: 0 }}>
+                    <li>
+                      <Typography.Text code>{'{{nom}}'}</Typography.Text> insère une variable (liste à droite de l’éditeur). Les variables marquées « obligatoire » doivent rester (ex. le code d’un e-mail de code).
+                    </li>
+                    <li>
+                      <Typography.Text code>{'{{#nom}}…{{/nom}}'}</Typography.Text> : passage affiché seulement si la variable a une valeur ; <Typography.Text code>{'{{^nom}}…{{/nom}}'}</Typography.Text> : seulement si elle est vide.
+                    </li>
+                    <li>
+                      <Typography.Text code>{'{{bouton}}'}</Typography.Text> : emplacement du bouton (son texte se règle à part, son lien est fixé par Wisal). Sans <Typography.Text code>{'{{bouton}}'}</Typography.Text>, il est placé à la fin.
+                    </li>
+                    <li>Mise en page automatique : logo, mobile, mode sombre, pied de page. Un paragraphe qui ne contient qu’un lien devient un bouton ; un paragraphe qui ne contient que le code devient le grand encadré du code ; « Note » donne un petit texte gris.</li>
+                    <li>
+                      Les modèles « Automatisation : … » se règlent aussi (délais, cloche) dans <Link href="/automatisations">Automatisations</Link>. Les titres des notifications de la cloche sont dans <Link href="/cms/libelles">Libellés et listes → Notifications</Link>.
+                    </li>
+                  </ul>
+                </Typography>
+              ),
+            },
+          ]}
         />
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          title="Automatisations"
-          description={
-            <>
-              Les modèles « Automatisation : … » sont aussi modifiables, avec leur texte par défaut pré-rempli et la cloche, depuis <Link href="/automatisations">Automatisations</Link>.
-            </>
-          }
-        />
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          title="Mise en page automatique"
-          description="Chaque e-mail reçoit la même enveloppe : logo Wisal.ma, mise en page adaptée au mobile et au mode sombre, pied de page. Un paragraphe qui ne contient qu’un lien devient un bouton ; un paragraphe qui ne contient que {{code}} devient le grand encadré du code. Utilisez « Aperçu » avant d’enregistrer."
-        />
-        <List
-          dataSource={Object.entries(q.data?.templates ?? {})}
-          renderItem={([key, vars]) => (
-            <Card size="small" style={{ marginBottom: 12 }} title={NAMES[key] ?? q.data?.labels?.[key] ?? key} extra={<Typography.Text code>{key}</Typography.Text>}>
-              <Space wrap style={{ marginBottom: 8 }}>
-                {vars.map((v) => (
-                  <Tag key={v}>{`{{${v}}}`}</Tag>
-                ))}
-              </Space>
-              {editing === key ? (
-                <Form form={form} layout="vertical" onFinish={(v) => save.mutate({ key, ...v })}>
-                  <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name="body" label="Texte" rules={[{ required: true }]}>
-                    <RichText />
-                  </Form.Item>
-                  <Space>
-                    <Button type="primary" htmlType="submit" loading={save.isPending}>
-                      Enregistrer
-                    </Button>
-                    <Button onClick={() => draft.mutate({ key, ...form.getFieldsValue() })} loading={draft.isPending}>
-                      Aperçu
-                    </Button>
-                    <Button onClick={() => setEditing(null)}>Annuler</Button>
-                  </Space>
-                </Form>
-              ) : (
-                <Space>
-                  <Button
-                    onClick={() => {
-                      form.resetFields();
-                      setEditing(key);
-                    }}
-                  >
-                    Personnaliser
-                  </Button>
-                  <Popconfirm title="Revenir au texte par défaut ?" okText="Oui" cancelText="Non" onConfirm={() => reset.mutateAsync(key)}>
-                    <Button type="link">Rétablir le texte par défaut</Button>
-                  </Popconfirm>
-                </Space>
+        <Space wrap style={{ marginBottom: 16 }}>
+          <Input.Search allowClear placeholder="Rechercher un e-mail" aria-label="Rechercher un e-mail" style={{ width: 280 }} onChange={(e) => setSearch(e.target.value)} />
+          <Select allowClear placeholder="Toutes les catégories" aria-label="Catégorie" style={{ width: 240 }} value={group} onChange={setGroup} options={Object.entries(q.data?.groups ?? {}).map(([value, label]) => ({ value, label }))} />
+          <Space>
+            <Switch checked={modifiedOnly} onChange={setModifiedOnly} aria-label="Modifiés seulement" />
+            <span>Modifiés seulement</span>
+          </Space>
+        </Space>
+        {groups.length === 0 && <Empty description="Aucun e-mail ne correspond." />}
+        {groups.map(([g, title]) => (
+          <Card key={g} size="small" title={title} style={{ marginBottom: 12 }}>
+            <List
+              dataSource={filtered.filter((i) => i.group === g)}
+              renderItem={(i) => (
+                <List.Item
+                  data-testid={`template-${i.key}`}
+                  actions={[
+                    <Button key="edit" onClick={() => setEditing(i)}>
+                      Modifier
+                    </Button>,
+                  ]}
+                >
+                  <List.Item.Meta
+                    title={
+                      <Space wrap>
+                        <span>{i.label}</span>
+                        {i.custom ? <Tag color="blue">Modifié</Tag> : <Tag>Texte par défaut</Tag>}
+                        {i.audience === 'team' && <Tag color="purple">Équipe</Tag>}
+                      </Space>
+                    }
+                    description={
+                      <>
+                        <div>{i.when}</div>
+                        <Typography.Text type="secondary">Objet : {(i.custom ?? i.default).subject}</Typography.Text>
+                      </>
+                    }
+                  />
+                </List.Item>
               )}
-            </Card>
-          )}
-        />
+            />
+          </Card>
+        ))}
       </QueryState>
+      {editing && <Editor key={editing.key} item={editing} onClose={() => setEditing(null)} />}
+    </PageContainer>
+  );
+}
+
+function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
+  const [form] = Form.useForm<Parts>();
+  const initial = item.custom ?? item.default;
+  const [preview, setPreview] = useState<(Preview & { errors?: string[] }) | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const save = useAction((v: Parts) => api(`/api/admin/cms/email-templates/${item.key}`, { method: 'PUT', body: v }), { success: 'Modèle enregistré', invalidate: [['email-templates']], onSuccess: onClose });
+  const reset = useAction(() => api(`/api/admin/cms/email-templates/${item.key}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: [['email-templates']], onSuccess: onClose });
+  const draft = useAction((v: Parts) => api<Preview & { errors: string[] }>(`/api/admin/emails/previews/template/${item.key}`, { method: 'POST', body: v }), {
+    onSuccess: (p) => {
+      setErrors(p.errors ?? []);
+      setPreview(p);
+    },
+  });
+  const values = () => {
+    const v = form.getFieldsValue();
+    return { subject: v.subject ?? '', preheader: v.preheader ?? '', body: v.body ?? '', buttonLabel: item.hasButton ? (v.buttonLabel ?? '') : '' };
+  };
+  return (
+    <Drawer open width={1040} onClose={onClose} title={item.label} destroyOnHidden extra={<Typography.Text code>{item.key}</Typography.Text>}>
+      <Row gutter={24}>
+        <Col xs={24} lg={15}>
+          <Typography.Paragraph type="secondary">{item.when}</Typography.Paragraph>
+          {errors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title="À corriger avant d’enregistrer" description={<ul style={{ margin: 0 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>} />}
+          <Form form={form} layout="vertical" initialValues={initial} onFinish={(v) => save.mutate({ ...values(), ...v, buttonLabel: item.hasButton ? (v.buttonLabel ?? '') : '' })}>
+            <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
+              <Input />
+            </Form.Item>
+            <Form.Item name="preheader" label="Préheader" extra="Texte affiché après l’objet dans la boîte de réception. Vide : début du texte." rules={[{ max: 150 }]}>
+              <Input placeholder="Déduit du texte" />
+            </Form.Item>
+            <Form.Item name="body" label="Texte" rules={[{ required: true }]}>
+              <RichText variant="email" placeholder="Texte de l’e-mail" />
+            </Form.Item>
+            {item.hasButton && (
+              <Form.Item name="buttonLabel" label="Texte du bouton" extra="Le lien du bouton est fixé par Wisal. Vide : pas de bouton." rules={[{ max: 60 }]}>
+                <Input />
+              </Form.Item>
+            )}
+            <Space wrap>
+              <Button type="primary" htmlType="submit" loading={save.isPending}>
+                Enregistrer
+              </Button>
+              <Button onClick={() => draft.mutate(values())} loading={draft.isPending} data-testid="template-preview">
+                Aperçu
+              </Button>
+              <Popconfirm title="Revenir au texte par défaut ?" description="Le texte modifié sera supprimé." okText="Oui" cancelText="Non" onConfirm={() => reset.mutateAsync(undefined)} disabled={!item.custom}>
+                <Button disabled={!item.custom}>Rétablir le texte par défaut</Button>
+              </Popconfirm>
+              <Button onClick={() => form.setFieldsValue(item.default)}>Charger le texte par défaut</Button>
+              <Button type="link" onClick={onClose}>
+                Annuler
+              </Button>
+            </Space>
+          </Form>
+        </Col>
+        <Col xs={24} lg={9}>
+          <Card size="small" title="Variables disponibles">
+            <List
+              size="small"
+              dataSource={[...item.vars, ...(item.hasButton ? [{ name: 'bouton', label: 'Emplacement du bouton', required: false, sample: '' }] : [])]}
+              renderItem={(v) => (
+                <List.Item>
+                  <Space orientation="vertical" size={0}>
+                    <Space>
+                      <Typography.Text code copyable={{ text: `{{${v.name}}}`, tooltips: ['Copier', 'Copié'] }}>{`{{${v.name}}}`}</Typography.Text>
+                      {v.required && <Tag color="red">obligatoire</Tag>}
+                    </Space>
+                    <Typography.Text type="secondary">{v.label}</Typography.Text>
+                    {v.sample && !v.name.endsWith('Html') && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Exemple : {v.sample}</Typography.Text>}
+                  </Space>
+                </List.Item>
+              )}
+            />
+          </Card>
+        </Col>
+      </Row>
       <Modal open={!!preview} onCancel={() => setPreview(null)} footer={null} width={760} title={preview ? `Aperçu : ${preview.subject}` : 'Aperçu'} destroyOnHidden>
         {preview && <EmailFrame html={preview.html} title="Aperçu du modèle" height={640} />}
       </Modal>
-    </PageContainer>
+    </Drawer>
   );
 }
