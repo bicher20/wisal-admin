@@ -3,6 +3,7 @@
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Form, Input, List, Modal, Popconfirm, Space, Tag, Typography } from 'antd';
+import Link from 'next/link';
 import { useState } from 'react';
 import type { Preview } from '@/components/emails/api';
 import { EmailFrame } from '@/components/emails/email-frame';
@@ -14,7 +15,6 @@ import { useAction } from '@/lib/hooks';
 const NAMES: Record<string, string> = {
   lead_ack: 'Accusé de réception d’une demande (compte inscrit)',
   guest_lead_ack: 'Accusé de réception d’une demande (sans compte)',
-  listing_expiry: 'Rappel d’expiration d’annonce',
   verify_email: 'Code de confirmation d’adresse',
   login_otp: 'Code de connexion (nouvel appareil, après le mot de passe)',
   login_code: 'Code de connexion sans mot de passe (« Recevoir un code par e-mail »)',
@@ -24,7 +24,7 @@ const NAMES: Record<string, string> = {
 
 /** Emails automatiques : texte personnalisé avec variables {{nom}}, ou retour au texte par défaut. */
 export default function EmailTemplates() {
-  const q = useQuery({ queryKey: ['email-templates'], queryFn: () => api<{ templates: Record<string, string[]> }>('/api/admin/cms/email-templates') });
+  const q = useQuery({ queryKey: ['email-templates'], queryFn: () => api<{ templates: Record<string, string[]>; labels?: Record<string, string> }>('/api/admin/cms/email-templates') });
   const [editing, setEditing] = useState<string | null>(null);
   const [form] = Form.useForm<{ subject: string; body: string }>();
   const save = useAction((v: { key: string; subject: string; body: string }) => api(`/api/admin/cms/email-templates/${v.key}`, { method: 'PUT', body: { subject: v.subject, body: v.body } }), {
@@ -51,13 +51,24 @@ export default function EmailTemplates() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
+          title="Automatisations"
+          description={
+            <>
+              Les modèles « Automatisation : … » sont aussi modifiables, avec leur texte par défaut pré-rempli et la cloche, depuis <Link href="/automatisations">Automatisations</Link>.
+            </>
+          }
+        />
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
           title="Mise en page automatique"
           description="Chaque e-mail reçoit la même enveloppe : logo Wisal.ma, mise en page adaptée au mobile et au mode sombre, pied de page. Un paragraphe qui ne contient qu’un lien devient un bouton ; un paragraphe qui ne contient que {{code}} devient le grand encadré du code. Utilisez « Aperçu » avant d’enregistrer."
         />
         <List
           dataSource={Object.entries(q.data?.templates ?? {})}
           renderItem={([key, vars]) => (
-            <Card size="small" style={{ marginBottom: 12 }} title={NAMES[key] ?? key} extra={<Typography.Text code>{key}</Typography.Text>}>
+            <Card size="small" style={{ marginBottom: 12 }} title={NAMES[key] ?? q.data?.labels?.[key] ?? key} extra={<Typography.Text code>{key}</Typography.Text>}>
               <Space wrap style={{ marginBottom: 8 }}>
                 {vars.map((v) => (
                   <Tag key={v}>{`{{${v}}}`}</Tag>
