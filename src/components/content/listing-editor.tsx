@@ -81,7 +81,7 @@ function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
 }
 
 /** Champs de la fiche (communs + propres à la rubrique) : utilisés en création comme en modification. */
-function ListingFields({ spec, rubric, knownTags = [] }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[] }) {
+function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[]; draftKey: string }) {
   const lists = useRubricLists(rubric, spec);
   return (
     <>
@@ -136,6 +136,7 @@ function ListingFields({ spec, rubric, knownTags = [] }: { spec: RubricSpec; rub
             {(form) => (
               <ProForm.Item label="Position sur la carte" tooltip="Même règle que sur le site : seule une position confirmée est enregistrée (avec le place_id Google, jamais les coordonnées Google).">
                 <LocationPicker
+                  draftKey={draftKey}
                   city={form.getFieldValue('city') as string | undefined}
                   value={{ lat: form.getFieldValue('lat') as number | undefined, lng: form.getFieldValue('lng') as number | undefined, placeId: form.getFieldValue('placeId') as string | undefined, locationConfirmed: form.getFieldValue('locationConfirmed') as boolean | undefined }}
                   onChange={(v) => form.setFieldsValue(v.locationConfirmed ? v : { ...v, lat: form.getFieldValue('lat'), lng: form.getFieldValue('lng'), locationConfirmed: false })}
@@ -222,7 +223,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       {owner && owner.organizations.length > 0 && (
         <ProFormSelect name="organizationId" label="Structure" options={owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))} tooltip="Par défaut : la structure que le compte administre." allowClear />
       )}
-      <ListingFields spec={spec} rubric={rubric} />
+      <ListingFields spec={spec} rubric={rubric} draftKey={`nouvelle:${rubric}`} />
     </ProForm>
   );
 }
@@ -410,7 +411,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                   }
                 }}
               >
-                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} />
+                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} />
               </ProForm>
             </>
           ),

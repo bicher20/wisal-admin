@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { EXPERIENCE_LEVELS, RUBRIC_SPECS, type ListingRubric } from '@/lib/content-fields';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
+import { hasUnconfirmedPin } from '@/components/geo/location-picker';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
 import { explain, SelectedBar, useCsvDownload } from './shared';
 import { useRubricLists } from './use-taxonomy';
@@ -33,6 +34,17 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
   const [level, setLevel] = useState<string | undefined>(levels?.length === 1 ? levels[0] : undefined);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | 'new' | null>(null);
+  // #61 : épingle posée mais non confirmée → avertissement avant de fermer la fiche (elle reste en brouillon local)
+  const closeDrawer = () => {
+    if (!hasUnconfirmedPin()) return setOpen(null);
+    modal.confirm({
+      title: 'Épingle non confirmée',
+      content: 'La position placée sur la carte n’est pas confirmée. Elle reste en brouillon sur cet ordinateur : vous la retrouverez en rouvrant la fiche.',
+      okText: 'Fermer quand même',
+      cancelText: 'Rester sur la fiche',
+      onOk: () => setOpen(null),
+    });
+  };
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const filters = { rubric, status, transaction, category, experienceLevel: level, q: q || undefined, trash: view };
@@ -129,7 +141,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
           { title: 'Mise à jour', dataIndex: 'updatedAt', width: 140, render: (_, l) => fmtDateTime(l.updatedAt) },
         ]}
       />
-      <Drawer open={open !== null} onClose={() => setOpen(null)} size={760} title={open === 'new' ? `Nouvelle annonce ${spec.label}` : 'Annonce'} destroyOnHidden>
+      <Drawer open={open !== null} onClose={closeDrawer} size={760} title={open === 'new' ? `Nouvelle annonce ${spec.label}` : 'Annonce'} destroyOnHidden>
         {open === 'new' && (
           <ListingCreate
             rubric={rubric}

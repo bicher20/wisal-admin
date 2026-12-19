@@ -2,7 +2,7 @@
 
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Form, Input, Row, Switch, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Input, InputNumber, Row, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { MediaInput } from '@/components/cms/media-input';
@@ -29,6 +29,7 @@ export default function SeoPage() {
         items={[
           { key: 'missing', label: 'Contenus sans description', children: <MissingReport /> },
           { key: 'rubrics', label: 'Pages des rubriques', children: <RubricsEditor /> },
+          { key: 'categories', label: 'Pages catégories', children: <CategoryPages /> },
           { key: 'files', label: 'Fichiers pour les robots', children: <RobotFiles /> },
         ]}
       />
@@ -122,6 +123,57 @@ function RubricsEditor() {
           <SeoPreview title={title || RUBRIC_SEO_DEFAULTS[rubric]?.title || RUBRICS[rubric] || ''} description={description || RUBRIC_SEO_DEFAULTS[rubric]?.description || ''} path={`/${rubric}`} image={ogImage} noindex={noindex} />
         </Col>
       </Row>
+    </QueryState>
+  );
+}
+
+type CategoryRow = { rubric: string; slug: string; label: string; path: string; count: number; indexable: boolean; seoTitle: string | null; seoDescription: string | null; description: string | null; parentSlug: string | null };
+const CATEGORY_RUBRIC_LABELS: Record<string, string> = { immo: 'Immobilier (type de bien)', career: 'Emploi (métier)', equip: 'Équipement', academy: 'Formation (thème)' };
+
+/**
+ * Pages catégories (#51) : une page par catégorie (Immobilier, Emploi, Équipement, Formation). Leurs textes (nom, adresse,
+ * introduction, titre et description SEO) se règlent dans Contenus > Catégories ; ici, l'état d'indexation et le seuil.
+ */
+function CategoryPages() {
+  const q = useQuery({ queryKey: ['seo-categories'], queryFn: () => api<{ items: CategoryRow[]; minItems: number }>('/api/seo/categories') });
+  const [min, setMin] = useState<number | null>(null);
+  const save = useAction((value: number) => api('/api/admin/settings/seo.categoryMinItems', { method: 'PUT', body: { value } }), { success: 'Seuil enregistré', invalidate: [['seo-categories']] });
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {q.data && (
+        <>
+          <Card size="small" style={{ marginBottom: 16 }}>
+            <Typography.Paragraph type="secondary">
+              Une page catégorie n’est indexée par Google (et listée dans le plan du site) qu’à partir de ce nombre de contenus publiés. En dessous, elle reste visible sur le site mais en « noindex » : pas de page vide dans les résultats de recherche.
+            </Typography.Paragraph>
+            <Form layout="inline" onFinish={() => min !== null && save.mutate(min)}>
+              <Form.Item label="Contenus minimum pour indexer">
+                <InputNumber min={1} max={50} value={min ?? q.data.minItems} onChange={(v) => setMin(typeof v === 'number' ? v : null)} data-testid="category-min-items" />
+              </Form.Item>
+              <Button type="primary" htmlType="submit" loading={save.isPending} disabled={min === null || min === q.data.minItems}>
+                Enregistrer
+              </Button>
+            </Form>
+          </Card>
+          <Table<CategoryRow>
+            rowKey="path"
+            size="small"
+            pagination={{ pageSize: 50 }}
+            dataSource={q.data.items}
+            columns={[
+              { title: 'Rubrique', dataIndex: 'rubric', width: 190, render: (r: string) => CATEGORY_RUBRIC_LABELS[r] ?? r, filters: Object.entries(CATEGORY_RUBRIC_LABELS).map(([value, text]) => ({ value, text })), onFilter: (v, r) => r.rubric === v },
+              { title: 'Catégorie', dataIndex: 'label', render: (l: string, r) => (r.parentSlug ? <span>↳ {l}</span> : l) },
+              { title: 'Adresse', dataIndex: 'path', render: (p: string) => <a href={`${env.NEXT_PUBLIC_SITE_URL}${p}`} target="_blank" rel="noreferrer">{p}</a> },
+              { title: 'Contenus', dataIndex: 'count', width: 100, sorter: (a, b) => a.count - b.count },
+              { title: 'Google', dataIndex: 'indexable', width: 120, render: (i: boolean) => (i ? <Tag color="success">Indexée</Tag> : <Tag>Non indexée</Tag>) },
+              { title: 'Textes', key: 'texts', width: 160, render: (_: unknown, r) => (r.seoTitle && r.seoDescription ? <Tag color="success">Rédigés</Tag> : <Tag color="warning">Par défaut</Tag>) },
+            ]}
+          />
+          <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>
+            Rédiger l’introduction, le titre et la description d’une catégorie : <Link href="/cms/categories">Contenus › Catégories</Link>. Sans texte rédigé, la page utilise les modèles de Libellés et listes (groupe « Pages de recherche et listes », clés « categorie.… »).
+          </Typography.Paragraph>
+        </>
+      )}
     </QueryState>
   );
 }

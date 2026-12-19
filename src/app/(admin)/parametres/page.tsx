@@ -107,17 +107,27 @@ function OnlinePaymentsTab({ s }: { s: Settings }) {
 function ListingsTab({ s }: { s: Settings }) {
   const save = useSave();
   return (
-    <Section title="Annonces et structures">
-      <ProForm
-        submitter={submitter}
-        initialValues={{ mode: s['listings.defaultContactMode'], autoPublish: s['organizations.autoPublishAfterApproval'], mfa: s['security.staffMfaRequired'] }}
-        onFinish={(v) => save({ 'listings.defaultContactMode': v.mode, 'organizations.autoPublishAfterApproval': v.autoPublish, 'security.staffMfaRequired': v.mfa })}
+    <>
+      <Section title="Annonces et structures">
+        <ProForm
+          submitter={submitter}
+          initialValues={{ mode: s['listings.defaultContactMode'], autoPublish: s['organizations.autoPublishAfterApproval'], mfa: s['security.staffMfaRequired'] }}
+          onFinish={(v) => save({ 'listings.defaultContactMode': v.mode, 'organizations.autoPublishAfterApproval': v.autoPublish, 'security.staffMfaRequired': v.mfa })}
+        >
+          <ProFormSelect name="mode" label="Mode de contact des nouvelles annonces" options={[{ value: 'wisal', label: 'Via l’équipe Wisal (lead dans le CRM)' }, { value: 'direct', label: 'Direct : téléphone de l’annonceur visible' }]} />
+          <ProFormSwitch name="autoPublish" label="Publier automatiquement les annonces d’une structure validée" />
+          <ProFormSwitch name="mfa" label="Double authentification obligatoire pour l’équipe (fortement recommandé)" />
+        </ProForm>
+      </Section>
+      <Section
+        title="Conditions d’utilisation"
+        help="Les comptes créés par l’équipe acceptent les conditions et la politique de confidentialité à leur première connexion. Changez la version (par exemple « 2 ») après une modification importante de ces textes : chaque client devra les accepter à nouveau à sa prochaine visite de son espace. Une simple correction de forme ne demande pas de changer la version."
       >
-        <ProFormSelect name="mode" label="Mode de contact des nouvelles annonces" options={[{ value: 'wisal', label: 'Via l’équipe Wisal (lead dans le CRM)' }, { value: 'direct', label: 'Direct : téléphone de l’annonceur visible' }]} />
-        <ProFormSwitch name="autoPublish" label="Publier automatiquement les annonces d’une structure validée" />
-        <ProFormSwitch name="mfa" label="Double authentification obligatoire pour l’équipe (fortement recommandé)" />
-      </ProForm>
-    </Section>
+        <ProForm submitter={submitter} initialValues={{ version: s['legal.termsVersion'] }} onFinish={(v) => save({ 'legal.termsVersion': v.version })}>
+          <ProFormText name="version" label="Version à faire accepter" width="sm" rules={[{ required: true, pattern: /^[A-Za-z0-9._-]{1,20}$/, message: 'Lettres, chiffres, point ou tiret (20 caractères au plus)' }]} />
+        </ProForm>
+      </Section>
+    </>
   );
 }
 
