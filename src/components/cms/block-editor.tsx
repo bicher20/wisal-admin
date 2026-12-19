@@ -161,7 +161,7 @@ function BlockFields({ type, n }: { type: string; n: number }) {
         <Row gutter={12}>
           <Col span={24}><Form.Item name={[n, 'title']} label="Titre" rules={[req(), { min: 3 }]}><Input maxLength={120} /></Form.Item></Col>
           <Col span={24}><Form.Item name={[n, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
-          <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={40} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={60} /></Form.Item></Col>
           <Col span={12}><Form.Item name={[n, 'ctaHref']} label="Lien" rules={[req(), hrefRule]}><Input /></Form.Item></Col>
         </Row>
       );
