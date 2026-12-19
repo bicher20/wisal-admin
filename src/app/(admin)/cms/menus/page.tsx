@@ -1,107 +1,228 @@
 'use client';
 
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Card, Col, Form, Input, Row, Space, Tabs } from 'antd';
-import { useEffect } from 'react';
+import { Alert, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
+import type { FormListFieldData } from 'antd/es/form/FormList';
+import { useEffect, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
+import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { RUBRICS } from '@/lib/labels';
+import { useStaff } from '@/lib/staff';
 
-type MenuItem = { label: string; href: string; children?: { label: string; href: string }[] };
+/**
+ * Menus du site : un lien pointe soit vers une rubrique (son nom, sa description et son adresse suivent la liste
+ * « Rubriques » de Libellés et listes), soit vers une adresse libre. Historique et retour à une version précédente.
+ */
+type Link = { rubric?: string; label?: string; href?: string; title?: string; description?: string; children?: Link[] };
+type MenuKey = 'header' | 'header_more' | 'header_actions' | 'footer';
+type FormLink = Link & { kind: 'rubric' | 'link' };
+
+const MENUS: { key: MenuKey; label: string; help: string; nested?: boolean; withDescription?: boolean }[] = [
+  { key: 'header', label: 'Menu principal', help: 'Rubriques affichées dans la barre du haut sur ordinateur (et en premier dans le menu mobile).', withDescription: true },
+  { key: 'header_more', label: 'Menu « Plus »', help: 'Liste ouverte par le bouton « Plus » sur ordinateur (à la suite dans le menu mobile). Laisser vide pour masquer le bouton.', withDescription: true },
+  { key: 'header_actions', label: 'Boutons de l’en-tête', help: 'Le dernier lien est le bouton principal (fond bleu) ; les autres sont des liens discrets.' },
+  { key: 'footer', label: 'Pied de page', help: 'Chaque élément est une colonne : son titre, puis ses liens.', nested: true },
+];
+const RUBRIC_OPTIONS = Object.entries(RUBRICS).filter(([k]) => k !== 'account').map(([value, label]) => ({ value, label }));
 const hrefRule = { pattern: /^(\/|https:\/\/|mailto:|tel:)/, message: 'Lien interne (/…) ou https://' };
 
-function MenuEditor({ menuKey }: { menuKey: 'header' | 'footer' }) {
-  const [form] = Form.useForm<{ items: MenuItem[] }>();
-  const q = useQuery({ queryKey: ['menu', menuKey], queryFn: () => api<{ items: MenuItem[] }>(`/api/cms/menus/${menuKey}`) });
+const toForm = (items: Link[]): FormLink[] => items.map((i) => ({ ...i, kind: i.rubric ? 'rubric' : 'link', children: i.children ? toForm(i.children) : [] }));
+function fromForm(items: FormLink[] = [], nested = false): Link[] {
+  return items.map((i) => {
+    const out: Link = {};
+    if (i.kind === 'rubric' && i.rubric) out.rubric = i.rubric;
+    else if (i.href?.trim()) out.href = i.href.trim();
+    if (i.label?.trim()) out.label = i.label.trim();
+    if (i.title?.trim()) out.title = i.title.trim();
+    if (i.description?.trim()) out.description = i.description.trim();
+    if (nested) out.children = fromForm(i.children as FormLink[], false);
+    return out;
+  });
+}
+
+function LinkFields({ f, base, withDescription, isColumn }: { f: FormListFieldData; base: (string | number)[]; withDescription?: boolean; isColumn?: boolean }) {
+  const form = Form.useFormInstance();
+  const kind = Form.useWatch([...base, f.name, 'kind'], form) as FormLink['kind'] | undefined;
+  if (isColumn)
+    return (
+      <Form.Item name={[f.name, 'label']} label="Titre de la colonne" rules={[{ required: true, message: 'Titre obligatoire.' }, { max: 40 }]}>
+        <Input maxLength={40} />
+      </Form.Item>
+    );
+  return (
+    <Row gutter={8}>
+      <Col md={6} span={24}>
+        <Form.Item name={[f.name, 'kind']} label="Type">
+          <Segmented options={[{ value: 'rubric', label: 'Rubrique' }, { value: 'link', label: 'Lien' }]} />
+        </Form.Item>
+      </Col>
+      {kind === 'rubric' ? (
+        <>
+          <Col md={9} span={24}>
+            <Form.Item name={[f.name, 'rubric']} label="Rubrique" rules={[{ required: true, message: 'Choisissez une rubrique.' }]}>
+              <Select options={RUBRIC_OPTIONS} />
+            </Form.Item>
+          </Col>
+          <Col md={9} span={24}>
+            <Form.Item name={[f.name, 'label']} label="Nom court (facultatif)" extra="Vide : nom de la rubrique." rules={[{ max: 40 }]}>
+              <Input maxLength={40} />
+            </Form.Item>
+          </Col>
+        </>
+      ) : (
+        <>
+          <Col md={9} span={24}>
+            <Form.Item name={[f.name, 'label']} label="Libellé" rules={[{ required: true, message: 'Libellé obligatoire.' }, { max: 40 }]}>
+              <Input maxLength={40} />
+            </Form.Item>
+          </Col>
+          <Col md={9} span={24}>
+            <Form.Item name={[f.name, 'href']} label="Lien" rules={[{ required: true, message: 'Lien obligatoire.' }, hrefRule]}>
+              <Input placeholder="/media/guides" />
+            </Form.Item>
+          </Col>
+        </>
+      )}
+      {withDescription && (
+        <Col span={24}>
+          <Form.Item name={[f.name, 'description']} label="Description (menu « Plus » et mobile)" extra={kind === 'rubric' ? 'Vide : description de la rubrique.' : undefined}>
+            <Input maxLength={120} />
+          </Form.Item>
+        </Col>
+      )}
+    </Row>
+  );
+}
+
+function LinkList({ name, base, max, withDescription, nested }: { name: (string | number)[]; base: (string | number)[]; max: number; withDescription?: boolean; nested?: boolean }) {
+  return (
+    <Form.List name={name}>
+      {(fields, { add, remove, move }) => (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          {fields.map((f, i) => (
+            <Card
+              key={f.key}
+              size="small"
+              extra={
+                <Space size={0}>
+                  <Button type="text" size="small" icon={<ArrowUpOutlined />} aria-label="Monter" disabled={i === 0} onClick={() => move(i, i - 1)} />
+                  <Button type="text" size="small" icon={<ArrowDownOutlined />} aria-label="Descendre" disabled={i === fields.length - 1} onClick={() => move(i, i + 1)} />
+                  <Button type="text" size="small" danger icon={<DeleteOutlined />} aria-label="Retirer" onClick={() => remove(f.name)} />
+                </Space>
+              }
+            >
+              <LinkFields f={f} base={[...base]} withDescription={withDescription} isColumn={nested} />
+              {nested && (
+                <div style={{ paddingLeft: 16, borderLeft: '2px solid #e2e8f0' }}>
+                  <LinkList name={[f.name, 'children']} base={[...base, f.name, 'children']} max={12} />
+                </div>
+              )}
+            </Card>
+          ))}
+          {fields.length < max && (
+            <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(nested ? { kind: 'link', label: '', children: [] } : { kind: 'rubric' })}>
+              {nested ? 'Ajouter une colonne' : 'Ajouter un lien'}
+            </Button>
+          )}
+        </Space>
+      )}
+    </Form.List>
+  );
+}
+
+/** Aperçu sobre du menu tel que le site l'affichera (noms de rubriques résolus). */
+function MenuPreview({ items, nested }: { items: FormLink[]; nested?: boolean }) {
+  const name = (l: FormLink) => l.label || (l.rubric ? RUBRICS[l.rubric] : '') || '—';
+  if (nested)
+    return (
+      <Row gutter={16}>
+        {items.map((c, i) => (
+          <Col key={i} span={8}>
+            <Typography.Text strong>{c.label || '—'}</Typography.Text>
+            {(c.children as FormLink[] | undefined)?.map((l, j) => <div key={j}>{name(l)}</div>)}
+          </Col>
+        ))}
+      </Row>
+    );
+  return (
+    <Space wrap>
+      {items.map((l, i) => (
+        <Tag key={i} color={i === items.length - 1 ? undefined : undefined}>
+          {name(l)}
+        </Tag>
+      ))}
+    </Space>
+  );
+}
+
+function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
+  const [form] = Form.useForm<{ items: FormLink[] }>();
+  const [history, setHistory] = useState(false);
+  const staff = useStaff();
+  const q = useQuery({ queryKey: ['menu', menu.key], queryFn: () => api<{ items: Link[]; exists: boolean; updatedAt: string | null }>(`/api/cms/menus/${menu.key}`) });
+  const versions = useQuery({ queryKey: ['menu-versions', menu.key], enabled: history, queryFn: async () => (await api<{ items: { version: number; items: Link[]; createdById: string | null; createdAt: string }[] }>(`/api/admin/cms/menus/${menu.key}/versions`)).items });
   useEffect(() => {
-    if (q.data) form.setFieldsValue({ items: q.data.items });
+    if (q.data) form.setFieldsValue({ items: toForm(q.data.items) });
   }, [q.data, form]);
-  const save = useAction((items: MenuItem[]) => api(`/api/admin/cms/menus/${menuKey}`, { method: 'PUT', body: { items } }), { success: 'Menu enregistré', invalidate: [['menu', menuKey]] });
+  const inv = [['menu', menu.key], ['menu-versions', menu.key]];
+  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}`, { method: 'PUT', body: { items } }), { success: 'Menu enregistré : visible sur le site', invalidate: inv });
+  const restore = useAction((v: number) => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
+  const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
   return (
     <QueryState isPending={q.isPending} error={q.error}>
-      <Form form={form} layout="vertical" onFinish={(v) => save.mutate((v.items ?? []).map((i) => ({ label: i.label.trim(), href: i.href.trim(), children: (i.children ?? []).map((c) => ({ label: c.label.trim(), href: c.href.trim() })) })))}>
-        <Form.List name="items">
-          {(fields, { add, remove, move }) => (
-            <Space orientation="vertical" style={{ width: '100%' }}>
-              {fields.map((f, i) => (
-                <Card
-                  key={f.key}
-                  size="small"
-                  extra={
-                    <Space size={0}>
-                      <Button type="text" size="small" disabled={i === 0} onClick={() => move(i, i - 1)} aria-label="Monter">
-                        ↑
-                      </Button>
-                      <Button type="text" size="small" disabled={i === fields.length - 1} onClick={() => move(i, i + 1)} aria-label="Descendre">
-                        ↓
-                      </Button>
-                      <Button type="text" size="small" danger icon={<DeleteOutlined />} onClick={() => remove(f.name)} aria-label="Supprimer" />
-                    </Space>
-                  }
-                >
-                  <Row gutter={8}>
-                    <Col md={10} span={24}>
-                      <Form.Item name={[f.name, 'label']} label="Libellé" rules={[{ required: true, max: 40 }]}>
-                        <Input />
-                      </Form.Item>
-                    </Col>
-                    <Col md={14} span={24}>
-                      <Form.Item name={[f.name, 'href']} label="Lien" rules={[{ required: true }, hrefRule]}>
-                        <Input placeholder="/immo" />
-                      </Form.Item>
-                    </Col>
-                  </Row>
-                  <Form.List name={[f.name, 'children']}>
-                    {(subs, sub) => (
-                      <div style={{ paddingLeft: 16, borderLeft: '2px solid #e2e8f0' }}>
-                        {subs.map((s) => (
-                          <Space.Compact key={s.key} style={{ width: '100%', marginBottom: 8 }}>
-                            <Form.Item name={[s.name, 'label']} noStyle rules={[{ required: true, max: 40 }]}>
-                              <Input placeholder="Sous-lien" style={{ width: '40%' }} />
-                            </Form.Item>
-                            <Form.Item name={[s.name, 'href']} noStyle rules={[{ required: true }, hrefRule]}>
-                              <Input placeholder="/lien" />
-                            </Form.Item>
-                            <Button danger icon={<DeleteOutlined />} onClick={() => sub.remove(s.name)} aria-label="Retirer" />
-                          </Space.Compact>
-                        ))}
-                        {subs.length < 12 && (
-                          <Button size="small" type="link" icon={<PlusOutlined />} onClick={() => sub.add({ label: '', href: '' })}>
-                            Ajouter un sous-lien
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </Form.List>
-                </Card>
-              ))}
-              {fields.length < 12 && (
-                <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add({ label: '', href: '', children: [] })}>
-                  Ajouter un lien
-                </Button>
-              )}
-              <Button type="primary" htmlType="submit" loading={save.isPending}>
-                Enregistrer le menu
-              </Button>
-            </Space>
+      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+        <Alert type="info" showIcon title={menu.help} />
+        {q.data && !q.data.exists && <Alert type="warning" showIcon title="Ce menu n’a jamais été enregistré : le site affiche son menu d’origine." />}
+        <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
+          <MenuPreview items={watched} nested={menu.nested} />
+        </Card>
+        <Form form={form} layout="vertical" onFinish={(v) => save.mutate(fromForm(v.items, menu.nested))}>
+          <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
+          <Space style={{ marginTop: 16 }}>
+            <Button type="primary" htmlType="submit" loading={save.isPending}>
+              Enregistrer le menu
+            </Button>
+            <Button icon={<HistoryOutlined />} onClick={() => setHistory(true)}>
+              Historique
+            </Button>
+          </Space>
+        </Form>
+      </Space>
+      <Drawer open={history} onClose={() => setHistory(false)} title={`Historique — ${menu.label}`} size={480}>
+        <List
+          loading={versions.isPending}
+          dataSource={versions.data ?? []}
+          locale={{ emptyText: 'Aucune modification enregistrée depuis l’admin.' }}
+          renderItem={(v, i) => (
+            <List.Item
+              actions={[
+                i === 0 ? (
+                  <Tag key="c">Actuelle</Tag>
+                ) : (
+                  <Popconfirm key="r" title={`Revenir à la version ${v.version} ?`} okText="Rétablir" cancelText="Annuler" onConfirm={() => restore.mutateAsync(v.version)}>
+                    <a>Rétablir</a>
+                  </Popconfirm>
+                ),
+              ]}
+            >
+              <List.Item.Meta title={`Version ${v.version}`} description={`${fmtDateTime(v.createdAt)} · ${staff.name(v.createdById)} · ${v.items.length} élément(s)`} />
+            </List.Item>
           )}
-        </Form.List>
-      </Form>
+        />
+      </Drawer>
     </QueryState>
   );
 }
 
 export default function Menus() {
   return (
-    <PageContainer title="Menus du site">
-      <Tabs
-        items={[
-          { key: 'header', label: 'En-tête', children: <MenuEditor menuKey="header" /> },
-          { key: 'footer', label: 'Pied de page', children: <MenuEditor menuKey="footer" /> },
-        ]}
-      />
+    <PageContainer title="Menus du site" content="En-tête (ordinateur et mobile) et pied de page. Les noms des rubriques se changent dans Libellés et listes > Rubriques : ils suivent partout.">
+      <Tabs destroyOnHidden items={MENUS.map((m) => ({ key: m.key, label: m.label, children: <MenuEditor menu={m} /> }))} />
     </PageContainer>
   );
 }

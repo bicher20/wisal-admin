@@ -24,6 +24,8 @@ export function buildAdminCsp(nonce: string, opts: { apiUrl?: string | undefined
     `style-src 'self' 'unsafe-inline'`,
     `img-src ${list("'self'", 'data:', 'blob:', media, api)}`,
     `font-src 'self' data:`,
+    // Vidéos de la médiathèque (aperçu)
+    `media-src ${list("'self'", 'blob:', media, api)}`,
     `connect-src ${list("'self'", api, dev && 'ws://localhost:*')}`,
     `frame-src 'none'`,
     `worker-src 'self' blob:`,
