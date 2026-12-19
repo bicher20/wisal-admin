@@ -6,7 +6,8 @@ export type ParamField =
   | { key: string; label: string; type: 'number'; min: number; max: number; unit?: string; help?: string; default: number }
   | { key: string; label: string; type: 'boolean'; help?: string; default: boolean }
   | { key: string; label: string; type: 'select'; options: { value: string; label: string }[]; help?: string; default: string }
-  | { key: string; label: string; type: 'list'; maxItems: number; help?: string; default: string[] };
+  | { key: string; label: string; type: 'list'; maxItems: number; help?: string; default: string[] }
+  | { key: string; label: string; type: 'text'; maxLength: number; help?: string; default: string };
 
 export type RuleConfig = { key: string; enabled: boolean; channel: Channel; params: Record<string, unknown>; bellTitle: string; bellBody: string; customized: boolean };
 
@@ -62,6 +63,8 @@ export type RuleDetail = Rule & {
   template: { subject: string; body: string; customized: boolean } | null;
   defaultTemplate: { subject: string; body: string; vars: string[] } | null;
   defaultBell: { title: string; body: string } | null;
+  /** E-mails supplémentaires (seconde tentative, dernier rappel). */
+  extraTemplates?: { key: string; label: string; vars: string[]; template: { subject: string; body: string; customized: boolean } }[];
   recent: RuleSend[];
 };
 
