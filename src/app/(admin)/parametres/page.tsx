@@ -94,6 +94,11 @@ function OnlinePaymentsTab({ s }: { s: Settings }) {
           </ProFormList>
         </ProForm>
       </Section>
+      <Section title="Paiement par carte (CMI)" help="Un paiement commencé mais non terminé (page de la banque fermée) est annulé après ce délai : la place, la commande ou la mise en avant est libérée.">
+        <ProForm submitter={submitter} initialValues={{ expiry: s['payments.expiryMinutes'] }} onFinish={(v) => save({ 'payments.expiryMinutes': v.expiry })}>
+          <ProFormDigit name="expiry" label="Validité d’un paiement en attente (minutes)" min={10} max={1440} rules={[{ required: true }]} width="sm" />
+        </ProForm>
+      </Section>
       <Section title="Formations payantes" help="Paiement par carte sur Wisal : la place est réservée pendant le paiement et confirmée à l’accord de la banque. Désactivé : le participant règle directement l’organisateur.">
         <ProForm submitter={submitter} initialValues={academy} onFinish={(v) => save({ 'academy.payments': { online: !!v.online, waitlistPayHours: v.waitlistPayHours } })}>
           <ProFormSwitch name="online" label="Encaisser les formations payantes par carte sur Wisal" />
@@ -119,6 +124,11 @@ function ListingsTab({ s }: { s: Settings }) {
           <ProFormSwitch name="mfa" label="Double authentification obligatoire pour l’équipe (fortement recommandé)" />
         </ProForm>
       </Section>
+      <Section title="Encart « À la une »" help="Nombre d’annonces mises en avant affichées en même temps dans l’encart des listes (0 = encart masqué). Au-delà, elles passent à tour de rôle.">
+        <ProForm submitter={submitter} initialValues={{ max: s['promotions.maxFeatured'] }} onFinish={(v) => save({ 'promotions.maxFeatured': v.max })}>
+          <ProFormDigit name="max" label="Annonces « À la une » affichées" min={0} max={3} rules={[{ required: true }]} width="xs" />
+        </ProForm>
+      </Section>
       <Section
         title="Conditions d’utilisation"
         help="Les comptes créés par l’équipe acceptent les conditions et la politique de confidentialité à leur première connexion. Changez la version (par exemple « 2 ») après une modification importante de ces textes : chaque client devra les accepter à nouveau à sa prochaine visite de son espace. Une simple correction de forme ne demande pas de changer la version."
@@ -142,7 +152,8 @@ function CrmTab({ s }: { s: Settings }) {
           <Row gutter={16}>
             {Object.entries(LEAD_RUBRICS).map(([k, label]) => (
               <Col key={k} xs={12} md={6}>
-                <ProFormDigit name={k} label={label} min={5} max={10080} />
+                {/* admin-21 : champ vide = délai par défaut de l'API (240 min), dit explicitement */}
+                <ProFormDigit name={k} label={k === 'account' ? 'Compte (crédits, aide)' : label} min={5} max={10080} placeholder="240 (par défaut)" tooltip={sla[k] === undefined ? 'Non réglé : 240 minutes ouvrées par défaut.' : undefined} />
               </Col>
             ))}
           </Row>
@@ -252,6 +263,62 @@ function TransferTab({ s }: { s: Settings }) {
   );
 }
 
+function CareerTab({ s }: { s: Settings }) {
+  const save = useSave();
+  return (
+    <Section title="Candidatures" help="Si le recruteur n’a pas répondu à une candidature après ce délai, il reçoit une relance (cloche, et e-mail selon le budget d’envoi).">
+      <ProForm submitter={submitter} initialValues={{ days: s['career.applicationReminderDays'] }} onFinish={(v) => save({ 'career.applicationReminderDays': v.days })}>
+        <ProFormDigit name="days" label="Relance d’une candidature sans réponse (jours)" min={1} max={30} rules={[{ required: true }]} width="xs" />
+      </ProForm>
+    </Section>
+  );
+}
+
+type GeoProviders = { mode: 'auto' | 'google' | 'selfhosted'; thresholdPct: number; caps: Record<'dynamic_maps' | 'autocomplete_requests' | 'place_details_essentials' | 'geocoding', number> };
+const GEO_CAPS: [keyof GeoProviders['caps'], string][] = [
+  ['dynamic_maps', 'Cartes affichées (Maps JavaScript)'],
+  ['autocomplete_requests', 'Suggestions d’adresses (Places)'],
+  ['place_details_essentials', 'Détails d’un lieu (Places)'],
+  ['geocoding', 'Géocodage'],
+];
+
+/** Décision du 17/12 : Google d'abord, bascule sur la carte Wisal à {seuil} % du quota gratuit mensuel. */
+function MapsTab({ s }: { s: Settings }) {
+  const save = useSave();
+  const g = s['geo.providers'] as GeoProviders;
+  return (
+    <Section title="Cartes et adresses" help="Automatique : Google tant que l’usage du mois reste sous le seuil, puis carte et recherche d’adresses Wisal jusqu’au mois suivant (alerte e-mail à l’équipe). Quotas = parts gratuites mensuelles de Google.">
+      <ProForm
+        submitter={submitter}
+        initialValues={{ mode: g.mode, thresholdPct: g.thresholdPct, ...g.caps }}
+        onFinish={(v) => save({ 'geo.providers': { mode: v.mode, thresholdPct: v.thresholdPct, caps: Object.fromEntries(GEO_CAPS.map(([k]) => [k, v[k]])) } })}
+      >
+        <ProFormSelect name="mode" label="Fournisseur" width="md" rules={[{ required: true }]} options={[{ value: 'auto', label: 'Automatique (Google puis carte Wisal)' }, { value: 'google', label: 'Toujours Google' }, { value: 'selfhosted', label: 'Toujours la carte Wisal' }]} />
+        <ProFormDigit name="thresholdPct" label="Seuil de bascule (% du quota gratuit)" min={10} max={100} width="xs" rules={[{ required: true }]} />
+        <Row gutter={16}>
+          {GEO_CAPS.map(([k, label]) => (
+            <Col key={k} xs={24} md={12}>
+              <ProFormDigit name={k} label={`${label} : quota mensuel`} min={0} max={10_000_000} rules={[{ required: true }]} />
+            </Col>
+          ))}
+        </Row>
+      </ProForm>
+    </Section>
+  );
+}
+
+/** Conservation du journal des e-mails (tech-07, CORRECTIFS-A) : affiché quand l'API expose le réglage. */
+function EmailsTab({ s }: { s: Settings }) {
+  const save = useSave();
+  return (
+    <Section title="Journal des e-mails" help="Au-delà de cette durée, les lignes du journal (destinataire, objet, statut) sont supprimées automatiquement (loi 09-08 : ne garder que le nécessaire).">
+      <ProForm submitter={submitter} initialValues={{ months: s['emails.retentionMonths'] }} onFinish={(v) => save({ 'emails.retentionMonths': v.months })}>
+        <ProFormDigit name="months" label="Durée de conservation (mois)" min={1} max={120} rules={[{ required: true }]} width="xs" />
+      </ProForm>
+    </Section>
+  );
+}
+
 function EquipTab({ s }: { s: Settings }) {
   const save = useSave();
   const p = s['equip.pricing'] as { globalCoefficient: number; roundTo: number };
@@ -284,6 +351,9 @@ export default function SettingsPage() {
               { key: 'finance', label: 'Financement', children: <FinanceTab s={s} /> },
               { key: 'transfer', label: 'Cession de cabinets', children: <TransferTab s={s} /> },
               { key: 'equip', label: 'Équipement', children: <EquipTab s={s} /> },
+              { key: 'career', label: 'Emploi', children: <CareerTab s={s} /> },
+              { key: 'cartes', label: 'Cartes', children: <MapsTab s={s} /> },
+              ...(s['emails.retentionMonths'] !== undefined ? [{ key: 'emails', label: 'E-mails', children: <EmailsTab s={s} /> }] : []),
             ]}
           />
         )}

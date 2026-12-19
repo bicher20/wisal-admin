@@ -1,6 +1,6 @@
 /** Outils partagés des écrans des rubriques (Supply, Paiements, Quartiers). Fonctions pures, testées. */
 
-const nf = new Intl.NumberFormat('fr-MA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Montant en centimes → « 1 234,50 MAD ». */
 export const fmtCents = (c?: number | null) => (c === null || c === undefined ? '—' : `${nf.format(c / 100)} MAD`);

@@ -60,6 +60,8 @@ export type RubricSpec = {
   /** Types de comptes au nom desquels publier (règle de l'API). */
   ownerHint: string;
   descriptionMin: number;
+  /** Longueur maximale acceptée par l'API (admin-08 : immo.schema / transfer.schema 6000, career.schema 8000). */
+  descriptionMax: number;
 };
 
 export const RUBRIC_SPECS: Record<ListingRubric, RubricSpec> = {
@@ -96,6 +98,7 @@ export const RUBRIC_SPECS: Record<ListingRubric, RubricSpec> = {
     photos: true,
     ownerHint: 'Praticien, agence ou propriétaire',
     descriptionMin: 50,
+    descriptionMax: 6000,
   },
   transfer: {
     label: 'Cession de cabinets',
@@ -123,6 +126,7 @@ export const RUBRIC_SPECS: Record<ListingRubric, RubricSpec> = {
     photos: true,
     ownerHint: 'Praticien (cession) ou repreneur (recherche)',
     descriptionMin: 50,
+    descriptionMax: 6000,
   },
   career: {
     label: 'Emploi',
@@ -150,6 +154,7 @@ export const RUBRIC_SPECS: Record<ListingRubric, RubricSpec> = {
     photos: false,
     ownerHint: 'Structure qui recrute : cabinet, laboratoire, fournisseur ou organisme de formation',
     descriptionMin: 80,
+    descriptionMax: 8000,
   },
 };
 

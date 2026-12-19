@@ -17,27 +17,14 @@ import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
-import { useStaff } from '@/lib/staff';
+import { useDisplay } from '@/lib/display';
+import { useCrmStaff } from '@/lib/staff';
 import type { LeadDetail, Stage } from '@/lib/types';
-
-const DATA_LABELS: Record<string, string> = {
-  listingTitle: 'Annonce',
-  amount: 'Montant',
-  durationMonths: 'Durée (mois)',
-  projectType: 'Projet',
-  situation: 'Situation',
-  balance: 'Solde de crédits',
-};
-
-function show(v: unknown): string {
-  if (v === null || v === undefined || v === '') return '—';
-  if (typeof v === 'object') return JSON.stringify(v);
-  return String(v);
-}
 
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
-  const staff = useStaff();
+  const show = useDisplay();
+  const staff = useCrmStaff();
   const stages = useStages();
   const lostReasons = useLostReasons();
   const q = useQuery({ queryKey: ['leads', id], queryFn: () => api<LeadDetail>(`/api/admin/crm/leads/${id}`) });
@@ -77,14 +64,14 @@ export default function LeadPage() {
               <Card title="Détails" style={{ marginTop: 16 }}>
                 <ProDescriptions column={{ xs: 1, md: 2 }} dataSource={l} columns={[
                   { title: 'Rubrique', dataIndex: 'rubric', render: () => LEAD_RUBRICS[l.rubric] ?? l.rubric },
-                  { title: 'Type', dataIndex: 'type', render: () => LEAD_TYPES[l.type] ?? l.type },
+                  { title: 'Type', dataIndex: 'type', render: () => show.leadType(l.type, LEAD_TYPES) },
                   { title: 'Ville', dataIndex: 'city' },
                   { title: 'Créée le', dataIndex: 'createdAt', render: () => fmtDateTime(l.createdAt) },
                   { title: 'Premier contact', dataIndex: 'firstContactAt', render: () => fmtDateTime(l.firstContactAt) },
                   { title: 'Source', dataIndex: 'source', render: () => [l.source?.utmSource, l.source?.utmMedium, l.source?.utmCampaign].filter(Boolean).join(' / ') || 'Accès direct' },
                   ...Object.entries(l.data ?? {})
                     .filter(([k]) => !['listingSlug', 'ownerId'].includes(k))
-                    .map(([k, v]) => ({ title: DATA_LABELS[k] ?? k, dataIndex: `data_${k}`, render: () => show(v) })),
+                    .map(([k, v]) => ({ title: show.dataLabel(k), dataIndex: `data_${k}`, render: () => show.value(k, v) })),
                 ]} />
                 {listingSlug && (
                   <a href={`${env.NEXT_PUBLIC_SITE_URL}/${l.rubric}/annonce/${listingSlug}`} target="_blank" rel="noreferrer">

@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, UndoOutlined, PlusOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
@@ -189,6 +189,8 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
       .validateFields()
       .then((v) => publish.mutate(fromForm(v.items, menu.nested)))
       .catch(() => undefined);
+  // admin-10 : retour au menu d'origine du site (DELETE /api/admin/cms/menus/:clé) ; l'historique reste restaurable
+  const reset = useAction(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' }), { success: 'Menu d’origine rétabli sur le site', invalidate: inv });
   const restore = useAction((v: number) => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
   const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
   return (
@@ -227,6 +229,19 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
             <Button icon={<HistoryOutlined />} onClick={() => setHistory(true)}>
               Historique
             </Button>
+            {q.data?.exists && (
+              <Popconfirm
+                title="Revenir au menu d’origine ?"
+                description="Le site réaffiche le menu par défaut. Le menu actuel reste dans l’historique et peut être rétabli."
+                okText="Revenir au menu d’origine"
+                cancelText="Annuler"
+                onConfirm={() => reset.mutateAsync(undefined)}
+              >
+                <Button icon={<UndoOutlined />} loading={reset.isPending}>
+                  Revenir au menu d’origine
+                </Button>
+              </Popconfirm>
+            )}
           </Space>
         </Form>
       </Space>

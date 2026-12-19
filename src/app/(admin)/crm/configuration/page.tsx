@@ -8,7 +8,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { LEAD_RUBRICS } from '@/lib/labels';
-import { useStaff } from '@/lib/staff';
+import { useCrmStaff } from '@/lib/staff';
 import type { LostReason, RoutingRule, Stage } from '@/lib/types';
 
 const KIND: Record<string, string> = { open: 'En cours', won: 'Gagnée', lost: 'Perdue' };
@@ -62,7 +62,7 @@ function LostReasonForm({ initial, trigger }: { initial?: LostReason; trigger: R
 }
 
 function RuleForm({ initial, trigger }: { initial?: RoutingRule; trigger: React.ReactElement }) {
-  const staff = useStaff();
+  const staff = useCrmStaff();
   const save = useAction(
     (v: Omit<RoutingRule, 'id'>) => (initial ? api(`/api/admin/crm/config/routing-rules/${initial.id}`, { method: 'PATCH', body: v }) : api('/api/admin/crm/config/routing-rules', { body: v })),
     { success: 'Règle enregistrée', invalidate: [['crm-routing']] },
@@ -92,7 +92,7 @@ function RuleForm({ initial, trigger }: { initial?: RoutingRule; trigger: React.
 export default function CrmConfig() {
   const stages = useStages();
   const reasons = useLostReasons();
-  const staff = useStaff();
+  const staff = useCrmStaff();
   const rules = useQuery({ queryKey: ['crm-routing'], queryFn: async () => (await api<{ items: RoutingRule[] }>('/api/admin/crm/config/routing-rules')).items });
   return (
     <PageContainer title="Configuration du CRM">

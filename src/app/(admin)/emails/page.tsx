@@ -160,7 +160,15 @@ function ContentModal({ id, onClose }: { id: string | null; onClose: () => void 
   );
 }
 
+/** admin-05 : nom du modèle (catalogue des e-mails) à la place de sa clé technique ; repli : clé rendue lisible. */
+function useTemplateLabels() {
+  const q = useQuery({ queryKey: ['email-templates'], retry: false, staleTime: 10 * 60_000, queryFn: () => api<{ items: { key: string; label: string }[] }>('/api/admin/cms/email-templates') });
+  const map = new Map((q.data?.items ?? []).map((i) => [i.key, i.label]));
+  return (key: string) => map.get(key) ?? map.get(key.replace(/^team_/, '')) ?? key.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+}
+
 function JournalTab() {
+  const templateLabel = useTemplateLabels();
   const ref = useRef<ActionType>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const resend = useAction((id: string) => api<{ status: string }>(`/api/admin/emails/deliveries/${id}/resend`, { method: 'POST' }), {
@@ -198,7 +206,7 @@ function JournalTab() {
           { title: 'Date', dataIndex: 'createdAt', valueType: 'dateRange', width: 140, render: (_, d) => fmtDateTime(d.createdAt) },
           { title: 'Destinataire', dataIndex: 'recipients', fieldProps: { placeholder: 'Adresse ou partie' }, render: (_, d) => d.recipients.join(', ') },
           { title: 'Objet', dataIndex: 'subject', search: false, ellipsis: true, render: (_, d) => <>{d.isTest && <Tag>Test</Tag>}{d.resentFromId && <Tag>Renvoi</Tag>}{d.subject}</> },
-          { title: 'Type', dataIndex: 'template', search: false, width: 150, render: (_, d) => <Typography.Text code>{d.template}</Typography.Text> },
+          { title: 'Type', dataIndex: 'template', search: false, width: 150, render: (_, d) => <Tooltip title={d.template}>{templateLabel(d.template)}</Tooltip> },
           {
             title: 'Priorité',
             dataIndex: 'priority',

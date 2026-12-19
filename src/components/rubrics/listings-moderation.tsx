@@ -8,6 +8,7 @@ import { env } from '@/lib/env';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LISTING_STATUS, RUBRICS } from '@/lib/labels';
+import { useDisplay } from '@/lib/display';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
@@ -19,6 +20,7 @@ const STATUSES = ['pending_review', 'published', 'rejected', 'expired', 'archive
 
 function Detail({ l, onDone }: { l: ModListing; onDone: () => void }) {
   const { modal } = App.useApp();
+  const show = useDisplay();
   const [reason, setReason] = useState('');
   const [days, setDays] = useState<number | null>(7);
   const decide = useAction((v: { decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/moderation/listings/${l.id}/decision`, { body: v }), {
@@ -40,11 +42,11 @@ function Detail({ l, onDone }: { l: ModListing; onDone: () => void }) {
           { key: 'r', label: 'Rubrique', children: RUBRICS[l.rubric] ?? l.rubric },
           { key: 'c', label: 'Ville', children: [l.district, l.city].filter(Boolean).join(', ') },
           { key: 'p', label: 'Prix', children: fmtMad(l.price) },
-          { key: 't', label: 'Transaction / type', children: `${l.transaction} · ${l.category}` },
+          { key: 't', label: 'Transaction / type', children: show.transactionCategory(l.rubric, l.transaction, l.category) },
           { key: 'm', label: 'Contact', children: l.contactMode === 'wisal' ? 'Via l’équipe Wisal' : 'Direct (téléphone visible)' },
           { key: 'u', label: 'Mise à jour', children: fmtDateTime(l.updatedAt) },
           ...(l.rejectionReason ? [{ key: 'x', label: 'Motif de refus', children: l.rejectionReason }] : []),
-          ...Object.entries(l.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: k, children: typeof v === 'object' ? JSON.stringify(v) : String(v) })),
+          ...show.listingDetails(l.rubric, l.details).map((d) => ({ key: `d-${d.key}`, label: d.label, children: d.value })),
         ]}
       />
       {l.prescreen && l.prescreen.flags.length > 0 && (

@@ -12,6 +12,8 @@ export type Me = {
   kind: 'customer' | 'staff';
   accountType: string;
   mfaEnabled: boolean;
+  /** Droits effectifs (`can_*`) d'un compte de l'équipe : menu et écrans de l'admin (admin-02). */
+  staffPermissions?: string[];
 };
 
 /** Utilisateur connecté ; null si personne (les cookies httpOnly sont lus par l'API seulement). */

@@ -12,7 +12,6 @@ import {
   IdcardOutlined,
   ReadOutlined,
   ShoppingCartOutlined,
-  BellOutlined,
   CommentOutlined,
   DashboardOutlined,
   FileTextOutlined,
@@ -21,7 +20,6 @@ import {
   HomeOutlined,
   LogoutOutlined,
   MailOutlined,
-  ThunderboltOutlined,
   NotificationOutlined,
   SafetyCertificateOutlined,
   DatabaseOutlined,
@@ -33,12 +31,13 @@ import {
 } from '@ant-design/icons';
 import { ProLayout } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Dropdown, Spin } from 'antd';
+import { Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
+import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
 import { useLogout, useMe } from '@/lib/session';
 
 const route = {
@@ -108,12 +107,12 @@ const route = {
       name: 'Contenus',
       icon: <FileTextOutlined />,
       routes: [
-        { path: '/cms/blocs', name: 'Pages et blocs' },
-        { path: '/cms/pages', name: 'Pages et articles' },
+        // admin-21 : noms distincts (les deux entrées « Pages et … » se confondaient)
+        { path: '/cms/blocs', name: 'Accueil et pages de rubrique' },
+        { path: '/cms/pages', name: 'Articles, guides et pages' },
         { path: '/cms/libelles', name: 'Libellés et listes' },
         { path: '/cms/medias', name: 'Médiathèque' },
         { path: '/cms/menus', name: 'Menus et pied de page' },
-        { path: '/cms/emails', name: 'Emails automatiques' },
         { path: '/cms/referencement', name: 'Référencement' },
         { path: '/cms/categories', name: 'Catégories' },
         { path: '/cms/tags', name: 'Tags' },
@@ -123,9 +122,19 @@ const route = {
     { path: '/credits', name: 'Crédits', icon: <GiftOutlined /> },
     { path: '/utilisateurs', name: 'Utilisateurs', icon: <UserOutlined /> },
     { path: '/equipe', name: 'Équipe et rôles', icon: <TeamOutlined /> },
-    { path: '/notifications', name: 'Notifications', icon: <BellOutlined /> },
-    { path: '/emails', name: 'E-mails', icon: <MailOutlined /> },
-    { path: '/automatisations', name: 'Automatisations', icon: <ThunderboltOutlined /> },
+    {
+      // admin-21 : e-mails et notifications réunis (5 entrées dispersées auparavant)
+      key: 'communication',
+      path: '/communication',
+      name: 'Communication',
+      icon: <MailOutlined />,
+      routes: [
+        { path: '/cms/emails', name: 'Modèles d’e-mails' },
+        { path: '/automatisations', name: 'Automatisations' },
+        { path: '/emails', name: 'Envois et quota d’e-mails' },
+        { path: '/notifications', name: 'Notifications de l’équipe' },
+      ],
+    },
     { path: '/corbeille', name: 'Corbeille', icon: <DeleteOutlined /> },
     { path: '/audit', name: 'Journal d’audit', icon: <AuditOutlined /> },
     { path: '/parametres', name: 'Paramètres', icon: <SettingOutlined /> },
@@ -149,6 +158,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const unreadCount = unread.data?.items.reduce((n, i) => n + (i.c.staffUnread ?? 0), 0) ?? 0;
   const feed = useQuery({ queryKey: ['team-feed-count'], enabled: ready, retry: false, refetchInterval: 60_000, queryFn: () => api<{ unread: number }>('/api/admin/team-notifications/feed', { query: { limit: 1 } }) });
   const notifCount = feed.data?.unread ?? 0;
+  // admin-02 : menu et écrans selon les droits effectifs (l'API reste seule juge)
+  const perms = useMemo(() => permissionsOf(me), [me]);
+  const menu = useMemo(() => ({ ...route, routes: filterMenu(route.routes, perms) }), [perms]);
+  const allowed = canOpen(pathname, perms);
 
   useEffect(() => {
     if (isPending) return;
@@ -166,7 +179,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       logo={<img src="/brand/wisal-logo-compact.svg" alt="Wisal.ma — administration" style={{ height: 28, width: 'auto' }} />}
       layout="side"
       fixSiderbar
-      route={route}
+      route={menu}
       location={{ pathname }}
       token={{ sider: { colorMenuBackground: '#ffffff', colorTextMenuSelected: '#054a87', colorBgMenuItemSelected: '#e6f0f8' } }}
       menuItemRender={(item, dom) => {
@@ -185,7 +198,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       }}
       menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px' }}>Connecté : {me.email}</div>)}
     >
-      {children}
+      {allowed ? (
+        children
+      ) : (
+        <Result
+          status="403"
+          title="Accès refusé"
+          subTitle="Votre rôle ne donne pas accès à cette section. Demandez l’accès à un super admin si vous en avez besoin."
+          extra={<Link href="/"><Button type="primary">Revenir au tableau de bord</Button></Link>}
+        />
+      )}
     </ProLayout>
   );
 }

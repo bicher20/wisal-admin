@@ -85,8 +85,8 @@ export default function Dashboard() {
                           <List size="small" dataSource={stats.data.byRubric} renderItem={(r) => <List.Item extra={r.n}>{LEAD_RUBRICS[r.rubric] ?? r.rubric}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
                         </Col>
                         <Col xs={24} md={12}>
-                          <Typography.Title level={5}>Par source</Typography.Title>
-                          <List size="small" dataSource={stats.data.bySource} renderItem={(r) => <List.Item extra={r.n}>{r.source === 'direct' ? 'Accès direct' : r.source}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
+                          <Typography.Title level={5}>Par source (lien de campagne)</Typography.Title>
+                          <List size="small" dataSource={stats.data.bySource} renderItem={(r) => <List.Item extra={r.n}>{r.source === 'direct' ? 'Accès direct' : `Campagne « ${r.source} »`}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
                         </Col>
                       </Row>
                     </>
