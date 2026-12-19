@@ -223,13 +223,21 @@ function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
 
 /** Academy : modération des formations soumises par les organismes, vue des sessions. */
 export default function AcademyAdmin() {
+  // File de modération d'abord quand des formations attendent (benchmark : files de modération Airbnb, Udemy),
+  // sinon le catalogue complet. Le choix de l'utilisateur l'emporte ensuite.
+  const pending = useQuery({ queryKey: ['academy-pending-count'], retry: false, staleTime: 30_000, queryFn: () => api<{ total?: number; items?: unknown[] }>('/api/admin/academy/courses', { query: { status: 'pending_review' } }) });
+  const pendingCount = pending.data ? (pending.data.total ?? pending.data.items?.length ?? 0) : 0;
+  const [tab, setTab] = useState<string | null>(null);
+  const active = tab ?? (pendingCount > 0 ? 'formations' : 'toutes');
   return (
     <PageContainer title="Formation">
       <Tabs
         destroyOnHidden
+        activeKey={active}
+        onChange={setTab}
         items={[
           { key: 'toutes', label: 'Toutes les formations', children: <ContentCourses /> },
-          { key: 'formations', label: 'À modérer', children: <Courses /> },
+          { key: 'formations', label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? "50+" : pendingCount})` : 'À modérer', children: <Courses /> },
           { key: 'sessions', label: 'Sessions', children: <AllSessions /> },
           { key: 'inscriptions', label: 'Inscriptions', children: <AcademyRegistrations /> },
         ]}
