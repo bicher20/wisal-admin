@@ -120,6 +120,7 @@ function Products() {
                     <Button key="r" size="small" danger onClick={() => reject(p)}>
                       Refuser
                     </Button>,
+                    del,
                   ]
                 : [p.status === 'published' && <a key="s" href={`${env.NEXT_PUBLIC_SITE_URL}/equip/${p.slug}`} target="_blank" rel="noreferrer">Voir</a>, del];
             return [
