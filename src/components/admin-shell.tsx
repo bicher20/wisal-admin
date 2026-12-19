@@ -23,6 +23,7 @@ import {
   MailOutlined,
   NotificationOutlined,
   SafetyCertificateOutlined,
+  DatabaseOutlined,
   SettingOutlined,
   ShopOutlined,
   SwapOutlined,
@@ -126,6 +127,7 @@ const route = {
     { path: '/corbeille', name: 'Corbeille', icon: <DeleteOutlined /> },
     { path: '/audit', name: 'Journal d’audit', icon: <AuditOutlined /> },
     { path: '/parametres', name: 'Paramètres', icon: <SettingOutlined /> },
+    { path: '/donnees-exemple', name: 'Données d’exemple', icon: <DatabaseOutlined /> },
   ],
 };
 

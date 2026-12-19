@@ -15,6 +15,7 @@ import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { Lead } from '@/lib/types';
+import { ExampleTag } from '@/components/example-tag';
 
 function LeadsTable() {
   const sp = useSearchParams();
@@ -43,7 +44,7 @@ function LeadsTable() {
         );
       },
     },
-    { title: 'Référence', dataIndex: 'reference', search: false, copyable: true, width: 150 },
+    { title: 'Référence', dataIndex: 'reference', search: false, copyable: true, width: 170, render: (dom, l) => <>{dom}<ExampleTag row={l} /></> },
     { title: 'Rubrique', dataIndex: 'rubric', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(LEAD_RUBRICS).map(([k, v]) => [k, { text: v }])), width: 110 },
     { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => LEAD_TYPES[l.type] ?? l.type },
     { title: 'Ville', dataIndex: 'city', search: false },
