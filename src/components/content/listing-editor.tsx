@@ -2,7 +2,8 @@
 
 import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
@@ -126,29 +127,44 @@ function ListingFields({ spec, rubric, knownTags = [] }: { spec: RubricSpec; rub
         <>
           <Divider titlePlacement="start">Adresse et position</Divider>
           <ProFormText name="addressPrivate" label="Adresse exacte (jamais publiée)" rules={[{ max: 300 }]} />
-          <Row gutter={12}>
-            <Col xs={12}>
-              <ProFormDigit name="lat" label="Latitude" min={20} max={36.5} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
-            </Col>
-            <Col xs={12}>
-              <ProFormDigit name="lng" label="Longitude" min={-17.5} max={-0.9} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
-            </Col>
-          </Row>
+          {['lat', 'lng', 'placeId', 'locationConfirmed'].map((n) => (
+            <ProForm.Item key={n} name={n} hidden noStyle>
+              <input type="hidden" />
+            </ProForm.Item>
+          ))}
           <ProForm.Item noStyle shouldUpdate>
-            {(form) => {
-              const lat = form.getFieldValue('lat') as number | undefined;
-              const lng = form.getFieldValue('lng') as number | undefined;
-              return lat && lng ? (
-                <Typography.Paragraph>
-                  <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`} target="_blank" rel="noreferrer">
-                    Vérifier l’épingle sur la carte
-                  </a>{' '}
-                  <Typography.Text type="secondary">(le site n’affiche qu’une position arrondie à environ 500 m)</Typography.Text>
-                </Typography.Paragraph>
-              ) : null;
-            }}
+            {(form) => (
+              <ProForm.Item label="Position sur la carte" tooltip="Même règle que sur le site : seule une position confirmée est enregistrée (avec le place_id Google, jamais les coordonnées Google).">
+                <LocationPicker
+                  city={form.getFieldValue('city') as string | undefined}
+                  value={{ lat: form.getFieldValue('lat') as number | undefined, lng: form.getFieldValue('lng') as number | undefined, placeId: form.getFieldValue('placeId') as string | undefined, locationConfirmed: form.getFieldValue('locationConfirmed') as boolean | undefined }}
+                  onChange={(v) => form.setFieldsValue(v.locationConfirmed ? v : { ...v, lat: form.getFieldValue('lat'), lng: form.getFieldValue('lng'), locationConfirmed: false })}
+                />
+              </ProForm.Item>
+            )}
           </ProForm.Item>
-          <ProFormCheckbox name="locationConfirmed">Position vérifiée avec l’annonceur (obligatoire pour enregistrer des coordonnées nouvelles ou modifiées)</ProFormCheckbox>
+          <Collapse
+            size="small"
+            items={[
+              {
+                key: 'manuel',
+                label: 'Saisie manuelle des coordonnées (secours si la carte est indisponible)',
+                children: (
+                  <>
+                    <Row gutter={12}>
+                      <Col xs={12}>
+                        <ProFormDigit name="lat" label="Latitude" min={20} max={36.5} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
+                      </Col>
+                      <Col xs={12}>
+                        <ProFormDigit name="lng" label="Longitude" min={-17.5} max={-0.9} fieldProps={{ precision: 6, step: 0.0001, style: { width: '100%' } }} />
+                      </Col>
+                    </Row>
+                    <ProFormCheckbox name="locationConfirmed">Position vérifiée avec l’annonceur (obligatoire pour enregistrer des coordonnées nouvelles ou modifiées)</ProFormCheckbox>
+                  </>
+                ),
+              },
+            ]}
+          />
         </>
       )}
     </>
@@ -170,6 +186,8 @@ function initialValues(l: Detail) {
     addressPrivate: l.addressPrivate ?? undefined,
     lat: l.lat ?? undefined,
     lng: l.lng ?? undefined,
+    placeId: l.placeId ?? undefined,
+    locationConfirmed: l.lat !== null && l.lng !== null,
     details: l.details,
     tags: l.tags.map((t) => t.slug),
   };
@@ -375,9 +393,10 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 onFinish={async (v) => {
                   const data = toApiData(spec, v, { keepEmptyArrays: true });
                   // Coordonnées inchangées : on ne les renvoie pas (pas de nouvelle confirmation nécessaire)
-                  if (data.lat === l.lat && data.lng === l.lng) {
+                  if (data.lat === l.lat && data.lng === l.lng && (data.placeId ?? null) === l.placeId) {
                     delete data.lat;
                     delete data.lng;
+                    delete data.placeId;
                     delete data.locationConfirmed;
                   }
                   try {

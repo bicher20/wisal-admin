@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
+import { ExportButton, useBulk } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -132,15 +133,54 @@ export default function SupplyOrders() {
   const [paiement, setPaiement] = useState<'cod' | 'cmi' | undefined>();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [selected, setSelected] = useState<OrderRow[]>([]);
+  const bulk = useBulk();
+  const next = ['confirmed', 'shipped', 'delivered', 'cancelled'] as const;
   return (
     <PageContainer title="Fournitures — commandes">
+      {selected.length > 0 && (
+        <Space wrap style={{ marginBottom: 12 }} data-testid="bulk-bar">
+          <Typography.Text strong>{selected.length} commande(s) sélectionnée(s)</Typography.Text>
+          {next.map((st) => (
+            <Button
+              key={st}
+              size="small"
+              danger={st === 'cancelled'}
+              disabled={!selected.some((o) => ORDER_TRANSITIONS[o.status]?.includes(st))}
+              onClick={() =>
+                bulk({
+                  title: `Passer ${selected.length} commande(s) à « ${ORDER_STATUS[st]?.label} » ?`,
+                  content: 'Les commandes dont l’étape ne le permet pas sont refusées une par une ; chaque client reçoit l’e-mail de suivi habituel.',
+                  okText: ORDER_STATUS[st]?.label ?? st,
+                  danger: st === 'cancelled',
+                  path: '/api/admin/ops/supply-orders/bulk',
+                  body: () => ({ codes: selected.map((o) => o.code), status: st }),
+                  onDone: () => {
+                    setSelected([]);
+                    ref.current?.reload();
+                  },
+                })
+              }
+              data-testid={`bulk-order-${st}`}
+            >
+              {ORDER_STATUS[st]?.label}
+            </Button>
+          ))}
+          <Button size="small" type="link" onClick={() => setSelected([])}>
+            Désélectionner
+          </Button>
+        </Space>
+      )}
       <ProTable<OrderRow>
         actionRef={ref}
         rowKey="id"
         search={false}
         options={{ reload: true, density: false, setting: false }}
         params={{ status, paiement, q }}
+        rowSelection={{ selectedRowKeys: selected.map((o) => o.id), onChange: (_k, rows) => setSelected(rows) }}
+        tableAlertRender={false}
         toolBarRender={() => [
+          <ExportButton key="csv" path="/api/admin/ops/supply-orders/export.csv" filters={{ status: status || undefined, paiement, q: q || undefined }} selected={selected.map((o) => o.id)} name="commandes" testId="export-orders" />,
           <Input.Search key="q" allowClear placeholder="N°, email, nom, téléphone" onSearch={setQ} style={{ width: 240 }} />,
           <Select key="p" allowClear placeholder="Tous paiements" style={{ width: 170 }} value={paiement} onChange={setPaiement} options={[{ value: 'cod', label: 'À la livraison' }, { value: 'cmi', label: 'Carte (CMI)' }]} />,
           <Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={[...Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label })), { value: '', label: 'Toutes' }]} />,

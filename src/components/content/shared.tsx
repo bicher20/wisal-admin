@@ -93,6 +93,25 @@ const ACTION_LABELS: Record<string, string> = {
   profile_saved: 'Fiche enregistrée',
   photo_added: 'Photo ajoutée',
   photo_deleted: 'Photo supprimée',
+  invited_by_staff: 'Invitation envoyée',
+  disabled: 'Compte désactivé',
+  enabled: 'Compte réactivé',
+  deleted: 'Données effacées (anonymisation)',
+  profile_updated: 'Profil modifié par le client',
+  member_set_by_staff: 'Membre ajouté ou rôle modifié',
+  member_removed_by_staff: 'Membre retiré',
+  product_trashed: 'Mis à la corbeille',
+  product_restored: 'Restauré',
+  event_trashed: 'Mis à la corbeille',
+  event_restored: 'Restauré',
+  event_created: 'Créé',
+  event_updated: 'Modifié',
+  resale_created_by_staff: 'Revente créée par l’équipe',
+  resale_submitted_by_staff: 'Envoyée en vérification',
+  suspend_by_staff: 'Suspendue',
+  approve: 'Approuvée',
+  reject: 'Refusée',
+  suspend: 'Suspendue',
 };
 const labelOf = (action: string) => {
   const key = action.split('.').slice(1).join('.').replace(/^course_(?!created|updated)/, '');
@@ -101,8 +120,8 @@ const labelOf = (action: string) => {
 const show = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
 /** Historique d'un contenu (journal d'audit) avec le détail avant/après des champs modifiés. */
-export function History({ targetType, targetId }: { targetType: string; targetId: string }) {
-  const res = useQuery({ queryKey: ['content-history', targetType, targetId], queryFn: () => api<{ items: HistoryItem[] }>('/api/admin/content/history', { query: { targetType, targetId } }) });
+export function History({ targetType, targetId, path }: { targetType: string; targetId: string; path?: string }) {
+  const res = useQuery({ queryKey: ['content-history', targetType, targetId], queryFn: () => api<{ items: HistoryItem[] }>(path ?? '/api/admin/content/history', { query: path ? {} : { targetType, targetId } }) });
   if (res.isPending) return <Spin />;
   if (res.isError) return <Typography.Text type="danger">{errorMessage(res.error)}</Typography.Text>;
   if (!res.data.items.length) return <Empty description="Aucune action enregistrée" />;
@@ -170,5 +189,43 @@ export function SelectedBar({ count, children, onClear }: { count: number; child
         Désélectionner
       </Button>
     </Space>
+  );
+}
+
+type BulkResult = { done: number; failed: number; results: { ok: boolean; error?: string }[] };
+
+/**
+ * Action groupée confirmée (Shopify, WordPress) : appel unique à l'API, bilan « traités / refusés » avec la première raison.
+ */
+export function useBulk() {
+  const { modal, message } = App.useApp();
+  return (o: { title: string; content?: React.ReactNode; okText: string; danger?: boolean; path: string; body: () => object; onDone: () => void }) =>
+    modal.confirm({
+      title: o.title,
+      content: o.content,
+      okText: o.okText,
+      cancelText: 'Annuler',
+      okButtonProps: { danger: o.danger },
+      onOk: async () => {
+        try {
+          const r = await api<BulkResult>(o.path, { body: o.body() });
+          if (r.failed) void message.warning(`${r.done} traité(s), ${r.failed} refusé(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
+          else void message.success(`${r.done} élément(s) traité(s)`);
+          o.onDone();
+        } catch (e) {
+          void message.error(explain(e));
+        }
+      },
+    });
+}
+
+/** Export CSV : lignes cochées si une sélection existe, sinon tous les résultats des filtres affichés. */
+export function ExportButton({ path, filters, selected, name, testId = 'export-csv' }: { path: string; filters: Record<string, unknown>; selected?: string[]; name: string; testId?: string }) {
+  const csv = useCsvDownload();
+  const n = selected?.length ?? 0;
+  return (
+    <Button loading={csv.loading} onClick={() => void csv.download(path, n ? { ids: selected!.join(',') } : filters, `${name}.csv`)} data-testid={testId}>
+      {n ? `Exporter la sélection (${n})` : 'Exporter (CSV)'}
+    </Button>
   );
 }

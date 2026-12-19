@@ -3,12 +3,13 @@
 import { useCrmLabels } from '@/components/tags/api';
 import { CrmLabelTags } from '@/components/tags/crm-label-select';
 import { PageContainer, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
-import { Badge, Space, Tag, Typography } from 'antd';
+import { Badge, Button, Select, Space, Tag, Typography } from 'antd';
+import { ExportButton, useBulk } from '@/components/content/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useRef } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
-import { useStages } from '@/components/crm/use-crm';
+import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
@@ -23,6 +24,18 @@ function LeadsTable() {
   const stages = useStages();
   const staff = useStaff();
   const crmLabels = useCrmLabels();
+  const lost = useLostReasons();
+  const bulk = useBulk();
+  const [filters, setFilters] = useState<Record<string, unknown>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const [assignee, setAssignee] = useState<string | undefined>();
+  const [stage, setStage] = useState<string | undefined>();
+  const [lostReason, setLostReason] = useState<string | undefined>();
+  const stageKind = (stages.data ?? []).find((s) => s.key === stage)?.kind;
+  const done = () => {
+    setSelected([]);
+    ref.current?.reload();
+  };
   const columns: ProColumns<Lead>[] = [
     { title: 'Recherche', dataIndex: 'q', hideInTable: true, fieldProps: { placeholder: 'Nom, email, téléphone, référence' } },
     {
@@ -89,9 +102,11 @@ function LeadsTable() {
       form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined } }}
       request={async (params) => {
         const p = pageQuery(params);
+        const f = { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined };
+        setFilters({ ...f, overdue: f.overdue ? 'true' : undefined });
         const items = (
           await api<{ items: Lead[] }>('/api/admin/crm/leads', {
-            query: { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined, limit: p.limit, offset: p.offset },
+            query: { ...f, limit: p.limit, offset: p.offset },
           })
         ).items;
         return pageResult(items, p.current, p.pageSize);
@@ -101,6 +116,32 @@ function LeadsTable() {
       options={{ density: false, setting: false }}
       scroll={{ x: 1100 }}
       headerTitle="Demandes"
+      rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+      tableAlertRender={false}
+      toolBarRender={() => [<ExportButton key="csv" path="/api/admin/ops/leads/export.csv" filters={filters} selected={selected} name="leads" testId="export-leads" />]}
+      tableExtraRender={() =>
+        selected.length > 0 && (
+          <Space wrap data-testid="bulk-bar">
+            <Typography.Text strong>{selected.length} sélectionnée(s)</Typography.Text>
+            <Space.Compact>
+              <Select allowClear placeholder="Attribuer à…" style={{ width: 200 }} value={assignee} onChange={setAssignee} options={[{ value: 'none', label: 'Personne (retirer)' }, ...staff.options]} />
+              <Button disabled={!assignee} onClick={() => bulk({ title: `Attribuer ${selected.length} demande(s) ?`, okText: 'Attribuer', path: '/api/admin/ops/leads/bulk', body: () => ({ ids: selected, action: 'assign', assigneeId: assignee === 'none' ? null : assignee }), onDone: done })} data-testid="bulk-assign">
+                Attribuer
+              </Button>
+            </Space.Compact>
+            <Space.Compact>
+              <Select allowClear placeholder="Passer à l’étape…" style={{ width: 200 }} value={stage} onChange={setStage} options={(stages.data ?? []).map((s) => ({ value: s.key, label: s.label }))} />
+              {stageKind === 'lost' && <Select placeholder="Motif de perte" style={{ width: 180 }} value={lostReason} onChange={setLostReason} options={(lost.data ?? []).map((r) => ({ value: r.key, label: r.label }))} />}
+              <Button disabled={!stage || (stageKind === 'lost' && !lostReason)} onClick={() => bulk({ title: `Changer l’étape de ${selected.length} demande(s) ?`, okText: 'Appliquer', path: '/api/admin/ops/leads/bulk', body: () => ({ ids: selected, action: 'stage', stage, ...(stageKind === 'lost' ? { lostReason } : {}) }), onDone: done })} data-testid="bulk-stage">
+                Appliquer
+              </Button>
+            </Space.Compact>
+            <Button size="small" type="link" onClick={() => setSelected([])}>
+              Désélectionner
+            </Button>
+          </Space>
+        )
+      }
     />
   );
 }

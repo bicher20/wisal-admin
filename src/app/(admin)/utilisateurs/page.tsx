@@ -1,7 +1,7 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Input, Tag } from 'antd';
+import { App, Input, Tabs, Tag } from 'antd';
 import Link from 'next/link';
 import { useRef } from 'react';
 import { api } from '@/lib/api';
@@ -11,9 +11,30 @@ import { ACCOUNT_TYPES, USER_STATUS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { AdminUser } from '@/lib/users';
 import { ExampleTag } from '@/components/example-tag';
+import { AccountsTable, OrganizationsTable } from '@/components/accounts/accounts';
 
-/** Comptes du site : recherche, filtres, désactivation motivée (réservé aux super admins). */
-export default function Users() {
+/**
+ * Comptes et structures : l'équipe (modération) crée un compte au nom d'un client (invitation), corrige les coordonnées,
+ * désactive / réactive, gère les structures et leurs membres ; effacement des données (loi 09-08) par le super admin.
+ * L'onglet « Tous les comptes » (équipe comprise, crédits) reste réservé au super admin.
+ */
+export default function UsersPage() {
+  return (
+    <PageContainer title="Utilisateurs et structures">
+      <Tabs
+        destroyOnHidden
+        items={[
+          { key: 'comptes', label: 'Comptes clients', children: <AccountsTable /> },
+          { key: 'structures', label: 'Structures', children: <OrganizationsTable /> },
+          { key: 'tous', label: 'Tous les comptes (super admin)', children: <AllUsers /> },
+        ]}
+      />
+    </PageContainer>
+  );
+}
+
+/** Tous les comptes du site, équipe comprise : recherche, crédits, désactivation motivée (réservé aux super admins). */
+function AllUsers() {
   const ref = useRef<ActionType>(null);
   const { modal } = App.useApp();
   const setStatus = useAction((v: { id: string; status: 'active' | 'disabled'; reason?: string }) => api(`/api/admin/users/${v.id}/status`, { body: { status: v.status, reason: v.reason } }), {
@@ -32,7 +53,7 @@ export default function Users() {
     });
   };
   return (
-    <PageContainer title="Utilisateurs">
+    <>
       <ProTable<AdminUser>
         actionRef={ref}
         rowKey="id"
@@ -68,6 +89,6 @@ export default function Users() {
           },
         ]}
       />
-    </PageContainer>
+    </>
   );
 }

@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
+import { ExportButton } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -116,6 +117,7 @@ export default function Payments() {
         params={{ status, payableType, q }}
         headerTitle={sum ? `${sum.total} paiement${sum.total > 1 ? 's' : ''} · ${fmtCents(sum.amountCents)}` : undefined}
         toolBarRender={() => [
+          <ExportButton key="csv" path="/api/admin/ops/payments/export.csv" filters={{ status: status || undefined, payableType, q: q || undefined }} name="paiements" testId="export-payments" />,
           <Input.Search key="q" allowClear placeholder="Référence ou email" style={{ width: 220 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
           <Select key="t" allowClear placeholder="Tous les objets" style={{ width: 200 }} value={payableType} onChange={setPayableType} options={Object.entries(PAYABLE_TYPES).map(([value, label]) => ({ value, label }))} />,
           <Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={[{ value: '', label: 'Tous' }, ...Object.entries(PAYMENT_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />,
