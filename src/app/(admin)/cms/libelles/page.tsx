@@ -60,10 +60,10 @@ export default function ContentLabels() {
   const [q, setQ] = useState('');
   const [onlyModified, setOnlyModified] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  const groups = useQuery({ queryKey: ['content-groups'], queryFn: async () => (await api<{ items: { key: string; label: string; count: number }[] }>('/api/admin/content/groups')).items });
+  const groups = useQuery({ queryKey: ['content-groups'], queryFn: async () => (await api<{ items: { key: string; label: string; count: number }[] }>('/api/admin/dictionary/groups')).items });
   const list = useQuery({
     queryKey: ['content-entries', group, q, onlyModified],
-    queryFn: async () => (await api<{ items: Entry[] }>('/api/admin/content/entries', { query: { group: group === 'all' ? undefined : group, q: q || undefined, modified: onlyModified ? '1' : undefined } })).items,
+    queryFn: async () => (await api<{ items: Entry[] }>('/api/admin/dictionary/entries', { query: { group: group === 'all' ? undefined : group, q: q || undefined, modified: onlyModified ? '1' : undefined } })).items,
   });
   return (
     <PageContainer title="Libellés et listes" content="Tous les textes courts du site : rubriques, statuts, listes d’options, pied de page, pages de rubrique, paiement. Une modification est visible sur le site aussitôt.">
@@ -119,11 +119,11 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
   const [form] = Form.useForm<{ fr?: string; ar?: string; items?: ListItem[] }>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
-  const q = useQuery({ queryKey: ['content-entry', entryKey], queryFn: () => api<Entry>(`/api/admin/content/entries/${encodeURIComponent(entryKey)}`) });
+  const q = useQuery({ queryKey: ['content-entry', entryKey], queryFn: () => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`) });
   const versions = useQuery({
     queryKey: ['content-versions', entryKey],
     enabled: history,
-    queryFn: async () => (await api<{ items: { version: number; value: Value; isDefault: boolean; createdById: string | null; createdAt: string }[] }>(`/api/admin/content/entries/${encodeURIComponent(entryKey)}/versions`)).items,
+    queryFn: async () => (await api<{ items: { version: number; value: Value; isDefault: boolean; createdById: string | null; createdAt: string }[] }>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions`)).items,
   });
   const e = q.data;
   useEffect(() => {
@@ -132,9 +132,9 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
     form.setFieldsValue(e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items });
   }, [e, form]);
   const inv = [['content-entry', entryKey], ['content-versions', entryKey], ['content-entries']];
-  const save = useAction((value: Value) => api<Entry>(`/api/admin/content/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
-  const reset = useAction(() => api<Entry>(`/api/admin/content/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: inv });
-  const restore = useAction((v: number) => api<Entry>(`/api/admin/content/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
+  const save = useAction((value: Value) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
+  const reset = useAction(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: inv });
+  const restore = useAction((v: number) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
   const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
     if (!e) return;
