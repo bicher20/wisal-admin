@@ -65,10 +65,11 @@ function ParamInput({ f, ...rest }: { f: ParamField } & Record<string, unknown>)
   if (f.type === 'number') return <InputNumber {...rest} min={f.min} max={f.max} precision={0} suffix={f.unit} style={{ width: 200 }} />;
   if (f.type === 'boolean') return <Switch {...rest} />;
   if (f.type === 'select') return <Select {...rest} options={f.options} style={{ width: 280 }} />;
+  if (f.type === 'text') return <Input {...rest} maxLength={f.maxLength} showCount />;
   return <Select {...rest} mode="tags" tokenSeparators={[',', ';']} open={false} placeholder="Saisir puis Entrée" style={{ width: '100%' }} maxCount={f.maxItems} />;
 }
 
-type FormValues = { enabled: boolean; channel: Channel; params: Record<string, unknown>; bellTitle: string; bellBody: string; subject?: string; body?: string };
+type FormValues = { enabled: boolean; channel: Channel; params: Record<string, unknown>; bellTitle: string; bellBody: string; subject?: string; body?: string; extra?: Record<string, { subject: string; body: string }> };
 
 function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void }) {
   const qc = useQueryClient();
@@ -86,18 +87,25 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
       if (!managed) await api(`/api/admin/automations/${ruleKey}`, { method: 'PATCH', body: { enabled: v.enabled, channel: v.channel, params: v.params ?? {}, ...(r!.hasBell ? { bellTitle: v.bellTitle, bellBody: v.bellBody } : {}) } });
       const tplChanged = r!.template && (v.subject !== r!.template.subject || v.body !== r!.template.body);
       if (tplChanged && v.subject && v.body) await api(`/api/admin/automations/${ruleKey}/template`, { method: 'PUT', body: { subject: v.subject, body: v.body } });
+      for (const e of r!.extraTemplates ?? []) {
+        const x = v.extra?.[e.key];
+        if (x?.subject && x.body && (x.subject !== e.template.subject || x.body !== e.template.body)) await api(`/api/admin/automations/${ruleKey}/template/${e.key}`, { method: 'PUT', body: x });
+      }
     },
     { success: 'Automatisation enregistrée', onSuccess: refresh },
   );
   const doPreview = useAction(
-    () => {
+    (variant?: string) => {
       const v = form.getFieldsValue();
-      return api<RulePreview>(`/api/admin/automations/${ruleKey}/preview`, { body: { ...(v.subject ? { subject: v.subject } : {}), ...(v.body ? { body: v.body } : {}), ...(v.bellTitle ? { bellTitle: v.bellTitle } : {}), ...(v.bellBody !== undefined ? { bellBody: v.bellBody } : {}) } });
+      const mail = variant ? v.extra?.[variant] : { subject: v.subject, body: v.body };
+      return api<RulePreview>(`/api/admin/automations/${ruleKey}/preview`, {
+        body: { ...(variant ? { variant } : {}), ...(mail?.subject ? { subject: mail.subject } : {}), ...(mail?.body ? { body: mail.body } : {}), ...(v.bellTitle ? { bellTitle: v.bellTitle } : {}), ...(v.bellBody !== undefined ? { bellBody: v.bellBody } : {}) },
+      });
     },
     { onSuccess: (p) => setPreview(p) },
   );
   const reset = useAction(() => api(`/api/admin/automations/${ruleKey}`, { method: 'DELETE' }), { success: 'Réglages par défaut rétablis', onSuccess: refresh });
-  const resetTpl = useAction(() => api(`/api/admin/automations/${ruleKey}/template`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', onSuccess: refresh });
+  const resetTpl = useAction((variant?: string) => api(`/api/admin/automations/${ruleKey}/template${variant ? `/${variant}` : ''}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', onSuccess: refresh });
   const run = useAction(() => api<{ sent: number; candidates: number; converted: number }>(`/api/admin/automations/${ruleKey}/run`, { body: {} }), {
     success: (x) => `Exécutée : ${x.sent} envoi(s) ou action(s) sur ${x.candidates} sujet(s)`,
     onSuccess: refresh,
@@ -130,7 +138,7 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
               key={`${r.key}-${q.dataUpdatedAt}`}
               form={form}
               layout="vertical"
-              initialValues={{ enabled: r.config.enabled, channel: r.config.channel, params: r.config.params, bellTitle: r.config.bellTitle, bellBody: r.config.bellBody, subject: r.template?.subject, body: r.template?.body }}
+              initialValues={{ enabled: r.config.enabled, channel: r.config.channel, params: r.config.params, bellTitle: r.config.bellTitle, bellBody: r.config.bellBody, subject: r.template?.subject, body: r.template?.body, extra: Object.fromEntries((r.extraTemplates ?? []).map((e) => [e.key, { subject: e.template.subject, body: e.template.body }])) }}
               onFinish={(v) => save.mutate(v)}
               data-testid="rule-form"
               disabled={save.isPending}
@@ -194,11 +202,48 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
                   </Form.Item>
                 </Card>
               )}
+              {(r.extraTemplates ?? []).map((e) => (
+                <Card
+                  key={e.key}
+                  size="small"
+                  title={`E-mail : ${e.label}`}
+                  style={{ marginBottom: 16 }}
+                  data-testid={`extra-${e.key}`}
+                  extra={
+                    <Space>
+                      <Button size="small" onClick={() => doPreview.mutate(e.key)} loading={doPreview.isPending && doPreview.variables === e.key} data-testid={`preview-${e.key}`}>
+                        Aperçu
+                      </Button>
+                      {e.template.customized ? (
+                        <Popconfirm title="Revenir au texte par défaut ?" okText="Oui" cancelText="Non" onConfirm={() => resetTpl.mutateAsync(e.key)}>
+                          <Button size="small" type="link">
+                            Texte par défaut
+                          </Button>
+                        </Popconfirm>
+                      ) : (
+                        <Tag>Texte par défaut</Tag>
+                      )}
+                    </Space>
+                  }
+                >
+                  <Space wrap style={{ marginBottom: 8 }}>
+                    {[...new Set([...e.vars, 'link'])].map((v) => (
+                      <Tag key={v}>{`{{${v}}}`}</Tag>
+                    ))}
+                  </Space>
+                  <Form.Item name={['extra', e.key, 'subject']} label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
+                    <Input />
+                  </Form.Item>
+                  <Form.Item name={['extra', e.key, 'body']} label="Texte" rules={[{ required: true }]}>
+                    <RichText />
+                  </Form.Item>
+                </Card>
+              ))}
               <Space wrap>
                 <Button type="primary" htmlType="submit" loading={save.isPending} data-testid="rule-save">
                   Enregistrer
                 </Button>
-                <Button onClick={() => doPreview.mutate(undefined)} loading={doPreview.isPending} data-testid="rule-preview">
+                <Button onClick={() => doPreview.mutate(undefined)} loading={doPreview.isPending && !doPreview.variables} data-testid="rule-preview">
                   Aperçu
                 </Button>
                 {!managed && (
