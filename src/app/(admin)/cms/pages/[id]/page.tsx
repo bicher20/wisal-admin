@@ -2,7 +2,7 @@
 
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Card, Col, DatePicker, Drawer, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, DatePicker, Drawer, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
 import type { Dayjs } from 'dayjs';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -21,7 +21,11 @@ import { useStaff } from '@/lib/staff';
 
 type Values = Pick<CmsPage, 'title' | 'slug' | 'excerpt' | 'coverKey' | 'rubric' | 'city' | 'blocks' | 'seo'>;
 
-/** Éditeur d'une page du CMS : contenu en blocs, référencement, publication (immédiate ou programmée) et versions. */
+/**
+ * Éditeur d'une page du CMS : contenu en blocs, référencement, publication (immédiate ou programmée) et versions.
+ * Brouillon (benchmark Storyblok / Webflow) : « Enregistrer le brouillon » garde les modifications sans toucher au site,
+ * « Publier » les applique ; « Aperçu du brouillon » montre la page telle qu'elle sera publiée ; l'historique garde tout.
+ */
 export default function CmsEditor() {
   const { id } = useParams<{ id: string }>();
   const { message } = App.useApp();
@@ -30,34 +34,54 @@ export default function CmsEditor() {
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [when, setWhen] = useState<Dayjs | null>(null);
   const q = useQuery({ queryKey: ['cms-page', id], queryFn: () => api<CmsPage>(`/api/admin/cms/pages/${id}`) });
-  const versions = useQuery({ queryKey: ['cms-versions', id], enabled: versionsOpen, queryFn: async () => (await api<{ items: { version: number; createdById: string | null; createdAt: string }[] }>(`/api/admin/cms/pages/${id}/versions`)).items });
+  const versions = useQuery({ queryKey: ['cms-versions', id], enabled: versionsOpen, queryFn: async () => (await api<{ items: { version: number; kind: 'draft' | 'published'; createdById: string | null; createdAt: string }[] }>(`/api/admin/cms/pages/${id}/versions`)).items });
   const inv = [['cms-page', id], ['cms-versions', id]];
   useEffect(() => {
-    if (q.data) form.setFieldsValue({ ...q.data, seo: { noindex: false, ...q.data.seo } });
+    // Un brouillon enregistré est repris dans le formulaire (le site garde la version publiée)
+    if (q.data) {
+      const d = { ...q.data, ...(q.data.draft ?? {}) };
+      form.setFieldsValue({ ...d, seo: { noindex: false, ...d.seo } });
+    }
   }, [q.data, form]);
 
-  const save = useAction(
-    (v: Values) =>
-      api<CmsPage>(`/api/admin/cms/pages/${id}`, {
-        method: 'PATCH',
-        body: {
-          ...v,
-          excerpt: v.excerpt?.trim() || null,
-          coverKey: v.coverKey || null,
-          rubric: v.rubric || null,
-          city: v.city?.trim() || null,
-          blocks: cleanBlocks(v.blocks),
-          seo: Object.fromEntries(Object.entries(v.seo ?? {}).filter(([, x]) => x !== '' && x !== undefined && x !== null)),
-        },
-      }),
-    { success: 'Enregistré (nouvelle version)', invalidate: inv },
+  const body = (v: Values) => ({
+    ...v,
+    excerpt: v.excerpt?.trim() || null,
+    coverKey: v.coverKey || null,
+    rubric: v.rubric || null,
+    city: v.city?.trim() || null,
+    blocks: cleanBlocks(v.blocks),
+    seo: Object.fromEntries(Object.entries(v.seo ?? {}).filter(([, x]) => x !== '' && x !== undefined && x !== null)),
+  });
+  const save = useAction((v: Values) => api<CmsPage>(`/api/admin/cms/pages/${id}/draft`, { method: 'PUT', body: body(v) }), {
+    success: 'Brouillon enregistré : le site n’a pas changé',
+    invalidate: inv,
+  });
+  /** « Publier » : enregistre le formulaire dans le brouillon, puis l'applique au site. */
+  const publishDraft = useAction(
+    async (v: Values) => {
+      await api(`/api/admin/cms/pages/${id}/draft`, { method: 'PUT', body: body(v) });
+      return api<CmsPage>(`/api/admin/cms/pages/${id}/draft/publish`, { method: 'POST' });
+    },
+    { success: 'Publié : le site est à jour', invalidate: inv },
   );
+  const discard = useAction(() => api(`/api/admin/cms/pages/${id}/draft`, { method: 'DELETE' }), { success: 'Brouillon abandonné', invalidate: inv });
+  const showError = (e: unknown) => {
+    const errs = fieldErrors(e);
+    const list = Object.entries(errs).slice(0, 3).map(([k, m]) => `${k} : ${m}`);
+    if (list.length) void message.error(list.join(' — '));
+  };
+  const submitPublish = () =>
+    form
+      .validateFields()
+      .then((v) => publishDraft.mutate(v, { onError: showError }))
+      .catch(() => void message.error('Corrigez les champs signalés avant de publier.'));
   const publication = useAction((v: { action: 'publish' | 'schedule' | 'unpublish' | 'archive'; publishAt?: string }) => api(`/api/admin/cms/pages/${id}/publication`, { body: v }), {
     success: 'Publication mise à jour',
     invalidate: inv,
   });
-  const restore = useAction((version: number) => api(`/api/admin/cms/pages/${id}/versions/${version}/restore`, { method: 'POST' }), {
-    success: 'Version restaurée',
+  const restore = useAction((version: number) => api(`/api/admin/cms/pages/${id}/versions/${version}/restore?to=draft`, { method: 'POST' }), {
+    success: 'Version chargée dans le brouillon : publiez pour l’appliquer au site',
     invalidate: inv,
     onSuccess: () => setVersionsOpen(false),
   });
@@ -93,9 +117,19 @@ export default function CmsEditor() {
               Aperçu mobile
             </Button>
           ),
-          <Button key="save" type="primary" loading={save.isPending} onClick={() => form.submit()}>
-            Enregistrer
+          p.type === 'page' && p.draft && (
+            <Button key="preview-d" href={`${env.NEXT_PUBLIC_SITE_URL}/apercu?brouillon=${p.id}`} target="_blank">
+              Aperçu du brouillon
+            </Button>
+          ),
+          <Button key="save" loading={save.isPending} onClick={() => form.submit()}>
+            Enregistrer le brouillon
           </Button>,
+          <Popconfirm key="publish" title="Publier ces modifications sur le site ?" okText="Publier" cancelText="Annuler" onConfirm={submitPublish}>
+            <Button type="primary" loading={publishDraft.isPending}>
+              Publier
+            </Button>
+          </Popconfirm>,
         ]
       }
     >
@@ -103,15 +137,7 @@ export default function CmsEditor() {
         <Form<Values>
           form={form}
           layout="vertical"
-          onFinish={(v) =>
-            save.mutate(v, {
-              onError: (e) => {
-                const errs = fieldErrors(e);
-                const list = Object.entries(errs).slice(0, 3).map(([k, m]) => `${k} : ${m}`);
-                if (list.length) void message.error(list.join(' — '));
-              },
-            })
-          }
+          onFinish={(v) => save.mutate(v, { onError: showError })}
         >
           <Row gutter={16}>
             <Col xs={24} xl={16}>
@@ -122,9 +148,24 @@ export default function CmsEditor() {
                 <Form.Item name="excerpt" label="Résumé (listes et partages)">
                   <Input.TextArea rows={2} maxLength={300} showCount />
                 </Form.Item>
-                {p?.status === 'published' && (
+                {p?.draft ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                    title={`Brouillon non publié (${fmtDateTime(p.draftUpdatedAt)} · ${staff.name(p.draftUpdatedById)})`}
+                    description={p.status === 'published' ? 'Le site affiche toujours la version publiée. « Publier » applique le brouillon.' : 'La page n’est pas en ligne. « Publier » applique le brouillon et met la page en ligne.'}
+                    action={
+                      <Popconfirm title="Abandonner le brouillon et revenir à la version publiée ?" okText="Abandonner" cancelText="Annuler" onConfirm={() => discard.mutateAsync(undefined)}>
+                        <Button size="small" danger>
+                          Abandonner
+                        </Button>
+                      </Popconfirm>
+                    }
+                  />
+                ) : (
                   <Typography.Paragraph type="secondary" style={{ fontSize: 13 }}>
-                    Page en ligne : « Enregistrer » met le site à jour aussitôt. Vérifiez d’abord avec « Aperçu » ; en cas d’erreur, « Versions » permet de revenir en arrière.
+                    « Enregistrer le brouillon » garde vos modifications sans toucher au site ; « Publier » les met en ligne. Vérifiez avec « Aperçu » ; « Versions » permet de revenir en arrière.
                   </Typography.Paragraph>
                 )}
                 <BlockEditor />
@@ -136,14 +177,14 @@ export default function CmsEditor() {
                   <Typography.Text type="secondary">
                     {p?.status === 'published' ? `Publiée le ${fmtDateTime(p.publishedAt)}` : p?.status === 'scheduled' ? `Programmée pour le ${fmtDateTime(p.publishAt)}` : 'Non publiée'}
                   </Typography.Text>
-                  <Popconfirm title="Publier la dernière version enregistrée ?" okText="Publier" cancelText="Annuler" onConfirm={() => publication.mutateAsync({ action: 'publish' })}>
-                    <Button type="primary" block loading={publication.isPending}>
+                  <Popconfirm title="Publier ces modifications sur le site ?" okText="Publier" cancelText="Annuler" onConfirm={submitPublish}>
+                    <Button type="primary" block loading={publishDraft.isPending}>
                       Publier maintenant
                     </Button>
                   </Popconfirm>
                   <Space.Compact style={{ width: '100%' }}>
                     <DatePicker showTime format="DD/MM/YYYY HH:mm" value={when} onChange={setWhen} disabledDate={(d) => d.isBefore(dayjs(), 'day')} style={{ flex: 1 }} placeholder="Date de publication" />
-                    <Button disabled={!when} onClick={() => when && publication.mutate({ action: 'schedule', publishAt: when.toISOString() })}>
+                    <Button disabled={!when || Boolean(p?.draft)} title={p?.draft ? 'Publiez ou abandonnez d’abord le brouillon' : undefined} onClick={() => when && publication.mutate({ action: 'schedule', publishAt: when.toISOString() })}>
                       Programmer
                     </Button>
                   </Space.Compact>
@@ -156,7 +197,7 @@ export default function CmsEditor() {
                     </Popconfirm>
                   </Space>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    Enregistrez avant de publier : la publication porte sur la dernière version enregistrée.
+                    La programmation porte sur la version publiée : publiez ou abandonnez d’abord un brouillon en cours.
                   </Typography.Text>
                 </Space>
               </Card>
@@ -196,7 +237,7 @@ export default function CmsEditor() {
           </Row>
         </Form>
       </QueryState>
-      <Drawer open={versionsOpen} onClose={() => setVersionsOpen(false)} title="Versions enregistrées">
+      <Drawer open={versionsOpen} onClose={() => setVersionsOpen(false)} title="Versions (publiées et brouillons)">
         <List
           loading={versions.isPending}
           dataSource={versions.data ?? []}
@@ -206,13 +247,21 @@ export default function CmsEditor() {
                 v.version === p?.version ? (
                   <Tag key="c">Actuelle</Tag>
                 ) : (
-                  <Popconfirm key="r" title={`Restaurer la version ${v.version} ?`} okText="Restaurer" cancelText="Annuler" onConfirm={() => restore.mutateAsync(v.version)}>
-                    <a>Restaurer</a>
+                  <Popconfirm key="r" title={`Charger la version ${v.version} dans le brouillon ?`} okText="Charger" cancelText="Annuler" onConfirm={() => restore.mutateAsync(v.version)}>
+                    <a>Charger</a>
                   </Popconfirm>
                 ),
               ]}
             >
-              <List.Item.Meta title={`Version ${v.version}`} description={`${fmtDateTime(v.createdAt)} · ${staff.name(v.createdById)}`} />
+              <List.Item.Meta
+                title={
+                  <Space>
+                    {`Version ${v.version}`}
+                    <Tag color={v.kind === 'draft' ? 'warning' : 'success'}>{v.kind === 'draft' ? 'Brouillon' : 'Publiée'}</Tag>
+                  </Space>
+                }
+                description={`${fmtDateTime(v.createdAt)} · ${staff.name(v.createdById)}`}
+              />
             </List.Item>
           )}
         />

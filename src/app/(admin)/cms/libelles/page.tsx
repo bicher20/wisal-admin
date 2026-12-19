@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDownOutlined, ArrowUpOutlined, HistoryOutlined, UndoOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Segmented, Space, Switch, Table, Tag, Typography } from 'antd';
@@ -28,6 +28,9 @@ type Entry = {
   vars?: string[];
   mode?: 'labels' | 'hideable' | 'free';
   withDescription?: boolean;
+  maxItems?: number;
+  /** Listes libres : format imposé des valeurs (ex. montant en chiffres). */
+  valuePattern?: { regex: string; message: string } | null;
   default: Value;
   value: Value;
   modified: boolean;
@@ -39,7 +42,7 @@ type Entry = {
 const MODE_HELP: Record<string, string> = {
   labels: 'Les valeurs sont liées au fonctionnement du site : vous changez les textes affichés, pas la liste.',
   hideable: 'Vous pouvez changer les textes et masquer une option (elle n’est plus proposée).',
-  free: 'Vous pouvez ajouter, retirer et réordonner les options.',
+  free: 'Vous pouvez ajouter, retirer et réordonner les options. Le code d’une option existante ne change pas (il sert d’adresse ou de valeur de filtre).',
 };
 
 /** Aperçu court d'une valeur (colonne « Texte actuel »). */
@@ -66,7 +69,7 @@ export default function ContentLabels() {
     queryFn: async () => (await api<{ items: Entry[] }>('/api/admin/dictionary/entries', { query: { group: group === 'all' ? undefined : group, q: q || undefined, modified: onlyModified ? '1' : undefined } })).items,
   });
   return (
-    <PageContainer title="Libellés et listes" content="Tous les textes courts du site : rubriques, statuts, listes d’options, pied de page, pages de rubrique, paiement. Une modification est visible sur le site aussitôt.">
+    <PageContainer title="Libellés et listes" content="Tous les textes courts du site et de l’API : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
       <Card>
         <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Segmented
@@ -150,6 +153,8 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
   };
   const defaultText = useMemo(() => (e ? (e.kind === 'text' ? (e.default as Loc).fr : null) : null), [e]);
   const defaults = e?.kind === 'list' ? new Map((e.default as { items: ListItem[] }).items.map((i) => [i.value, i])) : new Map<string, ListItem>();
+  /** Codes déjà enregistrés (non modifiables) : ceux du texte d'origine et de la valeur actuelle. */
+  const saved = new Set(e?.kind === 'list' ? (e.value as { items: ListItem[] }).items.map((i) => i.value) : []);
 
   return (
     <Drawer
@@ -205,7 +210,7 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
               <>
                 <Typography.Paragraph type="secondary">{MODE_HELP[e.mode ?? 'labels']}</Typography.Paragraph>
                 <Form.List name="items">
-                  {(fields, { move }) => (
+                  {(fields, { move, add, remove }) => (
                     <Space orientation="vertical" style={{ width: '100%' }}>
                       {fields.map((f, i) => {
                         const value = form.getFieldValue(['items', f.name, 'value']) as string;
@@ -214,7 +219,7 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
                           <Card
                             key={f.key}
                             size="small"
-                            title={<Typography.Text type="secondary" style={{ fontSize: 12 }}>Origine : {d?.label.fr ?? value}</Typography.Text>}
+                            title={<Typography.Text type="secondary" style={{ fontSize: 12 }}>{d ? `Origine : ${d.label.fr}` : value ? `Code : ${value}` : 'Nouvelle option'}</Typography.Text>}
                             extra={
                               <Space>
                                 {e.mode === 'hideable' && (
@@ -226,14 +231,29 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
                                   <>
                                     <Button size="small" type="text" icon={<ArrowUpOutlined />} aria-label="Monter" disabled={i === 0} onClick={() => move(i, i - 1)} />
                                     <Button size="small" type="text" icon={<ArrowDownOutlined />} aria-label="Descendre" disabled={i === fields.length - 1} onClick={() => move(i, i + 1)} />
+                                    <Button size="small" type="text" danger icon={<DeleteOutlined />} aria-label="Retirer" disabled={fields.length <= 1} onClick={() => remove(f.name)} />
                                   </>
                                 )}
                               </Space>
                             }
                           >
-                            <Form.Item name={[f.name, 'value']} hidden>
-                              <Input />
-                            </Form.Item>
+                            {e.mode === 'free' && !d && !saved.has(value) ? (
+                              <Form.Item
+                                name={[f.name, 'value']}
+                                label="Code"
+                                extra={e.valuePattern?.message ?? 'Minuscules sans accents, chiffres, - ou _ (ex. ifrane). Ne change plus ensuite.'}
+                                rules={[
+                                  { required: true, message: 'Code obligatoire.' },
+                                  { pattern: new RegExp(e.valuePattern?.regex ?? '^[a-z0-9_-]{1,40}$'), message: e.valuePattern?.message ?? 'Minuscules, chiffres, - ou _.' },
+                                ]}
+                              >
+                                <Input maxLength={40} />
+                              </Form.Item>
+                            ) : (
+                              <Form.Item name={[f.name, 'value']} hidden>
+                                <Input />
+                              </Form.Item>
+                            )}
                             <Row gutter={8}>
                               <Col md={12} span={24}>
                                 <Form.Item name={[f.name, 'label', 'fr']} label="Libellé" rules={[{ required: true, message: 'Libellé obligatoire.' }, { max: 120 }]}>
@@ -263,6 +283,11 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
                           </Card>
                         );
                       })}
+                      {e.mode === 'free' && fields.length < (e.maxItems ?? 60) && (
+                        <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add({ value: '', label: { fr: '' } })}>
+                          Ajouter une option
+                        </Button>
+                      )}
                     </Space>
                   )}
                 </Form.List>

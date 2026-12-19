@@ -4,6 +4,7 @@ import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, P
 import { useQuery } from '@tanstack/react-query';
 import { Button, Tag, Typography } from 'antd';
 import { useCategories, type Category } from '@/components/equip/use-categories';
+import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
@@ -42,7 +43,8 @@ export default function Categories() {
   const pricing = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
   const general = (pricing.data?.['equip.pricing'] as { globalCoefficient?: number } | undefined)?.globalCoefficient;
   return (
-    <PageContainer title="Équipement — catégories" content={general ? <Typography.Text type="secondary">Coefficient général : {general} (modifiable dans Paramètres).</Typography.Text> : undefined}>
+    <PageContainer title="Équipement — catégories" content={general ? <Typography.Text type="secondary">
+      <TaxonomyNotice scheme="equip.category" />Coefficient général : {general} (modifiable dans Paramètres).</Typography.Text> : undefined}>
       <QueryState isPending={cats.isPending} error={cats.error}>
         <ProTable<Category>
           rowKey="id"
