@@ -1,7 +1,7 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Descriptions, Drawer, Input, InputNumber, Segmented, Select, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Input, InputNumber, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
@@ -11,6 +11,9 @@ import { LISTING_STATUS, RUBRICS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
+
+/** Motif principal du pré-tri, en clair. */
+const PRESCREEN_LABEL: Record<string, string> = { duplicate: 'Doublon ?', contact_in_text: 'Coordonnées', banned_word: 'Mot interdit' };
 
 const STATUSES = ['pending_review', 'published', 'rejected', 'expired', 'archived', 'draft'] as const;
 
@@ -44,6 +47,20 @@ function Detail({ l, onDone }: { l: ModListing; onDone: () => void }) {
           ...Object.entries(l.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: k, children: typeof v === 'object' ? JSON.stringify(v) : String(v) })),
         ]}
       />
+      {l.prescreen && l.prescreen.flags.length > 0 && (
+        <Alert
+          type={l.prescreen.score >= 60 ? 'warning' : 'info'}
+          showIcon
+          title={`Pré-tri automatique : score ${l.prescreen.score}`}
+          description={
+            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+              {l.prescreen.flags.map((f, i) => (
+                <li key={i}>{f.detail}</li>
+              ))}
+            </ul>
+          }
+        />
+      )}
       <div>
         <Typography.Title level={5}>Description</Typography.Title>
         <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{l.description}</Typography.Paragraph>
@@ -132,6 +149,21 @@ export function ListingsModeration({ title = 'Modération des annonces', fixedRu
         onRow={(l) => ({ onClick: () => setOpen(l), style: { cursor: 'pointer' } })}
         columns={[
           { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, l) => <><a>{l.title}</a><ExampleTag row={l} /></> },
+          {
+            title: 'Pré-tri',
+            dataIndex: 'prescreen',
+            width: 130,
+            render: (_, l) =>
+              l.prescreen && l.prescreen.flags.length > 0 ? (
+                <Tooltip title={l.prescreen.flags.map((f) => f.detail).join(' · ')}>
+                  <Tag color={l.prescreen.score >= 60 ? 'orange' : 'blue'}>{PRESCREEN_LABEL[l.prescreen.flags[0]!.code] ?? 'À vérifier'}{l.prescreen.flags.length > 1 ? ` +${l.prescreen.flags.length - 1}` : ''}</Tag>
+                </Tooltip>
+              ) : l.prescreen ? (
+                <Tag>RAS</Tag>
+              ) : (
+                '—'
+              ),
+          },
           { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, l) => RUBRICS[l.rubric] ?? l.rubric },
           { title: 'Ville', dataIndex: 'city', width: 140 },
           { title: 'Prix', dataIndex: 'price', width: 140, render: (_, l) => fmtMad(l.price) },

@@ -53,7 +53,11 @@ export type LeadStats = {
 };
 
 /** Annonce telle que renvoyée par la file de modération (ligne brute de la table). */
+/** Pré-tri automatique (automatisation « Pré-tri des annonces ») : plus le score est haut, plus l'annonce est à vérifier. */
+export type Prescreen = { score: number; flags: { code: 'duplicate' | 'contact_in_text' | 'banned_word' | string; detail: string }[]; checkedAt: string };
+
 export type ModListing = {
+  prescreen?: Prescreen | null;
   id: string;
   slug: string;
   rubric: string;
