@@ -36,6 +36,45 @@ function pinElement() {
   return el;
 }
 
+// ------------------------------------------------------------------ Brouillon local de l'épingle (#61)
+/**
+ * Épingle posée mais pas encore enregistrée (non confirmée, ou confirmée sans « Enregistrer ») : gardée sur cet
+ * ordinateur (localStorage, 7 jours) pour ne pas la perdre au rechargement ; retrouvée à la réouverture de la fiche,
+ * toujours à confirmer de nouveau. Fiches qui ont une épingle en attente : avertissement avant de quitter.
+ */
+type PinDraft = { lat: number; lng: number; placeId: string | null; at: number };
+const DRAFT_PREFIX = 'wisal-admin:epingle:';
+const DRAFT_TTL = 7 * 24 * 3600_000;
+const unsaved = new Set<string>();
+
+export function readPinDraft(key: string): PinDraft | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_PREFIX + key);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as PinDraft;
+    if (typeof d.lat !== 'number' || typeof d.lng !== 'number' || Date.now() - d.at > DRAFT_TTL) {
+      localStorage.removeItem(DRAFT_PREFIX + key);
+      return null;
+    }
+    return d;
+  } catch {
+    return null;
+  }
+}
+function writePinDraft(key: string, d: PinDraft | null) {
+  try {
+    if (d) localStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(d));
+    else localStorage.removeItem(DRAFT_PREFIX + key);
+  } catch {
+    // stockage indisponible : l'avertissement avant de quitter reste actif
+  }
+}
+/** Une épingle de la page n'est pas encore confirmée : à demander avant de fermer une fiche. */
+export function hasUnconfirmedPin(): boolean {
+  return unsaved.size > 0;
+}
+const samePoint = (a: LatLng, b: LatLng) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
+
 function newSessionToken() {
   const b = new Uint8Array(16);
   crypto.getRandomValues(b);
@@ -49,7 +88,7 @@ function newSessionToken() {
  * - l'épingle se place d'un clic et se déplace ; RIEN n'est enregistrable tant que « Confirmer la position » n'est pas cliqué ;
  * - seuls la position confirmée et le place_id Google sont transmis à l'API (aucune coordonnée Google stockée).
  */
-export function LocationPicker({ value, onChange, city }: { value?: PinValue; onChange?: (v: PinValue) => void; city?: string }) {
+export function LocationPicker({ value, onChange, city, draftKey }: { value?: PinValue; onChange?: (v: PinValue) => void; city?: string; /** Clé du brouillon local (#61), ex. `listing:<id>`. */ draftKey?: string }) {
   const { data: cfg } = useProviderConfig();
   const ref = useRef<HTMLDivElement>(null);
   const [adapter, setAdapter] = useState<MapAdapter | null>(null);
@@ -57,15 +96,45 @@ export function LocationPicker({ value, onChange, city }: { value?: PinValue; on
   const [forceSelf, setForceSelf] = useState(false);
   const confirmed = value?.locationConfirmed && value.lat != null && value.lng != null ? { lat: value.lat, lng: value.lng } : null;
   const initialPin = value?.lat != null && value?.lng != null ? { lat: value.lat, lng: value.lng } : null;
-  const [pin, setPin] = useState<LatLng | null>(initialPin);
-  const [placeId, setPlaceId] = useState<string | null>(value?.placeId ?? null);
-  const [pending, setPending] = useState(false);
+  // #61 : brouillon retrouvé à l'ouverture de la fiche (lu une fois ; la fiche s'ouvre dans le navigateur, jamais au rendu
+  // serveur), sauf s'il correspond déjà à la position enregistrée (il est alors effacé)
+  const [boot] = useState<PinDraft | null>(() => {
+    if (!draftKey || typeof window === 'undefined') return null;
+    const d = readPinDraft(draftKey);
+    if (d && initialPin && value?.locationConfirmed && samePoint(initialPin, d)) {
+      writePinDraft(draftKey, null);
+      return null;
+    }
+    return d;
+  });
+  const [pin, setPin] = useState<LatLng | null>(boot ? { lat: boot.lat, lng: boot.lng } : initialPin);
+  const [placeId, setPlaceId] = useState<string | null>(boot ? boot.placeId : (value?.placeId ?? null));
+  const [pending, setPending] = useState(!!boot);
   const [options, setOptions] = useState<AddressSuggestion[]>([]);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [attribution, setAttribution] = useState<string | null>(null);
   const token = useRef(newSessionToken());
   const marker = useRef<MarkerHandle | null>(null);
-  const initRef = useRef({ center: initialPin ?? MOROCCO_VIEW.center, zoom: initialPin ? 16 : MOROCCO_VIEW.zoom });
+  const start = boot ? { lat: boot.lat, lng: boot.lng } : initialPin;
+  const initRef = useRef({ center: start ?? MOROCCO_VIEW.center, zoom: start ? 16 : MOROCCO_VIEW.zoom });
+  const [restored, setRestored] = useState<PinDraft | null>(boot);
+
+  // Épingle en attente : brouillon à jour, fiche marquée, avertissement du navigateur avant de quitter la page
+  useEffect(() => {
+    if (!pending || !pin) return;
+    const id = draftKey ?? 'sans-cle';
+    if (draftKey) writePinDraft(draftKey, { lat: pin.lat, lng: pin.lng, placeId, at: Date.now() });
+    unsaved.add(id);
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      unsaved.delete(id);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [pending, pin, placeId, draftKey]);
 
   // Création de la carte (fournisseur décidé par l'API)
   useEffect(() => {
@@ -162,6 +231,9 @@ export function LocationPicker({ value, onChange, city }: { value?: PinValue; on
     const lat = Math.round(pin.lat * 1e6) / 1e6;
     const lng = Math.round(pin.lng * 1e6) / 1e6;
     setPending(false);
+    setRestored(null);
+    // Confirmée mais pas encore enregistrée : le brouillon reste jusqu'à ce que la fiche rouverte la montre enregistrée
+    if (draftKey) writePinDraft(draftKey, { lat, lng, placeId, at: Date.now() });
     onChange?.({ lat, lng, placeId, locationConfirmed: true });
   };
 
@@ -169,6 +241,8 @@ export function LocationPicker({ value, onChange, city }: { value?: PinValue; on
     setPin(null);
     setPlaceId(null);
     setPending(false);
+    setRestored(null);
+    if (draftKey) writePinDraft(draftKey, null);
     onChange?.({ lat: null, lng: null, placeId: null, locationConfirmed: false });
   };
 
@@ -184,6 +258,14 @@ export function LocationPicker({ value, onChange, city }: { value?: PinValue; on
       />
       {attribution && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Adresses : {attribution}</Typography.Text>}
       {searchError && <Alert type="warning" showIcon title={searchError} />}
+      {restored && (
+        <Alert
+          type="info"
+          showIcon
+          data-testid="pin-draft-restored"
+          title={`Épingle non enregistrée retrouvée (posée le ${new Date(restored.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}) : vérifiez-la puis confirmez la position, ou retirez-la.`}
+        />
+      )}
       <div style={{ position: 'relative', height: 320, borderRadius: 10, overflow: 'hidden', background: '#f0f2f5' }}>
         <div ref={ref} style={{ width: '100%', height: '100%' }} data-map-status={status} role="region" aria-label="Carte : cliquez pour placer l’épingle" />
         {status === 'unavailable' && (
