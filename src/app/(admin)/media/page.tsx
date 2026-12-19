@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { App, Button, Drawer, Form, Input, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -54,6 +55,7 @@ function Categories() {
   const del = useAction((id: string) => api(`/api/admin/media/categories/${id}`, { method: 'DELETE' }), { success: 'Rubrique supprimée', invalidate: [['media-categories']] });
   return (
     <QueryState isPending={cats.isPending} error={cats.error}>
+      <TaxonomyNotice scheme="media.category" />
       <ProTable<MediaCategory>
         rowKey="id"
         search={false}

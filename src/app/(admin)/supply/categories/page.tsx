@@ -3,6 +3,7 @@
 import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProTable } from '@ant-design/pro-components';
 import { App, Button, Typography } from 'antd';
 import { useSupplyCategories, type SupplyCategory } from '@/components/supply/api';
+import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
@@ -46,6 +47,7 @@ export default function SupplyCategories() {
   const parentOf = (id: string) => (cats.data ?? []).find((c) => c.children?.some((k) => k.id === id))?.id ?? null;
   return (
     <PageContainer title="Fournitures — catégories">
+      <TaxonomyNotice scheme="supply.category" />
       <QueryState isPending={cats.isPending} error={cats.error}>
         <ProTable<SupplyCategory>
           rowKey="id"

@@ -14,12 +14,15 @@ import { fmtDateTime } from '@/lib/format';
 const BLOCK_PAGES: { slug: string; name: string; path: string; text: string }[] = [
   { slug: 'accueil', name: 'Accueil', path: '/', text: 'Bandeau avec recherche et tuiles, dernières annonces, grille des rubriques ; ajoutez chiffres, témoignages, FAQ, logos, appels à l’action.' },
   { slug: 'rubrique-finance', name: 'Financement', path: '/finance', text: 'Introduction, étapes, FAQ (balisée pour Google), mention ; le bloc « Contenu de la rubrique » place les simulateurs.' },
+  { slug: 'rubrique-candidats', name: 'Espace candidats', path: '/candidats', text: 'Introduction, étapes (icône selon la position), mention de confidentialité, phrase pour les recruteurs ; le bloc « Contenu de la rubrique » place les deux entrées emploi / stage.' },
+  { slug: 'rubrique-design', name: 'Aménagement', path: '/design', text: 'Bandeau (bouton de demande, lien vers l’annuaire, garanties à droite), étapes, appel aux professionnels ; le bloc « Contenu de la rubrique » place l’annuaire et les inspirations.' },
+  { slug: 'rubrique-build', name: 'Travaux', path: '/build', text: 'Bandeau (bouton de demande, lien vers l’annuaire, garanties à droite), étapes, appel aux entreprises ; le bloc « Contenu de la rubrique » place l’annuaire et les inspirations.' },
 ];
 
 export default function BlockPages() {
   const q = useQuery({ queryKey: ['cms-pages', 'page'], queryFn: async () => (await api<{ items: CmsPageRow[] }>('/api/admin/cms/pages', { query: { type: 'page' } })).items });
   return (
-    <PageContainer title="Pages et blocs" content="Composez ces pages avec des blocs (ajout, ordre, textes) ; « Aperçu » montre le résultat avant d’enregistrer. Les autres textes du site sont dans Libellés et listes.">
+    <PageContainer title="Pages et blocs" content="Composez ces pages avec des blocs (ajout, ordre, textes) ; « Enregistrer le brouillon » ne change pas le site, « Publier » l’applique ; « Aperçu » montre le résultat. Les autres textes du site sont dans Libellés et listes.">
       <QueryState isPending={q.isPending} error={q.error}>
         <Row gutter={[16, 16]}>
           {BLOCK_PAGES.map((bp) => {

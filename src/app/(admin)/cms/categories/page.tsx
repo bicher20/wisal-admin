@@ -1,17 +1,20 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { Alert, App, Form, Button, Card, Col, Descriptions, Empty, Menu, Modal, Row, Select, Space, Tag, Tree, Typography } from 'antd';
+import { Alert, App, Form, Button, Card, Col, Descriptions, Empty, InputNumber, Menu, Modal, Row, Select, Space, Tag, Tree, Typography } from 'antd';
 import type { TreeProps } from 'antd';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useMemo, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
 
-type Scheme = { key: string; rubric: string; label: string; depth: 1 | 2; allowCreate: boolean };
+/** Champ propre à une liste (ex. coefficient de prix des catégories Équipement), enregistré dans `extra`. */
+type ExtraField = { key: string; label: string; type: 'number'; min: number; max: number; step?: number; help?: string };
+type Scheme = { key: string; rubric: string; label: string; depth: 1 | 2; allowCreate: boolean; fields?: ExtraField[] };
 type Overview = { schemes: Scheme[]; dedicated: { rubric: string; label: string; adminPath: string }[]; icons: string[] };
 type Term = {
   id: string;
@@ -29,11 +32,12 @@ type Term = {
   status: 'active' | 'archived';
   locked: boolean;
   mergedIntoId: string | null;
+  extra?: Record<string, unknown>;
   usage: Record<string, number>;
   usageTotal: number;
 };
 type SchemeTree = { scheme: Scheme; items: Term[]; orphans: { code: string; usage: Record<string, number> }[] };
-type TermForm = { labelFr: string; labelAr?: string; description?: string; icon?: string; seoTitle?: string; seoDescription?: string; slug?: string; parentId?: string | null };
+type TermForm = { labelFr: string; labelAr?: string; description?: string; icon?: string; seoTitle?: string; seoDescription?: string; slug?: string; parentId?: string | null; extra?: Record<string, number | null | undefined> };
 
 const usageText = (u: Record<string, number>) =>
   Object.entries(u)
@@ -44,7 +48,8 @@ function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme
   const [form] = Form.useForm<TermForm>();
   const save = useAction(
     (v: TermForm) => {
-      const body = { labelFr: v.labelFr, labelAr: v.labelAr || null, description: v.description || null, icon: v.icon || null, seoTitle: v.seoTitle || null, seoDescription: v.seoDescription || null, ...(v.slug ? { slug: v.slug } : {}) };
+      const extra = scheme.fields?.length ? Object.fromEntries(scheme.fields.map((f) => [f.key, typeof v.extra?.[f.key] === 'number' ? v.extra[f.key] : null])) : undefined;
+      const body = { labelFr: v.labelFr, labelAr: v.labelAr || null, description: v.description || null, icon: v.icon || null, seoTitle: v.seoTitle || null, seoDescription: v.seoDescription || null, ...(v.slug ? { slug: v.slug } : {}), ...(extra ? { extra } : {}) };
       return initial ? api(`/api/admin/taxonomy/terms/${initial.id}`, { method: 'PATCH', body }) : api(`/api/admin/taxonomy/schemes/${scheme.key}/terms`, { body: { ...body, parentId: v.parentId ?? null } });
     },
     { success: 'Catégorie enregistrée', invalidate: [['taxonomy']] },
@@ -59,7 +64,7 @@ function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme
       trigger={trigger}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
-      initialValues={initial ? { ...initial, labelAr: initial.labelAr ?? undefined, description: initial.description ?? undefined, icon: initial.icon ?? undefined, seoTitle: initial.seoTitle ?? undefined, seoDescription: initial.seoDescription ?? undefined } : { parentId: parentId ?? null }}
+      initialValues={initial ? { ...initial, extra: initial.extra as TermForm['extra'], labelAr: initial.labelAr ?? undefined, description: initial.description ?? undefined, icon: initial.icon ?? undefined, seoTitle: initial.seoTitle ?? undefined, seoDescription: initial.seoDescription ?? undefined } : { parentId: parentId ?? null }}
       onFinish={async (v) => {
         await save.mutateAsync(v);
         return true;
@@ -73,6 +78,11 @@ function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme
       <ProFormSelect name="icon" label="Icône (facultative)" allowClear showSearch options={icons.map((i) => ({ value: i, label: i }))} />
       <ProFormText name="seoTitle" label="Titre pour Google" fieldProps={{ maxLength: 70, showCount: true }} />
       <ProFormTextArea name="seoDescription" label="Description pour Google" fieldProps={{ maxLength: 170, showCount: true }} />
+ {(scheme.fields ?? []).map((f) => (
+        <Form.Item key={f.key} name={['extra', f.key]} label={f.label} extra={f.help}>
+          <InputNumber min={f.min} max={f.max} step={f.step ?? 0.1} style={{ width: 200 }} placeholder="Vide : hérité" />
+        </Form.Item>
+      ))}
       <ProFormText name="slug" label="Adresse (slug)" tooltip="Laissez vide pour la générer depuis le libellé." rules={[{ pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/, message: 'Minuscules, chiffres et tirets.' }]} />
       {initial ? (
         <Typography.Text type="secondary">
@@ -221,8 +231,17 @@ function SchemeEditor({ schemeKey, icons }: { schemeKey: string; icons: string[]
 
 /** Contenus > Catégories : catégories et sous-catégories de chaque rubrique, gérées sans code. */
 export default function CategoriesPage() {
+  return (
+    <Suspense>
+      <Categories />
+    </Suspense>
+  );
+}
+
+function Categories() {
   const overview = useQuery({ queryKey: ['taxonomy', 'overview'], queryFn: () => api<Overview>('/api/admin/taxonomy') });
-  const [selected, setSelected] = useState<string>();
+  // Lien direct vers une liste (?liste=equip.category), depuis les écrans de catégories des catalogues
+  const [selected, setSelected] = useState<string | undefined>(useSearchParams().get('liste') ?? undefined);
   const schemes = useMemo(() => overview.data?.schemes ?? [], [overview.data]);
   const current = selected ?? schemes[0]?.key;
   const byRubric = useMemo(() => {
@@ -241,15 +260,17 @@ export default function CategoriesPage() {
               onClick={(e) => setSelected(e.key)}
               items={[...byRubric.entries()].map(([rubric, list]) => ({ type: 'group' as const, key: rubric, label: RUBRICS[rubric] ?? rubric, children: list.map((s) => ({ key: s.key, label: s.label })) }))}
             />
-            <Card size="small" title="Catalogues à table dédiée" style={{ marginTop: 16 }}>
-              <Space orientation="vertical">
-                {(overview.data?.dedicated ?? []).map((d) => (
-                  <Link key={d.rubric} href={d.adminPath}>
-                    {d.label}
-                  </Link>
-                ))}
-              </Space>
-            </Card>
+            {!!overview.data?.dedicated.length && (
+              <Card size="small" title="Catalogues à table dédiée" style={{ marginTop: 16 }}>
+                <Space orientation="vertical">
+                  {overview.data.dedicated.map((d) => (
+                    <Link key={d.rubric} href={d.adminPath}>
+                      {d.label}
+                    </Link>
+                  ))}
+                </Space>
+              </Card>
+            )}
           </Col>
           <Col xs={24} md={17}>{current ? <SchemeEditor key={current} schemeKey={current} icons={overview.data?.icons ?? []} /> : null}</Col>
         </Row>

@@ -51,7 +51,7 @@ const DEFAULTS: Record<string, object> = {
   video: { source: 'youtube', title: '' },
 };
 
-const hrefRule = { pattern: /^(\/|https:\/\/|mailto:|tel:)/, message: 'Lien interne (/…) ou https:// attendu.' };
+const hrefRule = { pattern: /^(\/|https:\/\/|mailto:|tel:|#[a-z0-9-]+$)/, message: 'Lien interne (/…), ancre (#…) ou https:// attendu.' };
 const req = (msg = 'Champ obligatoire.') => ({ required: true, message: msg });
 
 function Items({ name, render, addLabel, max }: { name: (string | number)[]; render: (f: FormListFieldData) => React.ReactNode; addLabel: string; max: number }) {
@@ -87,8 +87,10 @@ function BlockFields({ type, n }: { type: string; n: number }) {
           <Col md={12} span={24}><Form.Item name={[n, 'searchPlaceholder']} label="Exemple dans le champ de recherche"><Input maxLength={80} placeholder="Ville : Casablanca, Rabat…" /></Form.Item></Col>
           <Col md={12} span={24}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton"><Input maxLength={40} /></Form.Item></Col>
           <Col md={12} span={24}><Form.Item name={[n, 'ctaHref']} label="Lien du bouton (ou page de résultats de la recherche)" rules={[hrefRule]}><Input placeholder="/immo" /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'secondaryLabel']} label="Second bouton (facultatif)"><Input maxLength={40} placeholder="Voir les professionnels" /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'secondaryHref']} label="Lien du second bouton" extra="Lien interne, https:// ou ancre de la page (#annuaire)." rules={[hrefRule]}><Input placeholder="#annuaire" /></Form.Item></Col>
           <Col span={24}>
-            <Form.Item name={[n, 'bullets']} label="Arguments sous la recherche (5 au plus)" extra="Tapez un argument puis Entrée.">
+            <Form.Item name={[n, 'bullets']} label="Arguments sous la recherche ou garanties à droite (5 au plus)" extra="Tapez un argument puis Entrée.">
               <Select mode="tags" maxCount={5} open={false} tokenSeparators={[';']} />
             </Form.Item>
           </Col>
@@ -159,7 +161,7 @@ function BlockFields({ type, n }: { type: string; n: number }) {
         <Row gutter={12}>
           <Col span={24}><Form.Item name={[n, 'title']} label="Titre" rules={[req(), { min: 3 }]}><Input maxLength={120} /></Form.Item></Col>
           <Col span={24}><Form.Item name={[n, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
-          <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={40} /></Form.Item></Col>
+          <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={60} /></Form.Item></Col>
           <Col span={12}><Form.Item name={[n, 'ctaHref']} label="Lien" rules={[req(), hrefRule]}><Input /></Form.Item></Col>
         </Row>
       );

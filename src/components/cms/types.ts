@@ -8,6 +8,10 @@ export type CmsPage = CmsPageRow & {
   blocks: Record<string, unknown>[];
   seo: { title?: string; description?: string; ogImage?: string; noindex?: boolean; canonical?: string };
   publishedAt: string | null;
+  /** Brouillon enregistré (non visible sur le site) : appliqué par « Publier ». */
+  draft: Partial<Pick<CmsPage, 'title' | 'slug' | 'excerpt' | 'coverKey' | 'rubric' | 'city' | 'blocks' | 'seo'>> | null;
+  draftUpdatedAt: string | null;
+  draftUpdatedById: string | null;
 };
 export const CMS_STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },

@@ -17,6 +17,7 @@ import { useStaff } from '@/lib/staff';
 /**
  * Menus du site : un lien pointe soit vers une rubrique (son nom, sa description et son adresse suivent la liste
  * « Rubriques » de Libellés et listes), soit vers une adresse libre. Historique et retour à une version précédente.
+ * Brouillon : « Enregistrer le brouillon » garde le menu sans toucher au site, « Publier » l'applique.
  */
 type Link = { rubric?: string; label?: string; href?: string; title?: string; description?: string; children?: Link[] };
 type MenuKey = 'header' | 'header_more' | 'header_actions' | 'footer';
@@ -164,29 +165,65 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
   const [form] = Form.useForm<{ items: FormLink[] }>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
-  const q = useQuery({ queryKey: ['menu', menu.key], queryFn: () => api<{ items: Link[]; exists: boolean; updatedAt: string | null }>(`/api/cms/menus/${menu.key}`) });
+  const q = useQuery({
+    queryKey: ['menu', menu.key],
+    queryFn: () => api<{ items: Link[]; exists: boolean; updatedAt: string | null; draft: Link[] | null; draftUpdatedAt: string | null; draftUpdatedById: string | null }>(`/api/admin/cms/menus/${menu.key}`),
+  });
   const versions = useQuery({ queryKey: ['menu-versions', menu.key], enabled: history, queryFn: async () => (await api<{ items: { version: number; items: Link[]; createdById: string | null; createdAt: string }[] }>(`/api/admin/cms/menus/${menu.key}/versions`)).items });
   useEffect(() => {
-    if (q.data) form.setFieldsValue({ items: toForm(q.data.items) });
+    // Brouillon en cours repris dans le formulaire ; sinon le menu publié
+    if (q.data) form.setFieldsValue({ items: toForm(q.data.draft ?? q.data.items) });
   }, [q.data, form]);
   const inv = [['menu', menu.key], ['menu-versions', menu.key]];
-  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}`, { method: 'PUT', body: { items } }), { success: 'Menu enregistré : visible sur le site', invalidate: inv });
+  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } }), { success: 'Brouillon enregistré : le site n’a pas changé', invalidate: inv });
+  const publish = useAction(
+    async (items: Link[]) => {
+      await api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } });
+      return api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' });
+    },
+    { success: 'Menu publié : visible sur le site', invalidate: inv },
+  );
+  const discard = useAction(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' }), { success: 'Brouillon abandonné', invalidate: inv });
+  const submitPublish = () =>
+    form
+      .validateFields()
+      .then((v) => publish.mutate(fromForm(v.items, menu.nested)))
+      .catch(() => undefined);
   const restore = useAction((v: number) => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
   const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
   return (
     <QueryState isPending={q.isPending} error={q.error}>
       <Space orientation="vertical" style={{ width: '100%' }} size="middle">
         <Alert type="info" showIcon title={menu.help} />
-        {q.data && !q.data.exists && <Alert type="warning" showIcon title="Ce menu n’a jamais été enregistré : le site affiche son menu d’origine." />}
+        {q.data && !q.data.exists && <Alert type="warning" showIcon title="Ce menu n’a jamais été publié : le site affiche son menu d’origine." />}
+        {q.data?.draft && (
+          <Alert
+            type="warning"
+            showIcon
+            title={`Brouillon non publié (${fmtDateTime(q.data.draftUpdatedAt)} · ${staff.name(q.data.draftUpdatedById)}) : le site affiche toujours le menu publié.`}
+            action={
+              <Popconfirm title="Abandonner le brouillon ?" okText="Abandonner" cancelText="Annuler" onConfirm={() => discard.mutateAsync(undefined)}>
+                <Button size="small" danger>
+                  Abandonner
+                </Button>
+              </Popconfirm>
+            }
+          />
+        )}
         <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
           <MenuPreview items={watched} nested={menu.nested} />
         </Card>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(fromForm(v.items, menu.nested))}>
           <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
           <Space style={{ marginTop: 16 }}>
-            <Button type="primary" htmlType="submit" loading={save.isPending}>
-              Enregistrer le menu
+            <Button htmlType="submit" loading={save.isPending}>
+              Enregistrer le brouillon
             </Button>
+            <Popconfirm title="Publier ce menu sur le site ?" okText="Publier" cancelText="Annuler" onConfirm={submitPublish}>
+              <Button type="primary" loading={publish.isPending}>
+                Publier
+              </Button>
+            </Popconfirm>
             <Button icon={<HistoryOutlined />} onClick={() => setHistory(true)}>
               Historique
             </Button>
