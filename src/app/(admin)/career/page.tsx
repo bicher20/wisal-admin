@@ -1,9 +1,11 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Input, Tabs, Tag } from 'antd';
+import { Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
+import { useTrashConfirm } from '@/components/content/shared';
+import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
@@ -13,7 +15,7 @@ import { ExampleTag } from '@/components/example-tag';
 const KINDS: Record<string, string> = { fair: 'Salon / forum', open_day: 'Journée portes ouvertes', congress: 'Congrès / journée scientifique', workshop: 'Atelier', other: 'Autre' };
 const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: { label: 'Brouillon', color: 'default' }, published: { label: 'Publié', color: 'success' }, archived: { label: 'Archivé', color: 'default' } };
 
-type CampusEvent = { id: string; title: string; kind: string; description: string; city: string; venue: string | null; startsAt: string; endsAt: string | null; organizer: string | null; externalUrl: string | null; status: string };
+type CampusEvent = { id: string; title: string; kind: string; description: string; city: string; venue: string | null; startsAt: string; endsAt: string | null; organizer: string | null; externalUrl: string | null; status: string; trashId?: string | null };
 type EventForm = Omit<CampusEvent, 'id' | 'venue' | 'endsAt' | 'organizer' | 'externalUrl'> & { venue?: string; endsAt?: string; organizer?: string; externalUrl?: string };
 
 const clean = (v: EventForm) => {
@@ -53,10 +55,11 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
 }
 
 function CampusEvents() {
-  const { modal } = App.useApp();
   const ref = useRef<ActionType>(null);
   const reload = () => ref.current?.reload();
-  const del = useAction((id: string) => api(`/api/admin/campus/events/${id}`, { method: 'DELETE' }), { success: 'Événement supprimé', onSuccess: reload });
+  const trashConfirm = useTrashConfirm();
+  const del = useAction((v: { id: string; reason?: string }) => api(`/api/admin/campus/events/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: 'Événement mis à la corbeille (restaurable 30 jours)', onSuccess: reload });
+  const restore = useAction((id: string) => api(`/api/admin/campus/events/${id}/restore`, { body: {} }), { success: 'Événement restauré', onSuccess: reload });
   return (
     <ProTable<CampusEvent>
       actionRef={ref}
@@ -72,17 +75,24 @@ function CampusEvents() {
         { title: 'Type', dataIndex: 'kind', width: 190, render: (_, e) => KINDS[e.kind] ?? e.kind },
         { title: 'Ville', dataIndex: 'city', width: 130 },
         { title: 'Début', dataIndex: 'startsAt', width: 150, render: (_, e) => fmtDateTime(e.startsAt) },
-        { title: 'Statut', dataIndex: 'status', width: 110, render: (_, e) => <Tag color={EVENT_STATUS[e.status]?.color}>{EVENT_STATUS[e.status]?.label ?? e.status}</Tag> },
+        { title: 'Statut', dataIndex: 'status', width: 110, render: (_, e) => (e.trashId ? <Tag color="error">Corbeille</Tag> : <Tag color={EVENT_STATUS[e.status]?.color}>{EVENT_STATUS[e.status]?.label ?? e.status}</Tag>) },
         {
           title: '',
           valueType: 'option',
-          width: 160,
-          render: (_, e) => [
-            <EventFormModal key="e" initial={e} trigger={<a>Modifier</a>} onDone={reload} />,
-            <a key="d" onClick={() => modal.confirm({ title: `Supprimer « ${e.title} » ?`, okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(e.id) })}>
-              Supprimer
-            </a>,
-          ],
+          width: 200,
+          render: (_, e) =>
+            e.trashId
+              ? [
+                  <a key="r" onClick={() => restore.mutate(e.id)} data-testid={`event-restore-${e.id}`}>
+                    Restaurer
+                  </a>,
+                ]
+              : [
+                  <EventFormModal key="e" initial={e} trigger={<a>Modifier</a>} onDone={reload} />,
+                  <a key="d" style={{ color: 'var(--ant-color-error)' }} onClick={() => trashConfirm(e.title, null, (reason) => del.mutateAsync({ id: e.id, reason }))} data-testid={`event-trash-${e.id}`}>
+                    Mettre à la corbeille
+                  </a>,
+                ],
         },
       ]}
     />
@@ -126,6 +136,7 @@ export default function CareerAdmin() {
           { key: 'campus-offres', label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
           { key: 'moderation', label: 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
           { key: 'campus', label: 'Événements Campus', children: <CampusEvents /> },
+          { key: 'candidatures', label: 'Candidatures', children: <JobApplications /> },
           {
             key: 'cv',
             label: 'Déblocages de CV',

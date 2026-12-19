@@ -1,10 +1,12 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Dropdown, Input, Space, Tag, Typography } from 'antd';
+import { App, Button, Dropdown, Input, Segmented, Space, Tag, Typography } from 'antd';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useRef } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { ProductForm, type AdminProduct } from '@/components/equip/product-form';
+import { ResaleForm } from '@/components/equip/resale-form';
+import { useTrashConfirm } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtMad } from '@/lib/format';
@@ -18,6 +20,11 @@ function Products() {
   const ref = useRef<ActionType>(null);
   const { modal } = App.useApp();
   const reload = () => ref.current?.reload();
+  const [view, setView] = useState<'exclude' | 'only'>('exclude');
+  const trashConfirm = useTrashConfirm();
+  const trash = useAction((v: { id: string; reason?: string }) => api(`/api/admin/equip/products/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: 'Produit mis à la corbeille (restaurable 30 jours)', onSuccess: reload });
+  const restore = useAction((id: string) => api(`/api/admin/equip/products/${id}/restore`, { body: {} }), { success: 'Produit restauré', onSuccess: reload });
+  const submit = useAction((id: string) => api(`/api/admin/equip/resales/${id}/submit`, { body: {} }), { success: 'Envoyée en vérification', onSuccess: reload });
   const setStatus = useAction((v: { id: string; status: 'draft' | 'published' | 'archived' }) => api(`/api/admin/equip/products/${v.id}/status`, { body: { status: v.status } }), { success: 'Statut mis à jour', onSuccess: reload });
   const verify = useAction((v: { id: string; decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/equip/resales/${v.id}/verify`, { body: { decision: v.decision, reason: v.reason } }), {
     success: (r) => ((r as { status?: string }).status === 'published' ? 'Revente vérifiée et publiée' : 'Revente refusée'),
@@ -45,10 +52,15 @@ function Products() {
       options={{ reload: true, density: false, setting: false }}
       form={{ initialValues: { status: sp.get('statut') ?? undefined } }}
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
-      toolBarRender={() => [<ProductForm key="new" trigger={<Button type="primary">Nouveau produit</Button>} onSaved={reload} />]}
+      params={{ trash: view }}
+      toolBarRender={() => [
+        <Segmented key="v" value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: 'exclude', label: 'Produits' }, { value: 'only', label: 'Corbeille' }]} />,
+        <ResaleForm key="resale" trigger={<Button data-testid="new-resale">Revente au nom d’un praticien</Button>} onSaved={reload} />,
+        <ProductForm key="new" trigger={<Button type="primary">Nouveau produit</Button>} onSaved={reload} />,
+      ]}
       request={async (params) => {
         const p = pageQuery(params);
-        const items = (await api<{ items: AdminProduct[] }>('/api/admin/equip/products', { query: { q: params.q, status: params.status, seller: params.seller, limit: p.limit, offset: p.offset } })).items;
+        const items = (await api<{ items: AdminProduct[] }>('/api/admin/equip/products', { query: { q: params.q, status: params.status, seller: params.seller, trash: view, limit: p.limit, offset: p.offset } })).items;
         return pageResult(items, p.current, p.pageSize);
       }}
       pagination={{ pageSize: 20, showSizeChanger: false }}
@@ -80,6 +92,25 @@ function Products() {
           valueType: 'option',
           width: 260,
           render: (_, p) => {
+            const del = (
+              <a key="t" style={{ color: 'var(--ant-color-error)' }} onClick={() => trashConfirm(p.name, null, (reason) => trash.mutateAsync({ id: p.id, reason }))} data-testid={`trash-${p.id}`}>
+                Corbeille
+              </a>
+            );
+            if (view === 'only')
+              return [
+                <a key="r" onClick={() => restore.mutate(p.id)} data-testid={`restore-${p.id}`}>
+                  Restaurer
+                </a>,
+              ];
+            if (p.sellerType === 'practitioner' && ['draft', 'rejected'].includes(p.status))
+              return [
+                <ProductForm key="e" product={p} trigger={<a>Modifier / photos</a>} onSaved={reload} />,
+                <a key="s" onClick={() => submit.mutate(p.id)}>
+                  Envoyer en vérification
+                </a>,
+                del,
+              ];
             if (p.sellerType === 'practitioner')
               return p.status === 'pending_review'
                 ? [
@@ -90,7 +121,7 @@ function Products() {
                       Refuser
                     </Button>,
                   ]
-                : [p.status === 'published' && <a key="s" href={`${env.NEXT_PUBLIC_SITE_URL}/equip/${p.slug}`} target="_blank" rel="noreferrer">Voir</a>];
+                : [p.status === 'published' && <a key="s" href={`${env.NEXT_PUBLIC_SITE_URL}/equip/${p.slug}`} target="_blank" rel="noreferrer">Voir</a>, del];
             return [
               <ProductForm key="e" product={p} trigger={<a>Modifier</a>} onSaved={reload} />,
               <Dropdown
@@ -106,6 +137,7 @@ function Products() {
               >
                 <a>Statut</a>
               </Dropdown>,
+              del,
             ];
           },
         },

@@ -14,7 +14,8 @@ import {
   type ActionType,
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Image, Space, Table, Tag, Typography, Upload } from 'antd';
+import { App, Button, Descriptions, Drawer, Image, Segmented, Space, Table, Tag, Typography, Upload } from 'antd';
+import { useTrashConfirm } from '@/components/content/shared';
 import { useRef, useState } from 'react';
 import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
@@ -113,7 +114,7 @@ function VariantModal({ productId, initial, trigger, onDone }: { productId: stri
 }
 
 function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
-  const { modal, message } = App.useApp();
+  const { message } = App.useApp();
   const cats = useSupplyCategories();
   const q = useQuery({ queryKey: ['supply-product', id], queryFn: () => api<Product>(`/api/admin/supply/products/${id}`) });
   const refresh = () => {
@@ -121,7 +122,8 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
     onChanged();
   };
   const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp } }), { success: 'Produit enregistré', onSuccess: refresh });
-  const remove = useAction(() => api<{ archived?: boolean }>(`/api/admin/supply/products/${id}`, { method: 'DELETE' }), { success: (r) => (r?.archived ? 'Produit archivé (déjà commandé)' : 'Produit supprimé'), onSuccess: () => { onChanged(); onClose(); } });
+  const remove = useAction((reason?: string) => api<{ orders?: number }>(`/api/admin/supply/products/${id}`, { method: 'DELETE', body: reason ? { reason } : {} }), { success: 'Produit mis à la corbeille (restaurable 30 jours)', onSuccess: () => { onChanged(); onClose(); } });
+  const trashConfirm = useTrashConfirm();
   const delImage = useAction((imageId: string) => api(`/api/admin/supply/products/${id}/images/${imageId}`, { method: 'DELETE' }), { success: 'Photo retirée', onSuccess: refresh });
   const upload = async (files: File[]) => {
     const form = new FormData();
@@ -179,8 +181,8 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
                 Voir sur la boutique
               </a>
             )}
-            <Button danger onClick={() => modal.confirm({ title: `Supprimer « ${p.name} » ?`, content: 'Un produit déjà commandé est archivé au lieu d’être supprimé.', okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => remove.mutateAsync() })}>
-              Supprimer
+            <Button danger onClick={() => trashConfirm(p.name, 'Un produit déjà commandé n’est jamais effacé définitivement (historique des commandes).', (reason) => remove.mutateAsync(reason))} data-testid="supply-trash">
+              Mettre à la corbeille
             </Button>
           </Space>
           <div>
@@ -238,6 +240,8 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
 export default function SupplyProducts() {
   const ref = useRef<ActionType>(null);
   const [open, setOpen] = useState<Product | null>(null);
+  const [view, setView] = useState<'exclude' | 'only'>('exclude');
+  const restore = useAction((id: string) => api(`/api/admin/supply/products/${id}/restore`, { body: {} }), { success: 'Produit restauré', onSuccess: () => ref.current?.reload() });
   const cats = useSupplyCategories();
   const catName = (id: string | null) => categoryOptions(cats.data).find((c) => c.value === id)?.label ?? '—';
   return (
@@ -247,15 +251,20 @@ export default function SupplyProducts() {
         rowKey="id"
         search={false}
         options={{ reload: true, density: false, setting: false }}
-        toolBarRender={() => [<NewProduct key="n" onDone={() => ref.current?.reload()} />]}
+        params={{ trash: view }}
+        toolBarRender={() => [
+          <Segmented key="v" value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: 'exclude', label: 'Produits' }, { value: 'only', label: 'Corbeille' }]} />,
+          <NewProduct key="n" onDone={() => ref.current?.reload()} />,
+        ]}
         request={async (params) => {
           const page = params.current ?? 1;
-          const items = (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page } })).items;
+          const items = (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page, trash: view } })).items;
           return { data: items, success: true, total: (page - 1) * 50 + items.length + (items.length === 50 ? 1 : 0) };
         }}
         pagination={{ pageSize: 50, showSizeChanger: false }}
-        onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
+        onRow={(p) => ({ onClick: () => view === 'exclude' && setOpen(p), style: { cursor: view === 'exclude' ? 'pointer' : 'default' } })}
         columns={[
+          ...(view === 'only' ? [{ title: '', key: 'restore', width: 110, render: (_: unknown, p: Product) => <a onClick={() => restore.mutate(p.id)} data-testid={`supply-restore-${p.id}`}>Restaurer</a> }] : []),
           { title: 'Produit', dataIndex: 'name', ellipsis: true, render: (_, p) => <Space><a>{p.name}</a>{p.featured && <Tag color="blue">Mis en avant</Tag>}<ExampleTag row={p} /></Space> },
           { title: 'Marque', dataIndex: 'brand', width: 140 },
           { title: 'Catégorie', dataIndex: 'categoryId', width: 200, render: (_, p) => catName(p.categoryId) },

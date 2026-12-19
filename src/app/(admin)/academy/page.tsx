@@ -12,6 +12,7 @@ import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { pageQuery, pageResult } from '@/lib/table';
 import { ExampleTag } from '@/components/example-tag';
+import { AcademyRegistrations } from '@/components/ops/ops-tables';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   pending_review: { label: 'À modérer', color: 'gold' },
@@ -230,6 +231,7 @@ export default function AcademyAdmin() {
           { key: 'toutes', label: 'Toutes les formations', children: <ContentCourses /> },
           { key: 'formations', label: 'À modérer', children: <Courses /> },
           { key: 'sessions', label: 'Sessions', children: <AllSessions /> },
+          { key: 'inscriptions', label: 'Inscriptions', children: <AcademyRegistrations /> },
         ]}
       />
     </PageContainer>
