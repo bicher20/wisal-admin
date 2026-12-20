@@ -15,7 +15,7 @@ import {
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Image, Segmented, Space, Table, Tag, Typography, Upload } from 'antd';
-import { useTrashConfirm } from '@/components/content/shared';
+import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { useRef, useState } from 'react';
 import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
@@ -122,7 +122,8 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
     onChanged();
   };
   const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp } }), { success: 'Produit enregistré', onSuccess: refresh });
-  const remove = useAction((reason?: string) => api<{ orders?: number }>(`/api/admin/supply/products/${id}`, { method: 'DELETE', body: reason ? { reason } : {} }), { success: 'Produit mis à la corbeille (restaurable 30 jours)', onSuccess: () => { onChanged(); onClose(); } });
+  const trashDays = useTrashDays();
+  const remove = useAction((reason?: string) => api<{ orders?: number }>(`/api/admin/supply/products/${id}`, { method: 'DELETE', body: reason ? { reason } : {} }), { success: `Produit mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: () => { onChanged(); onClose(); } });
   const trashConfirm = useTrashConfirm();
   const delImage = useAction((imageId: string) => api(`/api/admin/supply/products/${id}/images/${imageId}`, { method: 'DELETE' }), { success: 'Photo retirée', onSuccess: refresh });
   const upload = async (files: File[]) => {

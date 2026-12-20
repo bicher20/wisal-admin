@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { env } from '@/lib/env';
-import { ExportButton, explain, History, OwnerSelect, TrashTag, useBulk, useTrashConfirm } from './shared';
+import { ExportButton, explain, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, useTrashDays } from './shared';
 
 type Meta = { designServices: Record<string, string>; buildTrades: Record<string, string>; priceUnits: Record<string, string> };
 type Pro = {
@@ -223,6 +223,7 @@ function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
 function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
   const { modal } = App.useApp();
   const trashConfirm = useTrashConfirm();
+  const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
   const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/pros/${p.id}/status`, { body: v }), { success: (r) => `Statut : ${PRO_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/pros/${p.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Fiche mise à la corbeille', onSuccess: onChange });
@@ -267,7 +268,7 @@ function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
             Retirer de l’annuaire
           </Button>
         )}
-        <Button danger loading={trash.isPending} onClick={() => trashConfirm(p.organizationName, p.forwards ? `Conservée pendant 30 jours : ${p.forwards} demande(s) transmise(s) (jamais effacées).` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
+        <Button danger loading={trash.isPending} onClick={() => trashConfirm(p.organizationName, p.forwards ? `Conservée pendant ${trashDuration(trashDays)} : ${p.forwards} demande(s) transmise(s) (jamais effacées).` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
           Mettre à la corbeille
         </Button>
       </Space>

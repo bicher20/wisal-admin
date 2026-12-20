@@ -9,7 +9,7 @@ import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { hasUnconfirmedPin } from '@/components/geo/location-picker';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
-import { explain, SelectedBar, useCsvDownload } from './shared';
+import { explain, SelectedBar, trashDuration, useCsvDownload, useTrashDays } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 const STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'expired', 'archived'] as const;
@@ -46,6 +46,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
     });
   };
   const [selected, setSelected] = useState<string[]>([]);
+  const trashDays = useTrashDays();
   const [busy, setBusy] = useState(false);
   const filters = { rubric, status, transaction, category, experienceLevel: level, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
@@ -53,7 +54,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
   const bulk = (action: BulkAction) =>
     modal.confirm({
       title: `${BULK_LABEL[action]} ${selected.length} annonce(s) ?`,
-      content: action === 'trash' ? 'Retirées du site, restaurables 30 jours depuis la corbeille.' : action === 'publish' ? 'Les annonces sans photo (Immobilier, Cession) ne seront pas publiées.' : undefined,
+      content: action === 'trash' ? `Retirées du site, restaurables pendant ${trashDuration(trashDays)} depuis la corbeille.` : action === 'publish' ? 'Les annonces sans photo (Immobilier, Cession) ne seront pas publiées.' : undefined,
       okText: BULK_LABEL[action],
       cancelText: 'Annuler',
       okButtonProps: { danger: action === 'trash' },

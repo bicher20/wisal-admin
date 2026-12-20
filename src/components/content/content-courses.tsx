@@ -9,7 +9,7 @@ import { publicUrl } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
-import { explain, History, SelectedBar, useCsvDownload, useTrashConfirm } from './shared';
+import { explain, History, SelectedBar, trashDuration, useCsvDownload, useTrashConfirm, useTrashDays } from './shared';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
@@ -238,6 +238,7 @@ function Sessions({ c, onChange }: { c: CourseDetail; onChange: () => void }) {
 function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void }) {
   const { modal } = App.useApp();
   const trashConfirm = useTrashConfirm();
+  const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
   const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/courses/${c.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Formation mise à la corbeille', onSuccess: onChange });
@@ -271,7 +272,7 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
           </Button>
         )}
         {c.status !== 'archived' && <Button onClick={() => modal.confirm({ title: 'Archiver cette formation ?', okText: 'Archiver', cancelText: 'Annuler', onOk: () => act.mutateAsync({ action: 'archive' }) })}>Archiver</Button>}
-        <Button danger onClick={() => trashConfirm(c.title, c.impact.registrations ? `${c.impact.registrations} inscription(s) conservée(s) pendant 30 jours.` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
+        <Button danger onClick={() => trashConfirm(c.title, c.impact.registrations ? `${c.impact.registrations} inscription(s) conservée(s) pendant ${trashDuration(trashDays)}.` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
           Mettre à la corbeille
         </Button>
       </Space>

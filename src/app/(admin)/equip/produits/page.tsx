@@ -6,7 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { ProductForm, type AdminProduct } from '@/components/equip/product-form';
 import { ResaleForm } from '@/components/equip/resale-form';
-import { useTrashConfirm } from '@/components/content/shared';
+import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtMad } from '@/lib/format';
@@ -22,7 +22,8 @@ function Products() {
   const reload = () => ref.current?.reload();
   const [view, setView] = useState<'exclude' | 'only'>('exclude');
   const trashConfirm = useTrashConfirm();
-  const trash = useAction((v: { id: string; reason?: string }) => api(`/api/admin/equip/products/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: 'Produit mis à la corbeille (restaurable 30 jours)', onSuccess: reload });
+  const trashDays = useTrashDays();
+  const trash = useAction((v: { id: string; reason?: string }) => api(`/api/admin/equip/products/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: `Produit mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: reload });
   const restore = useAction((id: string) => api(`/api/admin/equip/products/${id}/restore`, { body: {} }), { success: 'Produit restauré', onSuccess: reload });
   const submit = useAction((id: string) => api(`/api/admin/equip/resales/${id}/submit`, { body: {} }), { success: 'Envoyée en vérification', onSuccess: reload });
   const setStatus = useAction((v: { id: string; status: 'draft' | 'published' | 'archived' }) => api(`/api/admin/equip/products/${v.id}/status`, { body: { status: v.status } }), { success: 'Statut mis à jour', onSuccess: reload });

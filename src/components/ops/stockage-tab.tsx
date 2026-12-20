@@ -107,6 +107,8 @@ export function StockageTab({ s }: { s: Settings }) {
   const limits = s['storage.limits'] as { imageMb: number; documentMb: number; cvMb: number; labFileMb: number; videoMb: number };
   const docs = s['storage.documents'] as { compressPdf: boolean; pdfImageMaxPx: number; pdfJpegQuality: number; optimizeImages: boolean; compress3d: boolean; dedupe: boolean };
   const ret = s['storage.retention'] as { cvApplicationMonths: number; tempHours: number; unusedMediaDays: number };
+  const trashDays = (s['trash.retentionDays'] as number | undefined) ?? 30;
+  const auditMonths = (s['audit.retentionMonths'] as number | undefined) ?? 60;
   return (
     <>
       <UsageCard />
@@ -148,7 +150,7 @@ export function StockageTab({ s }: { s: Settings }) {
         <Col xs={24} lg={12}>
           <Card title="Conservation" style={{ marginBottom: 16 }}>
             <Typography.Paragraph type="secondary">
-              Appliqué chaque lundi par le ménage du stockage (mode quarantaine ou rapport : écran <Link href="/automatisations">Automatisations</Link>). Les contenus mis à la corbeille sont effacés, fichiers compris, après 30 jours.
+              Appliqué chaque lundi par le ménage du stockage (mode quarantaine ou rapport : écran <Link href="/automatisations">Automatisations</Link>). Les contenus mis à la corbeille sont effacés, fichiers compris, après {trashDays} jours (réglage ci-dessous).
             </Typography.Paragraph>
             <ProForm submitter={submitter} initialValues={ret} onFinish={(v) => save('storage.retention', { cvApplicationMonths: v.cvApplicationMonths, tempHours: v.tempHours, unusedMediaDays: v.unusedMediaDays })}>
               <ProFormDigit
@@ -162,6 +164,34 @@ export function StockageTab({ s }: { s: Settings }) {
               />
               <ProFormDigit name="unusedMediaDays" label="Médias inutilisés de la médiathèque : effacer après (jours)" min={0} max={365} extra="0 = jamais (ménage manuel depuis la médiathèque)." rules={[{ required: true }]} width="xs" />
               <ProFormDigit name="tempHours" label="Fichiers temporaires abandonnés : effacer après (heures)" min={1} max={168} rules={[{ required: true }]} width="xs" />
+            </ProForm>
+          </Card>
+        </Col>
+        <Col xs={24} lg={12}>
+          <Card title="Corbeille et journal d’audit" style={{ marginBottom: 16 }}>
+            <ProForm
+              submitter={submitter}
+              initialValues={{ trashDays, auditMonths }}
+              onFinish={async (v) => (await save('trash.retentionDays', v.trashDays)) && (await save('audit.retentionMonths', v.auditMonths))}
+            >
+              <ProFormDigit
+                name="trashDays"
+                label="Corbeille : contenus restaurables pendant (jours)"
+                min={7}
+                max={365}
+                extra="S’applique aux contenus supprimés après l’enregistrement ; un contenu déjà dans la corbeille garde sa date d’effacement."
+                rules={[{ required: true }]}
+                width="xs"
+              />
+              <ProFormDigit
+                name="auditMonths"
+                label="Journal d’audit : conserver (mois)"
+                min={12}
+                max={120}
+                extra="60 mois = 5 ans. Au-delà, les lignes sont effacées chaque nuit ; le journal ne peut être ni modifié ni effacé autrement."
+                rules={[{ required: true }]}
+                width="xs"
+              />
             </ProForm>
           </Card>
         </Col>
