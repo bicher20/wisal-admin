@@ -102,7 +102,7 @@ function LeadsTable() {
       actionRef={ref}
       rowKey="id"
       columns={columns}
-      form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined } }}
+      form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined, assignee: sp.get('assignee') ?? undefined } }}
       request={async (params) => {
         const p = pageQuery(params);
         const f = { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined };
