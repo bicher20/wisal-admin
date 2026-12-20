@@ -6,6 +6,7 @@ import { App, Card, Col, Row, Tabs, Typography } from 'antd';
 import { QueryState } from '@/components/query-state';
 import { api, errorMessage } from '@/lib/api';
 import { LEAD_RUBRICS } from '@/lib/labels';
+import { StockageTab } from '@/components/ops/stockage-tab';
 
 type Settings = Record<string, unknown>;
 const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercredi'], ['4', 'Jeudi'], ['5', 'Vendredi'], ['6', 'Samedi'], ['7', 'Dimanche']];
@@ -354,6 +355,7 @@ export default function SettingsPage() {
               { key: 'career', label: 'Emploi', children: <CareerTab s={s} /> },
               { key: 'cartes', label: 'Cartes', children: <MapsTab s={s} /> },
               ...(s['emails.retentionMonths'] !== undefined ? [{ key: 'emails', label: 'E-mails', children: <EmailsTab s={s} /> }] : []),
+              ...(s['storage.limits'] !== undefined ? [{ key: 'stockage', label: 'Stockage', children: <StockageTab s={s} /> }] : []),
             ]}
           />
         )}
