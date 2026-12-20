@@ -95,12 +95,22 @@ function BlockFields({ type, n }: { type: string; n: number }) {
             </Form.Item>
           </Col>
           <Col span={24}>
-            <Form.Item name={[n, 'tiles']} label="Tuiles de rubriques à droite (4 au plus)" extra="Nom et description suivent la liste « Rubriques » (Libellés et listes).">
+            <Form.Item name={[n, 'tiles']} label="Rubriques (4 au plus)" extra="Avec la recherche : choix proposés dans « Je cherche » (Immobilier, Cession, Emploi, Formation, Laboratoires). Sans recherche : tuiles à droite du titre. Nom et description suivent la liste « Rubriques » (Libellés et listes).">
               <Select mode="multiple" maxCount={4} options={RUBRIC_OPTIONS} />
             </Form.Item>
           </Col>
-          <Col md={12} span={24}><Form.Item name={[n, 'image']} label="Image (si aucune tuile)"><MediaInput /></Form.Item></Col>
-          <Col md={12} span={24}><Form.Item name={[n, 'video']} label="Vidéo de fond (si aucune tuile)" extra="Muette, en boucle ; l’affiche la remplace si le visiteur réduit les animations."><MediaInput kind="video" /></Form.Item></Col>
+          <Col span={24}>
+            <Form.Item label="Raccourcis en pastilles sous la recherche (6 au plus)">
+              <Items name={[n, 'links']} max={6} addLabel="Ajouter un raccourci" render={(f) => (
+                <Row gutter={8}>
+                  <Col md={12} span={24}><Form.Item name={[f.name, 'label']} label="Texte" rules={[req(), { min: 2 }]}><Input maxLength={40} placeholder="Cabinets à reprendre" /></Form.Item></Col>
+                  <Col md={12} span={24}><Form.Item name={[f.name, 'href']} label="Lien" rules={[req(), hrefRule]}><Input placeholder="/transfer" /></Form.Item></Col>
+                </Row>
+              )} />
+            </Form.Item>
+          </Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'image']} label="Image (photo du bandeau)" extra="Sans image : illustration par défaut du site."><MediaInput /></Form.Item></Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'video']} label="Vidéo de fond (à la place de l’image)" extra="Muette, en boucle ; l’affiche la remplace si le visiteur réduit les animations."><MediaInput kind="video" /></Form.Item></Col>
         </Row>
       );
     case 'rich_text':
@@ -163,6 +173,12 @@ function BlockFields({ type, n }: { type: string; n: number }) {
           <Col span={24}><Form.Item name={[n, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
           <Col span={12}><Form.Item name={[n, 'ctaLabel']} label="Texte du bouton" rules={[req(), { min: 2 }]}><Input maxLength={60} /></Form.Item></Col>
           <Col span={12}><Form.Item name={[n, 'ctaHref']} label="Lien" rules={[req(), hrefRule]}><Input /></Form.Item></Col>
+          <Col md={12} span={24}>
+            <Form.Item name={[n, 'tone']} label="Style">
+              <Select options={[{ value: 'soft', label: 'Sarcelle clair' }, { value: 'navy', label: 'Marine avec image' }]} />
+            </Form.Item>
+          </Col>
+          <Col md={12} span={24}><Form.Item name={[n, 'image']} label="Image (style marine)" extra="Sans image : illustration par défaut du site."><MediaInput /></Form.Item></Col>
         </Row>
       );
     case 'listings':
@@ -175,6 +191,8 @@ function BlockFields({ type, n }: { type: string; n: number }) {
           <Col md={8} span={12}><Form.Item name={[n, 'moreLabel']} label="Texte du lien « tout voir »"><Input maxLength={40} /></Form.Item></Col>
           <Col md={8} span={12}><Form.Item name={[n, 'moreHref']} label="Lien « tout voir »" rules={[hrefRule]}><Input placeholder="/immo" /></Form.Item></Col>
           <Col md={8} span={24}><Form.Item name={[n, 'emptyText']} label="Texte si aucune annonce"><Input maxLength={200} /></Form.Item></Col>
+          <Col md={16} span={24}><Form.Item name={[n, 'text']} label="Phrase sous le titre"><Input maxLength={200} /></Form.Item></Col>
+          <Col md={8} span={24}><Form.Item name={[n, 'featured']} label="Seulement « À la une »" valuePropName="checked" extra="Annonces mises en avant, en grandes photos ; bloc masqué s’il n’y en a aucune."><Switch /></Form.Item></Col>
         </Row>
       );
     case 'image':
@@ -208,6 +226,7 @@ function BlockFields({ type, n }: { type: string; n: number }) {
       return (
         <>
           <Form.Item name={[n, 'title']} label="Titre (facultatif)"><Input maxLength={120} /></Form.Item>
+          <Form.Item name={[n, 'text']} label="Phrase sous le titre (facultatif)" extra="Le nombre de contenus publiés s’affiche sous chaque rubrique (masqué s’il n’y en a aucun)."><Input maxLength={200} /></Form.Item>
           <Items name={[n, 'items']} max={12} addLabel="Ajouter une rubrique" render={(f) => (
             <Row gutter={8}>
               <Col md={14} span={24}><Form.Item name={[f.name, 'rubric']} label="Rubrique" rules={[req()]}><Select options={RUBRIC_OPTIONS} /></Form.Item></Col>

@@ -4,16 +4,13 @@ import { connection } from 'next/server';
 import localFont from 'next/font/local';
 import { Providers } from '@/components/providers';
 import './globals.css';
+import { BRAND } from '@/lib/brand';
 
-const figtree = localFont({
-  variable: '--font-figtree',
+// Inter (texte) et Lexend (titres), auto-hébergées : mêmes polices que le site (refonte du 20/12/2026)
+const inter = localFont({
+  variable: '--font-inter',
   display: 'swap',
-  src: [
-    { path: '../fonts/figtree-latin-400-normal.woff2', weight: '400' },
-    { path: '../fonts/figtree-latin-500-normal.woff2', weight: '500' },
-    { path: '../fonts/figtree-latin-600-normal.woff2', weight: '600' },
-    { path: '../fonts/figtree-latin-700-normal.woff2', weight: '700' },
-  ],
+  src: [{ path: '../fonts/inter-latin-wght-normal.woff2', weight: '100 900' }],
 });
 // Lexend : police du logo Wisal.ma, pour les titres
 const lexend = localFont({
@@ -29,13 +26,13 @@ export const metadata: Metadata = {
   title: { default: 'Wisal.ma — Administration', template: '%s — Admin Wisal.ma' },
   robots: { index: false, follow: false },
 };
-export const viewport: Viewport = { themeColor: '#054a87' };
+export const viewport: Viewport = { themeColor: BRAND.page };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Rendu à la demande : nécessaire pour que Next.js applique le nonce de la CSP (src/proxy.ts) à ses scripts
   await connection();
   return (
-    <html lang="fr" className={`${figtree.variable} ${lexend.variable}`}>
+    <html lang="fr" className={`${inter.variable} ${lexend.variable}`}>
       <body>
         <AntdRegistry>
           <Providers>{children}</Providers>

@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { svgPaths, type AreaGeometry } from '@/lib/rubrics';
+import { BRAND } from '@/lib/brand';
 
 /**
  * Aperçu léger d'un ou plusieurs quartiers (SVG, sans fond de carte ni clé d'API) :
@@ -17,7 +18,7 @@ export function AreaPreview({ highlight, others = [], width = 520, height = 360,
           <title>{o.name}</title>
         </path>
       ))}
-      {highlight && <path d={paths.at(-1)} fill="#054A87" fillOpacity={0.28} stroke="#054A87" strokeWidth={2} fillRule="evenodd" />}
+      {highlight && <path d={paths.at(-1)} fill={BRAND.accent} fillOpacity={0.28} stroke={BRAND.accent} strokeWidth={2} fillRule="evenodd" />}
     </svg>
   );
 }

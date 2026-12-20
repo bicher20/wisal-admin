@@ -12,6 +12,7 @@ import { useAction } from '@/lib/hooks';
 import { ACCOUNT_TYPES } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { Conversation, Message } from '@/lib/types';
+import { BRAND } from '@/lib/brand';
 
 type Row = { c: Conversation; user: { id: string; firstName: string; lastName: string; email: string; accountType: string } };
 type Filter = 'open' | 'unread' | 'mine' | 'unassigned' | 'closed';
@@ -60,7 +61,7 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
     >
       <div style={{ maxHeight: '55dvh', minHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }} aria-live="polite">
         {(q.data?.messages ?? []).map((m) => (
-          <div key={m.id} className="chat-bubble" style={{ alignSelf: m.fromStaff ? 'flex-end' : 'flex-start', background: m.fromStaff ? '#054a87' : '#eef3f8', color: m.fromStaff ? '#fff' : '#0e2238' }}>
+          <div key={m.id} className="chat-bubble" style={{ alignSelf: m.fromStaff ? 'flex-end' : 'flex-start', background: m.fromStaff ? BRAND.accent : BRAND.field, color: m.fromStaff ? BRAND.white : BRAND.ink }}>
             <div style={{ fontSize: 11, opacity: 0.8, marginBottom: 2 }}>
               {m.fromStaff ? staff.name(m.authorId) : `${row.user.firstName}`} · {fmtDateTime(m.createdAt)}
             </div>
@@ -113,7 +114,7 @@ export default function ChatInbox() {
               dataSource={list.data ?? []}
               locale={{ emptyText: <Empty description="Aucune conversation" /> }}
               renderItem={(r) => (
-                <List.Item onClick={() => setSelected(r.c.id)} style={{ cursor: 'pointer', padding: '12px 16px', background: r.c.id === selected ? '#e6f0f8' : undefined }}>
+                <List.Item onClick={() => setSelected(r.c.id)} style={{ cursor: 'pointer', padding: '12px 16px', background: r.c.id === selected ? BRAND.accentSoft : undefined }}>
                   <List.Item.Meta
                     title={
                       <Space>

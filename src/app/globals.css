@@ -1,16 +1,25 @@
+/* Charte Wisal (refonte du 20/12/2026) : mêmes valeurs que src/lib/brand.ts et que les jetons du site */
+:root {
+  --wisal-navy: #02315f;
+  --wisal-accent: #067c77;
+  --wisal-page: #ffffff;
+  --wisal-field: #f5f7fa;
+  --wisal-ink: #1f2a37;
+  --wisal-muted: #5b6472;
+}
 html,
 body {
   margin: 0;
-  background: #f4f7fb;
-  color: #0e2238;
-  font-family: var(--font-figtree), system-ui, sans-serif;
+  background: var(--wisal-page);
+  color: var(--wisal-ink);
+  font-family: var(--font-inter), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 * {
   box-sizing: border-box;
 }
 :focus-visible {
-  outline: 2px solid #054a87;
+  outline: 2px solid var(--wisal-accent);
   outline-offset: 2px;
 }
 /* Colonne kanban du CRM */
@@ -25,13 +34,13 @@ body {
   max-width: 100%;
 }
 .kanban-col {
-  background: #eef3f8;
+  background: var(--wisal-field);
   border-radius: 12px;
   padding: 8px;
   min-height: 300px;
 }
 .kanban-col.over {
-  outline: 2px dashed #054a87;
+  outline: 2px dashed var(--wisal-accent);
 }
 .tiptap-editor {
   border: 1px solid #d9d9d9;
@@ -62,7 +71,7 @@ h4,
 .ant-pro-page-container-warp-page-header .ant-page-header-heading-title,
 .ant-card-head-title,
 .ant-modal-title {
-  font-family: var(--font-lexend), var(--font-figtree), system-ui, sans-serif;
+  font-family: var(--font-lexend), var(--font-inter), system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
 
@@ -136,4 +145,35 @@ h4,
   .ant-pro-global-header-header-actions-avatar > div > span:not(.ant-avatar) {
     display: none;
   }
+}
+
+/* Titres en Lexend, marine */
+h1,
+h2,
+h3,
+.ant-typography h1,
+.ant-typography h2,
+.ant-typography h3,
+h1.ant-typography,
+h2.ant-typography,
+h3.ant-typography,
+h4.ant-typography {
+  font-family: var(--font-lexend), var(--font-inter), sans-serif;
+  letter-spacing: -0.01em;
+}
+/* Mention « (facultatif) » des champs non obligatoires (thème antd : requiredMark) */
+.optional-mark {
+  font-weight: 400;
+  color: var(--wisal-muted);
+}
+/* Petits écrans : les rangées d'actions et d'étiquettes passent à la ligne (boutons en pilule un peu plus larges) */
+@media (max-width: 640px) {
+  .ant-space-horizontal {
+    flex-wrap: wrap;
+  }
+}
+/* Étiquettes longues (ex. « Description : aucune… ») : retour à la ligne plutôt qu'un débordement (Inter est plus large) */
+.ant-tag {
+  white-space: normal;
+  max-width: 100%;
 }

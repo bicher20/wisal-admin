@@ -7,6 +7,7 @@ import type { AddressSuggestion, LatLng, PlaceDetails } from '@/lib/geo/types';
 import { reportGoogleMapLoad, resolveMapKind, tilesBase, useProviderConfig } from '@/lib/maps/provider';
 import { MOROCCO_VIEW, type MapAdapter, type MarkerHandle, type ProviderConfig } from '@/lib/maps/types';
 import { env } from '@/lib/env';
+import { BRAND } from '@/lib/brand';
 
 /** Valeur gérée par le formulaire : position CONFIRMÉE par l'équipe (avec l'annonceur) et place_id Google éventuel. */
 export type PinValue = { lat?: number | null; lng?: number | null; placeId?: string | null; locationConfirmed?: boolean };
@@ -32,7 +33,7 @@ function pinElement() {
   el.dataset.pin = 'true';
   el.title = 'Position (déplaçable)';
   el.style.cursor = 'grab';
-  el.innerHTML = '<span style="display:block;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg) translate(-2px,2px);background:#054A87;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)"></span>';
+  el.innerHTML = `<span style="display:block;width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg) translate(-2px,2px);background:${BRAND.accent};border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)"></span>`;
   return el;
 }
 

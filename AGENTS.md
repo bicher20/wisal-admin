@@ -26,7 +26,7 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 - Next.js 16 (App Router, rendu côté navigateur derrière la connexion), React 19, TypeScript strict, TanStack Query.
 - Éditeur de texte riche : **Tiptap** (balises limitées à la liste blanche de l'API, HTML nettoyé côté API).
 - Glisser-déposer du pipeline CRM : `@dnd-kit/core`.
-- Thème = **charte du client** (logo Wisal.ma) : bleu royal `#054A87` (principal), marine `#02315F` (titres), sarcelle `#027373` (succès) ; logos SVG officiels dans `public/brand/` (source : `wisal-backend/docs/design/charte/`) ; titres en Lexend, texte en Figtree, polices auto-hébergées (`src/fonts`) ; rayon 10 px. Aucune couleur en dur hors du thème (`src/components/providers.tsx`) et de `globals.css`.
+- Thème = **charte Wisal** (refonte visuelle du 20/12/2026, mêmes jetons que le site) : fond blanc (choix de Marouane), titres marine `#02315F`, sarcelle foncé `#067C77` pour les actions et liens, champs gris très clair `#F5F7FA` à bordure fine `#E3E8EF` aux coins arrondis, boutons en pilule, ombres douces ; titres en Lexend, texte en Inter, polices auto-hébergées (`src/fonts`). Valeurs définies une seule fois dans `src/lib/brand.ts` (thème antd de `src/components/providers.tsx`) et `globals.css` : aucune couleur en dur ailleurs. Plus d'astérisques : `requiredMark` du thème ajoute « (facultatif) » aux champs non obligatoires. Logos SVG officiels dans `public/brand/`.
 - Même version de Next que `wisal-front`.
 
 ## Organisation du code
