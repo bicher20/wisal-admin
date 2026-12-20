@@ -21,6 +21,8 @@ body {
   gap: 12px;
   overflow-x: auto;
   padding-bottom: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 .kanban-col {
   background: #eef3f8;
@@ -62,4 +64,76 @@ h4,
 .ant-modal-title {
   font-family: var(--font-lexend), var(--font-figtree), system-ui, sans-serif;
   letter-spacing: -0.01em;
+}
+
+/*
+ * Mobile et tablette (« actions courantes » utilisables sur téléphone) : les tableaux défilent à l'intérieur de leur
+ * carte au lieu d'élargir toute la page (débordement horizontal de 400 à 700 px constaté à 390 px).
+ */
+/* La zone de contenu ne s'élargit jamais au-delà de l'écran (ses enfants défilent à l'intérieur) */
+.ant-pro-layout .ant-pro-layout-content,
+.ant-pro-page-container-children-container,
+.ant-pro-layout-container {
+  min-width: 0;
+}
+.ant-pro-layout-bg-list {
+  max-width: 100vw;
+  overflow: hidden;
+}
+@media (max-width: 991px) {
+  .ant-table-wrapper .ant-table-container,
+  .ant-table-wrapper .ant-table-content,
+  .ant-table-wrapper .ant-table-body {
+    overflow-x: auto;
+  }
+  /* colonnes à la taille de leur contenu (le titre à points de suspension ne s'écrase plus à 0 px), le tableau défile */
+  .ant-table-wrapper table {
+    table-layout: auto !important;
+    min-width: 100%;
+  }
+  .ant-table-wrapper .ant-table-cell-ellipsis {
+    max-width: 240px;
+    min-width: 160px;
+  }
+  .ant-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .ant-table-wrapper,
+  .ant-pro-table,
+  .ant-pro-card {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .ant-pro-table-list-toolbar-right .ant-space,
+  .ant-page-header-heading-extra,
+  .ant-page-header-heading-extra .ant-space {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  /* barres d'outils des tableaux (export, recherche, filtres) : retour à la ligne au lieu de déborder */
+  .ant-pro-table-list-toolbar-container,
+  .ant-pro-table-list-toolbar-right,
+  .ant-pro-table-list-toolbar-left {
+    flex-wrap: wrap !important;
+    max-width: 100%;
+    gap: 8px;
+    height: auto;
+  }
+  .ant-pro-table-list-toolbar-right {
+    justify-content: flex-start;
+  }
+  .ant-pro-table-list-toolbar-right > div {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .ant-pro-table-list-toolbar-search,
+  .ant-pro-table-list-toolbar-search input {
+    max-width: 100%;
+  }
+  .ant-pro-global-header-header-actions-avatar .ant-pro-global-header-header-actions-avatar-title,
+  .ant-pro-global-header-header-actions-avatar > div > span:not(.ant-avatar) {
+    display: none;
+  }
 }

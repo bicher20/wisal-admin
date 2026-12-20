@@ -1,6 +1,7 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { useQuery } from '@tanstack/react-query';
 import { Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
@@ -128,14 +129,21 @@ const ACCOUNT: Record<string, string> = { practitioner: 'Praticien', clinic: 'Ca
 
 /** Career + Campus : offres d'emploi à modérer, événements Campus, déblocages de CV et équipes de recrutement. */
 export default function CareerAdmin() {
+  // Comme Formation (CORRECTIFS-B) : la file « À modérer (n) » s'ouvre d'abord quand des offres attendent ; sinon toutes les offres.
+  const pending = useQuery({ queryKey: ['career-pending-count'], retry: false, staleTime: 30_000, queryFn: () => api<{ items: unknown[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', rubric: 'career', limit: 50, offset: 0 } }) });
+  const pendingCount = pending.data?.items.length ?? 0;
+  const [tab, setTab] = useState<string | null>(null);
+  const active = tab ?? (pendingCount > 0 ? 'moderation' : 'offres');
   return (
     <PageContainer title="Emploi et Campus">
       <Tabs
         destroyOnHidden
+        activeKey={active}
+        onChange={setTab}
         items={[
           { key: 'offres', label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
           { key: 'campus-offres', label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
-          { key: 'moderation', label: 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
+          { key: 'moderation', label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? '50+' : pendingCount})` : 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
           { key: 'campus', label: 'Événements Campus', children: <CampusEvents /> },
           { key: 'candidatures', label: 'Candidatures', children: <JobApplications /> },
           {

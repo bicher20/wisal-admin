@@ -40,14 +40,27 @@ export default function Dashboard() {
                 action={<Link href="/crm/liste?overdue=1">Voir</Link>}
               />
             )}
-            <StatisticCard.Group direction="row" style={{ marginBottom: 16, flexWrap: 'wrap' }}>
-              <StatisticCard statistic={{ title: 'Demandes aujourd’hui', value: o.leads.today }} />
-              <StatisticCard statistic={{ title: 'Demandes sur 7 jours', value: o.leads.last7Days }} />
-              <StatisticCard statistic={{ title: 'Demandes ouvertes', value: o.leads.open }} />
-              <StatisticCard statistic={{ title: 'Non attribuées', value: o.leads.unassigned, status: o.leads.unassigned ? 'warning' : 'default' }} />
-              <StatisticCard statistic={{ title: 'Annonces en ligne', value: o.listingsLive }} />
-              <StatisticCard statistic={{ title: 'Inscrits (7 j)', value: o.users.new7Days, description: `${fmtNumber(o.users.total)} au total` }} />
-            </StatisticCard.Group>
+            {/* Grille (et non un groupe en ligne) : cartes de même hauteur, 2 par ligne sur mobile sans débordement */}
+            <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Demandes aujourd’hui', value: o.leads.today }} />
+              </Col>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Demandes sur 7 jours', value: o.leads.last7Days }} />
+              </Col>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Demandes ouvertes', value: o.leads.open, description: <Link href="/crm">Pipeline</Link> }} />
+              </Col>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Non attribuées', value: o.leads.unassigned, status: o.leads.unassigned ? 'warning' : 'default', description: o.leads.unassigned ? <Link href="/crm/liste?assignee=none">Attribuer</Link> : undefined }} />
+              </Col>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Annonces en ligne', value: o.listingsLive }} />
+              </Col>
+              <Col xs={12} md={8} xl={4}>
+                <StatisticCard style={{ height: '100%' }} statistic={{ title: 'Inscrits (7 j)', value: o.users.new7Days, description: `${fmtNumber(o.users.total)} au total` }} />
+              </Col>
+            </Row>
             <Row gutter={[16, 16]}>
               <Col xs={24} lg={10}>
                 <Card title="À traiter">
@@ -82,11 +95,11 @@ export default function Dashboard() {
                       <Row gutter={16} style={{ marginTop: 16 }}>
                         <Col xs={24} md={12}>
                           <Typography.Title level={5}>Par rubrique</Typography.Title>
-                          <List size="small" dataSource={stats.data.byRubric} renderItem={(r) => <List.Item extra={r.n}>{LEAD_RUBRICS[r.rubric] ?? r.rubric}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
+                          <List size="small" dataSource={stats.data.byRubric} renderItem={(r) => <List.Item extra={<Tag>{fmtNumber(r.n)}</Tag>}>{LEAD_RUBRICS[r.rubric] ?? r.rubric}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
                         </Col>
                         <Col xs={24} md={12}>
                           <Typography.Title level={5}>Par source (lien de campagne)</Typography.Title>
-                          <List size="small" dataSource={stats.data.bySource} renderItem={(r) => <List.Item extra={r.n}>{r.source === 'direct' ? 'Accès direct' : `Campagne « ${r.source} »`}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
+                          <List size="small" dataSource={stats.data.bySource} renderItem={(r) => <List.Item extra={<Tag>{fmtNumber(r.n)}</Tag>}>{r.source === 'direct' ? 'Accès direct' : `Campagne « ${r.source} »`}</List.Item>} locale={{ emptyText: 'Aucune demande' }} />
                         </Col>
                       </Row>
                     </>

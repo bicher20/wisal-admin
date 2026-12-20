@@ -3,7 +3,7 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Segmented, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -72,13 +72,16 @@ export default function ContentLabels() {
     <PageContainer title="Libellés et listes" content="Tous les textes courts du site et de l’API : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
       <Card>
         <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-          <Segmented
-            value={group}
-            onChange={(v) => setGroup(String(v))}
-            options={[{ value: 'all', label: 'Tout' }, ...(groups.data ?? []).map((g) => ({ value: g.key, label: `${g.label} (${g.count})` }))]}
-            style={{ flexWrap: 'wrap' }}
-          />
           <Space wrap>
+            {/* 20+ groupes : liste déroulante avec recherche (un Segmented débordait de l'écran, même sur ordinateur) */}
+            <Select
+              aria-label="Groupe de textes"
+              showSearch={{ optionFilterProp: 'label' }}
+              value={group}
+              onChange={(v) => setGroup(String(v))}
+              options={[{ value: 'all', label: 'Tous les groupes' }, ...(groups.data ?? []).map((g) => ({ value: g.key, label: `${g.label} (${g.count})` }))]}
+              style={{ minWidth: 280 }}
+            />
             <Input.Search allowClear placeholder="Chercher un texte ou une clé" onSearch={setQ} style={{ width: 320 }} />
             <Space>
               <Switch checked={onlyModified} onChange={setOnlyModified} aria-label="Modifiés seulement" />
