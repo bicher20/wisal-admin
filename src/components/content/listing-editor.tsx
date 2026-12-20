@@ -94,7 +94,7 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: Rubri
         </Col>
       </Row>
       <ProFormText name="title" label="Titre" rules={[{ required: true, min: 10, max: 120, message: 'Entre 10 et 120 caractères.' }]} fieldProps={{ showCount: true, maxLength: 120 }} />
-      <ProFormTextArea name="description" label="Description" rules={[{ required: true, min: spec.descriptionMin, message: `${spec.descriptionMin} caractères au moins.` }]} fieldProps={{ rows: 6, showCount: true, maxLength: 8000 }} />
+      <ProFormTextArea name="description" label="Description" rules={[{ required: true, min: spec.descriptionMin, message: `${spec.descriptionMin} caractères au moins.` }, { max: spec.descriptionMax, message: `${spec.descriptionMax} caractères au plus.` }]} fieldProps={{ rows: 6, showCount: true, maxLength: spec.descriptionMax }} />
       <Row gutter={12}>
         <Col xs={24} md={12}>
           <ProFormText name="city" label="Ville" rules={[{ required: true, min: 2, max: 80 }]} />

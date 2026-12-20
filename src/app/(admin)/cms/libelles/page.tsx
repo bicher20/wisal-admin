@@ -98,7 +98,8 @@ export default function ContentLabels() {
                   dataIndex: 'label',
                   render: (_, e) => (
                     <Space orientation="vertical" size={0}>
-                      <Typography.Text strong>{e.label}</Typography.Text>
+                      {/* admin-16 : les messages d'erreur étaient libellés par leur code (« … — INVALID_CREDENTIALS ») */}
+                      <Typography.Text strong title={e.key}>{readableLabel(e.label)}</Typography.Text>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {e.groupLabel} · {e.kind === 'list' ? 'liste' : 'texte'}
                       </Typography.Text>
@@ -116,6 +117,11 @@ export default function ContentLabels() {
       {open && <EntryEditor entryKey={open} onClose={() => setOpen(null)} />}
     </PageContainer>
   );
+}
+
+/** « Connexion et inscription — INVALID_CREDENTIALS » → « Connexion et inscription — message d’erreur » (code en info-bulle). */
+function readableLabel(label: string): string {
+  return label.replace(/\s[—-]\s[A-Z][A-Z0-9_]{2,}$/, ' — message d’erreur');
 }
 
 function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => void }) {

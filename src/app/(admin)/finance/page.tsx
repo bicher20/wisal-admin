@@ -9,12 +9,15 @@ import { FinanceDocuments } from '@/components/documents-list';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { LEAD_TYPES } from '@/lib/labels';
+import { useDisplay } from '@/lib/display';
 import { useStaff } from '@/lib/staff';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { Lead } from '@/lib/types';
 
 /** Demandes de financement (leads de la rubrique Finance) et leurs pièces justificatives. */
 export default function FinanceAdmin() {
+  const { leadType } = useDisplay();
+  const leadTypeLabel = (t: string) => leadType(t, LEAD_TYPES);
   const staff = useStaff();
   const [docsFor, setDocsFor] = useState<Lead | null>(null);
   return (
@@ -48,7 +51,7 @@ export default function FinanceAdmin() {
             },
           },
           { title: 'Référence', dataIndex: 'reference', search: false },
-          { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => LEAD_TYPES[l.type] ?? l.type },
+          { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => leadTypeLabel(l.type) },
           { title: 'Étape', dataIndex: 'stageLabel', search: false, render: (_, l) => <Tag color="blue">{l.stageLabel}</Tag> },
           { title: 'Responsable', dataIndex: 'assigneeId', search: false, render: (_, l) => staff.name(l.assigneeId) },
           { title: 'Reçue le', dataIndex: 'createdAt', search: false, render: (_, l) => fmtDateTime(l.createdAt) },

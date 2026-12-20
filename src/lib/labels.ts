@@ -24,6 +24,15 @@ export const LEAD_TYPES: Record<string, string> = {
   demande_credits: 'Demande de crédits',
   demande_dossier: 'Accès à un dossier de cession',
   devis: 'Demande de devis',
+  demande_devis: 'Demande de devis',
+  demande_demo: 'Demande de démonstration',
+  demande_rappel: 'Demande de rappel',
+  cession_cabinet: 'Cession de cabinet',
+  commande_supply: 'Commande de fournitures',
+  inscription_formation: 'Inscription à une formation',
+  brief_conception: 'Projet d’aménagement',
+  devis_travaux: 'Devis de travaux',
+  recrutement_accompagne: 'Recrutement accompagné',
 };
 
 export const ACTIVITY_TYPES: Record<string, string> = {

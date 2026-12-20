@@ -14,11 +14,14 @@ import { api } from '@/lib/api';
 import { fromNow } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
-import { useStaff } from '@/lib/staff';
+import { useDisplay } from '@/lib/display';
+import { useCrmStaff } from '@/lib/staff';
 import type { Lead, Stage } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
 
 function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
+  const { leadType } = useDisplay();
+  const leadTypeLabel = (t: string) => leadType(t, LEAD_TYPES);
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: lead.id, data: { lead } });
   const c = leadContact(lead);
   const sla = slaState(lead);
@@ -42,7 +45,7 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
             )}
           </Space>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {LEAD_TYPES[lead.type] ?? lead.type} · {lead.city ?? '—'}
+            {leadTypeLabel(lead.type)} · {lead.city ?? '—'}
           </Typography.Text>
           <Space size={4} wrap>
             <Tag>{LEAD_RUBRICS[lead.rubric] ?? lead.rubric}</Tag>
@@ -79,7 +82,7 @@ export default function Pipeline() {
   const [scope, setScope] = useState<'all' | 'me' | 'none'>('all');
   const stages = useStages();
   const lostReasons = useLostReasons();
-  const staff = useStaff();
+  const staff = useCrmStaff();
   const leads = useQuery({
     queryKey: ['leads', 'pipeline', rubric, scope],
     refetchInterval: 30_000,

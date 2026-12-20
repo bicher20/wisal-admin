@@ -13,16 +13,19 @@ import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
-import { useStaff } from '@/lib/staff';
+import { useDisplay } from '@/lib/display';
+import { useCrmStaff } from '@/lib/staff';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { Lead } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
 
 function LeadsTable() {
+  const { leadType } = useDisplay();
+  const leadTypeLabel = (t: string) => leadType(t, LEAD_TYPES);
   const sp = useSearchParams();
   const ref = useRef<ActionType>(null);
   const stages = useStages();
-  const staff = useStaff();
+  const staff = useCrmStaff();
   const crmLabels = useCrmLabels();
   const lost = useLostReasons();
   const bulk = useBulk();
@@ -59,7 +62,7 @@ function LeadsTable() {
     },
     { title: 'Référence', dataIndex: 'reference', search: false, copyable: true, width: 170, render: (dom, l) => <>{dom}<ExampleTag row={l} /></> },
     { title: 'Rubrique', dataIndex: 'rubric', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(LEAD_RUBRICS).map(([k, v]) => [k, { text: v }])), width: 110 },
-    { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => LEAD_TYPES[l.type] ?? l.type },
+    { title: 'Type', dataIndex: 'type', search: false, render: (_, l) => leadTypeLabel(l.type) },
     { title: 'Ville', dataIndex: 'city', search: false },
     {
       title: 'Étiquettes',
