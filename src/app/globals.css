@@ -2,15 +2,15 @@
 :root {
   --wisal-navy: #02315f;
   --wisal-accent: #067c77;
-  --wisal-cream: #fbf8f4;
-  --wisal-field: #f7f5f2;
+  --wisal-page: #ffffff;
+  --wisal-field: #f5f7fa;
   --wisal-ink: #1f2a37;
   --wisal-muted: #5b6472;
 }
 html,
 body {
   margin: 0;
-  background: var(--wisal-cream);
+  background: var(--wisal-page);
   color: var(--wisal-ink);
   font-family: var(--font-inter), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;

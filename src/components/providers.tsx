@@ -8,8 +8,8 @@ import '@/lib/format';
 import { BRAND } from '@/lib/brand';
 
 /**
- * Thème antd = charte Wisal (refonte visuelle du 20/12/2026, mêmes jetons que le site) : fond crème, titres marine,
- * sarcelle foncé pour les actions, champs arrondis sur fond grège, boutons en pilule, ombres douces ; Lexend pour les
+ * Thème antd = charte Wisal (refonte visuelle du 20/12/2026, mêmes jetons que le site) : fond blanc, titres marine,
+ * sarcelle foncé pour les actions, champs arrondis gris très clair à bordure fine, boutons en pilule, ombres douces ; Lexend pour les
  * titres, Inter pour le texte. Plus d'astérisques : les champs facultatifs portent « (facultatif) » (requiredMark).
  */
 export const theme = {
@@ -23,7 +23,7 @@ export const theme = {
     colorTextBase: BRAND.ink,
     colorTextHeading: BRAND.navy,
     colorTextSecondary: BRAND.muted,
-    colorBgLayout: BRAND.cream,
+    colorBgLayout: BRAND.page,
     colorBorder: BRAND.fieldBorder,
     colorBorderSecondary: BRAND.border,
     borderRadius: 12,
@@ -47,8 +47,8 @@ export const theme = {
     Segmented: { borderRadius: 999, borderRadiusSM: 999, itemSelectedBg: BRAND.navy, itemSelectedColor: BRAND.white },
     Tabs: { inkBarColor: BRAND.accent, itemSelectedColor: BRAND.navy },
     Menu: { itemBorderRadius: 999, itemSelectedBg: BRAND.accentSoft, itemSelectedColor: BRAND.navy },
-    Table: { headerBg: BRAND.field, borderColor: BRAND.border, headerBorderRadius: 16 },
-    Layout: { bodyBg: BRAND.cream, headerBg: BRAND.white, siderBg: BRAND.white },
+    Table: { headerBg: BRAND.alt, borderColor: BRAND.border, headerBorderRadius: 16 },
+    Layout: { bodyBg: BRAND.page, headerBg: BRAND.white, siderBg: BRAND.white },
   },
 } as const;
 

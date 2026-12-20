@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   title: { default: 'Wisal.ma — Administration', template: '%s — Admin Wisal.ma' },
   robots: { index: false, follow: false },
 };
-export const viewport: Viewport = { themeColor: BRAND.cream };
+export const viewport: Viewport = { themeColor: BRAND.page };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Rendu à la demande : nécessaire pour que Next.js applique le nonce de la CSP (src/proxy.ts) à ses scripts
