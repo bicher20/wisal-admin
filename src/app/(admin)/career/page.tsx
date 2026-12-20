@@ -4,7 +4,7 @@ import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProForm
 import { Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
-import { useTrashConfirm } from '@/components/content/shared';
+import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
@@ -58,7 +58,8 @@ function CampusEvents() {
   const ref = useRef<ActionType>(null);
   const reload = () => ref.current?.reload();
   const trashConfirm = useTrashConfirm();
-  const del = useAction((v: { id: string; reason?: string }) => api(`/api/admin/campus/events/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: 'Événement mis à la corbeille (restaurable 30 jours)', onSuccess: reload });
+  const trashDays = useTrashDays();
+  const del = useAction((v: { id: string; reason?: string }) => api(`/api/admin/campus/events/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: `Événement mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: reload });
   const restore = useAction((id: string) => api(`/api/admin/campus/events/${id}/restore`, { body: {} }), { success: 'Événement restauré', onSuccess: reload });
   return (
     <ProTable<CampusEvent>

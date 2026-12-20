@@ -153,16 +153,29 @@ export function History({ targetType, targetId, path }: { targetType: string; ta
   );
 }
 
-/** Confirmation avant mise à la corbeille : motif facultatif et rappel des 30 jours. */
+/**
+ * Durée de la corbeille réglée dans Paramètres (#66, réglage `trash.retentionDays`, 30 jours par défaut), lue par l'API :
+ * aucun « 30 jours » écrit en dur dans les textes. Pendant le chargement : formulation sans nombre.
+ */
+export function useTrashDays(): number | undefined {
+  const res = useQuery({ queryKey: ['trash-retention'], queryFn: () => api<{ days: number }>('/api/admin/content/trash/retention'), staleTime: 5 * 60_000 });
+  return res.data?.days;
+}
+
+/** « 30 jours » (valeur réglée) ou « la durée réglée » tant qu'elle n'est pas connue. */
+export const trashDuration = (days: number | undefined) => (days ? `${days} jours` : 'la durée réglée');
+
+/** Confirmation avant mise à la corbeille : motif facultatif et rappel de la durée de la corbeille. */
 export function useTrashConfirm() {
   const { modal } = App.useApp();
+  const days = useTrashDays();
   return (title: string, impact: string | null, onOk: (reason?: string) => Promise<unknown>) => {
     let reason = '';
     modal.confirm({
       title: `Mettre « ${title} » à la corbeille ?`,
       content: (
         <Space orientation="vertical" style={{ width: '100%' }}>
-          <Typography.Text>Le contenu est retiré du site immédiatement. Il reste restaurable 30 jours depuis la Corbeille, puis il est supprimé définitivement.</Typography.Text>
+          <Typography.Text>Le contenu est retiré du site immédiatement. Il reste restaurable pendant {trashDuration(days)} depuis la Corbeille, puis il est supprimé définitivement.</Typography.Text>
           {impact && <Typography.Text type="secondary">{impact}</Typography.Text>}
           <Input.TextArea rows={2} maxLength={500} placeholder="Motif (facultatif, visible dans la corbeille et l’historique)" onChange={(e) => (reason = e.target.value)} />
         </Space>

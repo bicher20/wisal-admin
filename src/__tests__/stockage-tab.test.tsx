@@ -65,4 +65,32 @@ describe('Paramètres → Stockage', () => {
     expect(screen.getByText('Candidatures et CV : effacer après (mois sans nouvelle)')).toBeTruthy();
     expect(puts).toHaveLength(0);
   });
+
+  it('corbeille et journal d’audit : valeurs réglées affichées, enregistrement des deux réglages (#65, #66)', async () => {
+    puts.length = 0;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App>
+          <StockageTab s={{ ...settings, 'trash.retentionDays': 12, 'audit.retentionMonths': 60 }} />
+        </App>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/effacés, fichiers compris, après 12 jours/)).toBeTruthy();
+    const item = screen.getByText('Corbeille : contenus restaurables pendant (jours)').closest('.ant-form-item') as HTMLElement;
+    // Champ numérique chargé à la demande par ProForm
+    const champ = await waitFor(() => {
+      const el = item.querySelector('input');
+      if (!el) throw new Error('champ pas encore affiché');
+      return el;
+    });
+    expect(champ.value).toBe('12');
+    fireEvent.change(champ, { target: { value: '45' } });
+    const carte = champ.closest('.ant-card') as HTMLElement;
+    fireEvent.click(Array.from(carte.querySelectorAll('button')).find((b) => b.textContent?.replace(/\s/g, '') === 'Enregistrer')!);
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect(puts).toEqual([
+      { path: '/api/admin/settings/trash.retentionDays', body: { value: 45 } },
+      { path: '/api/admin/settings/audit.retentionMonths', body: { value: 60 } },
+    ]);
+  });
 });

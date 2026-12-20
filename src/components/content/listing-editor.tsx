@@ -11,7 +11,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
-import { explain, History, OwnerSelect, TrashTag, useTrashConfirm, type Owner } from './shared';
+import { explain, History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 export type ContentListing = {
@@ -294,6 +294,7 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
 function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   const { modal } = App.useApp();
   const trashConfirm = useTrashConfirm();
+  const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
   const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
@@ -344,7 +345,7 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
             Archiver
           </Button>
         )}
-        <Button danger loading={trash.isPending} onClick={() => trashConfirm(l.title, impact ? `Conservé pendant 30 jours : ${impact}.` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
+        <Button danger loading={trash.isPending} onClick={() => trashConfirm(l.title, impact ? `Conservé pendant ${trashDuration(trashDays)} : ${impact}.` : null, (r) => trash.mutateAsync(r))} data-testid="trash">
           Mettre à la corbeille
         </Button>
       </Space>
