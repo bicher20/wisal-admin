@@ -7,6 +7,7 @@ import type { LatLng } from '../geo/types';
 import { circlePolygon } from './clusters';
 import { resolveStyle, styleUrl } from './style';
 import type { Bounds, MapAdapter, MapView, MarkerHandle, MarkerOptions } from './types';
+import { BRAND } from '@/lib/brand';
 
 let protocolAdded = false;
 const styleCache = new Map<string, Promise<StyleSpecification>>();
@@ -67,8 +68,8 @@ export async function createMapLibreAdapter(container: HTMLElement, opts: { tile
       return;
     }
     map.addSource(CIRCLE_SOURCE, { type: 'geojson', data });
-    map.addLayer({ id: `${CIRCLE_SOURCE}-fill`, type: 'fill', source: CIRCLE_SOURCE, paint: { 'fill-color': '#054A87', 'fill-opacity': 0.14 } });
-    map.addLayer({ id: `${CIRCLE_SOURCE}-line`, type: 'line', source: CIRCLE_SOURCE, paint: { 'line-color': '#054A87', 'line-width': 2, 'line-opacity': 0.7 } });
+    map.addLayer({ id: `${CIRCLE_SOURCE}-fill`, type: 'fill', source: CIRCLE_SOURCE, paint: { 'fill-color': BRAND.accent, 'fill-opacity': 0.14 } });
+    map.addLayer({ id: `${CIRCLE_SOURCE}-line`, type: 'line', source: CIRCLE_SOURCE, paint: { 'line-color': BRAND.accent, 'line-width': 2, 'line-opacity': 0.7 } });
   };
 
   const view = (): MapView => {

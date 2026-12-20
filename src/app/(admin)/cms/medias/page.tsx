@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { BRAND } from '@/lib/brand';
 
 type Detail = MediaItem & { usages: { pages: { id: string; type: string; slug: string; locale: string; title: string; status: string }[]; settings: string[]; count: number } };
 
@@ -147,7 +148,7 @@ function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number;
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- aperçu servi par le stockage des médias */}
       {src && <img src={src} alt="" style={{ width: '100%', height: 'auto' }} />}
-      <span style={{ position: 'absolute', left: `${value.x}%`, top: `${value.y}%`, width: 28, height: 28, marginLeft: -14, marginTop: -14, borderRadius: '50%', border: '3px solid #fff', boxShadow: '0 0 0 2px #054A87' }} />
+      <span style={{ position: 'absolute', left: `${value.x}%`, top: `${value.y}%`, width: 28, height: 28, marginLeft: -14, marginTop: -14, borderRadius: '50%', border: '3px solid #fff', boxShadow: `0 0 0 2px ${BRAND.accent}` }} />
     </div>
   );
 }

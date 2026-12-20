@@ -39,6 +39,7 @@ import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
 import { useLogout, useMe } from '@/lib/session';
+import { BRAND } from '@/lib/brand';
 
 const route = {
   path: '/',
@@ -181,7 +182,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       fixSiderbar
       route={menu}
       location={{ pathname }}
-      token={{ sider: { colorMenuBackground: '#ffffff', colorTextMenuSelected: '#054a87', colorBgMenuItemSelected: '#e6f0f8' } }}
+      token={{ sider: { colorMenuBackground: BRAND.white, colorTextMenuSelected: BRAND.accent, colorBgMenuItemSelected: BRAND.accentSoft } }}
       menuItemRender={(item, dom) => {
         const count = item.path === '/chat' ? unreadCount : item.path === '/notifications' ? notifCount : 0;
         const content = count > 0 ? <Badge count={count} size="small" offset={[10, 0]}>{dom}</Badge> : dom;
