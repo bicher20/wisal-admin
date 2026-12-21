@@ -2,6 +2,7 @@
 
 import {
   AuditOutlined,
+  AreaChartOutlined,
   BankOutlined,
   DeleteOutlined,
   BookOutlined,
@@ -58,6 +59,7 @@ const route = {
       ],
     },
     { path: '/chat', name: 'Messages', icon: <CommentOutlined /> },
+    { path: '/statistiques', name: 'Statistiques', icon: <AreaChartOutlined /> },
     {
       path: '/moderation',
       name: 'Modération',

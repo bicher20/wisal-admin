@@ -17,5 +17,11 @@ export const BRAND = {
   border: '#eef1f5',
   fieldBorder: '#e3e8ef',
   danger: '#b42318',
+  // Statistiques (graphiques) : période comparée en gris de contexte (jamais une série catégorielle), états des
+  // Core Web Vitals (toujours accompagnés d'une icône et d'un libellé)
+  chartPrevious: '#94a3b8',
+  chartGrid: '#eef1f5',
+  good: '#067647',
+  warning: '#b54708',
   white: '#ffffff',
 } as const;
