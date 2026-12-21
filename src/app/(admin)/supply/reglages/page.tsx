@@ -119,9 +119,9 @@ export default function SupplySettings() {
                 }}
               >
                 <ProFormText name="name" label="Raison sociale affichée" rules={[{ required: true, min: 2, max: 120 }]} />
-                <ProFormTextArea name="legalMentions" label="Mentions légales et fiscales" tooltip="Forme juridique, ICE, RC, IF, adresse du siège ; prix affichés TTC." fieldProps={{ rows: 3, maxLength: 500, showCount: true }} />
-                <ProFormText name="contactEmail" label="Email du service client" rules={[{ type: 'email', message: 'Email invalide.' }, { max: 200 }]} />
-                <ProFormText name="contactPhone" label="Téléphone du service client" rules={[{ max: 40 }]} />
+                <ProFormTextArea name="legalMentions" label="Mentions légales et fiscales" tooltip="Laisser vide (recommandé) : mentions reprises de Paramètres › Société et contact (forme, capital, RC, ICE et IF s’ils sont renseignés, siège)." placeholder="Vide = identité de la société (Paramètres › Société et contact)" fieldProps={{ rows: 3, maxLength: 500, showCount: true }} />
+                <ProFormText name="contactEmail" label="Email du service client" placeholder="Vide = e-mail de contact de la société" rules={[{ type: 'email', message: 'Email invalide.' }, { max: 200 }]} />
+                <ProFormText name="contactPhone" label="Téléphone du service client" placeholder="Vide = téléphone de la société" rules={[{ max: 40 }]} />
               </ProForm>
             </ProCard>
             <ProCard title="TVA (prix saisis TTC)" variant="outlined" style={{ marginBottom: 16 }}>
