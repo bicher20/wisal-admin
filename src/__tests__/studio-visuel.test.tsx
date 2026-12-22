@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // API simulée : configuration du studio, lancement, suivi (en cours puis proposée), validation et rejet
 const posts: { path: string; body: unknown }[] = [];
 let detailCalls = 0;
+let disponible = true;
 const generation = (statut: string) => ({
   id: 'g1',
   demandeurId: 'u1',
@@ -43,6 +44,7 @@ vi.mock('@/lib/api', async (orig) => {
           formats: ['16:9', '4:3', '1:1', '9:16'],
           variantesMax: 4,
           fournisseur: 'factice',
+          disponible,
           budget: { plafond: 20, devise: 'USD', consomme: 5, restant: 15, mois: '2026-12' },
         };
       if (init?.body !== undefined) {
@@ -71,6 +73,7 @@ beforeAll(() => {
 beforeEach(() => {
   posts.length = 0;
   detailCalls = 0;
+  disponible = true;
 });
 afterEach(cleanup);
 
@@ -121,5 +124,16 @@ describe('Médiathèque → Studio visuel', () => {
     fireEvent.click(enregistrer);
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]).toEqual({ path: '/api/admin/visuels/g1/valider', body: { numero: 1, alt: 'Salle de soins lumineuse avec fauteuil dentaire' } });
+  }, 15_000);
+
+  it('fournisseur non configuré (disponible: false) : lancement désactivé et raison affichée, aucun appel', async () => {
+    disponible = false;
+    rendre();
+    expect((await screen.findByTestId('visuels-indisponible')).textContent).toContain('pas configuré');
+    const bouton = screen.getByTestId('visuels-lancer') as HTMLButtonElement;
+    expect(bouton.disabled).toBe(true);
+    fireEvent.click(bouton);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts).toHaveLength(0);
   }, 15_000);
 });

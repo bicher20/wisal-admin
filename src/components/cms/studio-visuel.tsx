@@ -20,6 +20,8 @@ export type VisuelsConfig = {
   formats: VisuelFormat[];
   variantesMax: number;
   fournisseur: string;
+  /** Faux : fournisseur d'images non configuré sur ce serveur (l'API refuserait tout lancement en 503). */
+  disponible: boolean;
   budget: { plafond: number; devise: string; consomme: number; restant: number; mois: string };
 };
 export type VisuelVariante = { numero: number; largeur: number; hauteur: number; octets: number; apercu: string };
@@ -176,10 +178,16 @@ function Lancement({ c, onLaunched }: { c: VisuelsConfig; onLaunched: (g: Genera
         >
           <Input.TextArea rows={2} maxLength={300} showCount />
         </Form.Item>
-        <Button type="primary" htmlType="submit" loading={launch.isPending} disabled={c.budget.restant <= 0} data-testid="visuels-lancer">
+        <Button type="primary" htmlType="submit" loading={launch.isPending} disabled={c.budget.restant <= 0 || c.disponible === false} data-testid="visuels-lancer">
           Lancer la génération
         </Button>
-        {c.budget.restant <= 0 && <Typography.Text type="danger" style={{ marginLeft: 12 }}>Budget du mois épuisé.</Typography.Text>}
+        {c.disponible === false ? (
+          <Typography.Text type="danger" style={{ marginLeft: 12 }} data-testid="visuels-indisponible">
+            Le fournisseur d’images n’est pas configuré sur ce serveur.
+          </Typography.Text>
+        ) : (
+          c.budget.restant <= 0 && <Typography.Text type="danger" style={{ marginLeft: 12 }}>Budget du mois épuisé.</Typography.Text>
+        )}
       </Form>
     </Card>
   );
