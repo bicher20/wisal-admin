@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 // API simulée : configuration du studio, lancement, suivi (en cours puis proposée), validation et rejet
 const posts: { path: string; body: unknown }[] = [];
 let detailCalls = 0;
+let disponible: boolean | undefined = true;
 const generation = (statut: string) => ({
   id: 'g1',
   demandeurId: 'u1',
@@ -43,6 +44,7 @@ vi.mock('@/lib/api', async (orig) => {
           formats: ['16:9', '4:3', '1:1', '9:16'],
           variantesMax: 4,
           fournisseur: 'factice',
+          ...(disponible === undefined ? {} : { disponible }),
           budget: { plafond: 20, devise: 'USD', consomme: 5, restant: 15, mois: '2026-12' },
         };
       if (init?.body !== undefined) {
@@ -71,6 +73,7 @@ beforeAll(() => {
 beforeEach(() => {
   posts.length = 0;
   detailCalls = 0;
+  disponible = true;
 });
 afterEach(cleanup);
 
@@ -122,4 +125,22 @@ describe('Médiathèque → Studio visuel', () => {
     await waitFor(() => expect(posts).toHaveLength(2));
     expect(posts[1]).toEqual({ path: '/api/admin/visuels/g1/valider', body: { numero: 1, alt: 'Salle de soins lumineuse avec fauteuil dentaire' } });
   }, 15_000);
+
+  it('serveur sans fournisseur utilisable (disponible: false) : message clair, lancement désactivé', async () => {
+    disponible = false;
+    rendre();
+    expect((await screen.findByTestId('visuels-indisponible')).textContent).toContain('Studio visuel indisponible');
+    expect(screen.queryByTestId('visuels-factice')).toBeNull();
+    expect((screen.getByTestId('visuels-lancer') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('visuels-lancer'));
+    expect(posts).toHaveLength(0);
+  });
+
+  it('fournisseur factice disponible (développement, recette autorisée) : avertissement « images factices » ; ancienne API sans « disponible » : lancement possible', async () => {
+    disponible = undefined;
+    rendre();
+    expect((await screen.findByTestId('visuels-factice')).textContent).toContain('images factices');
+    expect(screen.queryByTestId('visuels-indisponible')).toBeNull();
+    expect((screen.getByTestId('visuels-lancer') as HTMLButtonElement).disabled).toBe(false);
+  });
 });
