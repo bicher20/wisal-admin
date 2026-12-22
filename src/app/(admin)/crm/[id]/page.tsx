@@ -7,6 +7,7 @@ import { Alert, Button, Card, Col, Form, Input, Popconfirm, Row, Select, Space, 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { FirstResponseTag } from '@/components/crm/first-response';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
 import { StageChangeModal } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStages } from '@/components/crm/use-crm';
@@ -165,6 +166,18 @@ export default function LeadPage() {
                     <Typography.Text type="secondary">Délai de rappel</Typography.Text>
                     <div>{sla === 'done' ? <Tag color="success">Contacté</Tag> : <Tag color={sla === 'late' ? 'error' : 'processing'}>Avant {fmtDateTime(l.slaDueAt)}</Tag>}</div>
                   </div>
+                  {l.firstResponseMinutes !== undefined && (
+                    <div data-testid="lead-first-response">
+                      <Typography.Text type="secondary">Première réponse</Typography.Text>
+                      <div>
+                        <FirstResponseTag lead={l} />
+                        {l.firstResponseAt && <Typography.Text type="secondary">le {fmtDateTime(l.firstResponseAt)}</Typography.Text>}
+                      </div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        En heures ouvrées : premier appel, e-mail ou WhatsApp enregistré dans l’historique (les notes et transmissions ne comptent pas).
+                      </Typography.Text>
+                    </div>
+                  )}
                   <div>
                     <Typography.Text type="secondary">Facturation partenaire</Typography.Text>
                     <div>

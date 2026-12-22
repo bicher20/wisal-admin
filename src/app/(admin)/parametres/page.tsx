@@ -147,6 +147,8 @@ function CrmTab({ s }: { s: Settings }) {
   const save = useSave();
   const sla = s['leads.slaMinutes'] as Record<string, number>;
   const bh = s['leads.businessHours'] as { days: Record<string, [number, number]>; holidays: string[]; timeZone: string };
+  // Absent d'une API antérieure au 22/12/2026 : section masquée
+  const rh = s['leads.responseHours'] as ResponseHours | undefined;
   return (
     <>
       <Section title="Délai de premier contact par rubrique" help="En minutes ouvrées : au-delà, la demande est signalée en retard et l’équipe est alertée.">
@@ -184,7 +186,45 @@ function CrmTab({ s }: { s: Settings }) {
           <ProFormTextArea name="holidays" label="Jours fériés (un par ligne, AAAA-MM-JJ)" fieldProps={{ rows: 6 }} rules={[{ pattern: /^(\s*\d{4}-\d{2}-\d{2}\s*)*$/, message: 'Format AAAA-MM-JJ, un par ligne.' }]} />
         </ProForm>
       </Section>
+      {rh && <ResponseHoursSection rh={rh} />}
     </>
+  );
+}
+
+type ResponseHours = { days: Record<string, [number, number]>; holidays: string[]; timeZone: string; targetMinutes: number };
+
+/** Heures ouvrées du délai de première réponse (réglage `leads.responseHours`, API du 22/12/2026). */
+function ResponseHoursSection({ rh }: { rh: ResponseHours }) {
+  const save = useSave();
+  return (
+    <Section
+      title="Délai de première réponse : heures ouvrées et objectif"
+      help="Sert à mesurer la promesse « Réponse sous 2 h ouvrées » (statistiques du tableau de bord, liste et fiche des demandes). Jour non coché = non compté. Un changement recalcule tous les délais, y compris passés."
+    >
+      <ProForm
+        submitter={submitter}
+        initialValues={{
+          ...Object.fromEntries(DAYS.flatMap(([d]) => [[`open_${d}`, !!rh.days[d]], [`from_${d}`, rh.days[d]?.[0] ?? 9], [`to_${d}`, rh.days[d]?.[1] ?? 18]])),
+          holidays: rh.holidays.join('\n'),
+          targetMinutes: rh.targetMinutes,
+        }}
+        onFinish={(v) => {
+          const days = Object.fromEntries(DAYS.filter(([d]) => v[`open_${d}`]).map(([d]) => [d, [Number(v[`from_${d}`]), Number(v[`to_${d}`])]]));
+          const holidays = String(v.holidays ?? '').split(/\s+/).map((x) => x.trim()).filter(Boolean);
+          return save({ 'leads.responseHours': { days, holidays, timeZone: rh.timeZone, targetMinutes: Number(v.targetMinutes) } });
+        }}
+      >
+        <ProFormDigit name="targetMinutes" label="Objectif (minutes ouvrées)" min={5} max={10080} width="sm" rules={[{ required: true }]} tooltip="120 = 2 h ouvrées." />
+        {DAYS.map(([d, label]) => (
+          <ProForm.Group key={d}>
+            <ProFormSwitch name={`open_${d}`} label={label} />
+            <ProFormDigit name={`from_${d}`} label="De (h)" min={0} max={24} width="xs" />
+            <ProFormDigit name={`to_${d}`} label="À (h)" min={0} max={24} width="xs" />
+          </ProForm.Group>
+        ))}
+        <ProFormTextArea name="holidays" label="Jours fériés (un par ligne, AAAA-MM-JJ)" fieldProps={{ rows: 6 }} rules={[{ pattern: /^(\s*\d{4}-\d{2}-\d{2}\s*)*$/, message: 'Format AAAA-MM-JJ, un par ligne.' }]} />
+      </ProForm>
+    </Section>
   );
 }
 
