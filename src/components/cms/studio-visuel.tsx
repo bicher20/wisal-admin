@@ -20,6 +20,8 @@ export type VisuelsConfig = {
   formats: VisuelFormat[];
   variantesMax: number;
   fournisseur: string;
+  /** false : aucun fournisseur utilisable sur ce serveur (ex. production sans fournisseur réel). Absent (ancienne API) = disponible. */
+  disponible?: boolean;
   budget: { plafond: number; devise: string; consomme: number; restant: number; mois: string };
 };
 export type VisuelVariante = { numero: number; largeur: number; hauteur: number; octets: number; apercu: string };
@@ -79,6 +81,18 @@ export function StudioVisuel() {
             title="Illustration générée : ne jamais l’utiliser pour une annonce, un produit, un avant/après, un témoignage ou un logo."
             description="Réservée aux illustrations éditoriales (accueil, rubriques, guides, actualités). Chaque image validée est marquée « IA » dans la médiathèque ; ajoutez la légende « Illustration » quand le contexte pourrait laisser croire à une photo réelle."
           />
+          {config.data.disponible === false && (
+            <Alert
+              type="error"
+              showIcon
+              data-testid="visuels-indisponible"
+              title="Studio visuel indisponible sur ce serveur"
+              description="Aucun fournisseur d’images n’est configuré (serveur de génération ou API d’images). Les nouvelles générations sont désactivées ; les propositions existantes peuvent encore être consultées ou rejetées. À régler par l’équipe technique (variables VISUELS_FOURNISSEUR et suivantes)."
+            />
+          )}
+          {config.data.disponible !== false && config.data.fournisseur === 'factice' && (
+            <Alert type="info" showIcon data-testid="visuels-factice" title="Mode essai : images factices, sans IA" description="Les variantes sont de simples aplats de test : ne les validez pas pour publication." />
+          )}
           <Budget c={config.data} />
           <Lancement c={config.data} onLaunched={(g) => { setSelected(g.id); setPage(1); }} />
           {selected && <GenerationDetail id={selected} devise={config.data.budget.devise} />}
@@ -176,7 +190,7 @@ function Lancement({ c, onLaunched }: { c: VisuelsConfig; onLaunched: (g: Genera
         >
           <Input.TextArea rows={2} maxLength={300} showCount />
         </Form.Item>
-        <Button type="primary" htmlType="submit" loading={launch.isPending} disabled={c.budget.restant <= 0} data-testid="visuels-lancer">
+        <Button type="primary" htmlType="submit" loading={launch.isPending} disabled={c.budget.restant <= 0 || c.disponible === false} data-testid="visuels-lancer">
           Lancer la génération
         </Button>
         {c.budget.restant <= 0 && <Typography.Text type="danger" style={{ marginLeft: 12 }}>Budget du mois épuisé.</Typography.Text>}
