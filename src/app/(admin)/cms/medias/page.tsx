@@ -3,10 +3,11 @@
 import { DeleteOutlined, SwapOutlined, UploadOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Pagination, Popconfirm, Space, Spin, Switch, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Pagination, Popconfirm, Space, Spin, Switch, Tabs, Tag, Typography, Upload } from 'antd';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ACCEPT, fmtBytes, KindFilter, MediaThumb, uploadToLibrary, useMediaList, type MediaItem, type MediaKind } from '@/components/cms/media-library';
+import { StudioVisuel } from '@/components/cms/studio-visuel';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
 import { api, errorMessage } from '@/lib/api';
@@ -20,7 +21,8 @@ type Detail = MediaItem & { usages: { pages: { id: string; type: string; slug: s
 /**
  * Médiathèque : toutes les images et vidéos du site. Un média se règle une fois (texte alternatif, point focal) et
  * se réutilise partout ; « Remplacer » change le fichier sur toutes les pages qui l'utilisent ; un média utilisé ne
- * peut pas être supprimé ; « Ménage » retire les fichiers envoyés mais jamais utilisés.
+ * peut pas être supprimé ; « Ménage » retire les fichiers envoyés mais jamais utilisés. L'onglet « Studio visuel »
+ * génère des illustrations par IA, publiées dans la médiathèque seulement après validation humaine.
  */
 export default function Mediatheque() {
   const { message } = App.useApp();
@@ -32,16 +34,51 @@ export default function Mediatheque() {
   const [open, setOpen] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [cleanup, setCleanup] = useState<{ count: number; bytes: number } | null>(null);
+  const [tab, setTab] = useState<'bibliotheque' | 'studio'>('bibliotheque');
   const list = useMediaList({ q, kind: kind === 'all' ? undefined : kind, unused: unused || undefined, page, perPage: 36 });
   const runCleanup = useAction((dryRun: boolean) => api<{ count: number; bytes: number }>('/api/admin/mediatheque/cleanup', { body: { dryRun } }), {
     invalidate: [['mediatheque']],
     onSuccess: (r, dryRun) => (dryRun ? setCleanup(r) : (setCleanup(null), void message.success(`${r.count} fichier(s) supprimé(s), ${fmtBytes(r.bytes)} libérés`))),
   });
+  const bibliotheque = (
+    <Card>
+      <Space orientation="vertical" style={{ width: '100%' }} size="middle">
+        <Space wrap>
+          <KindFilter value={kind} onChange={(v) => { setKind(v); setPage(1); }} />
+          <Input.Search allowClear placeholder="Chercher par titre ou texte alternatif" onSearch={(v) => { setQ(v); setPage(1); }} style={{ width: 340 }} />
+          <Space>
+            <Switch checked={unused} onChange={(v) => { setUnused(v); setPage(1); }} aria-label="Non utilisés seulement" />
+            <span>Non utilisés seulement</span>
+          </Space>
+        </Space>
+        <Typography.Text type="secondary">Images : JPEG, PNG, WebP, AVIF (converties en WebP, 2 tailles). Vidéos : 30 secondes et 20 Mo au plus après compression, sans son, avec une affiche.</Typography.Text>
+        <QueryState isPending={list.isPending} error={list.error}>
+          {list.data?.items.length ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
+              {list.data.items.map((m) => (
+                <Card key={m.id} size="small" hoverable onClick={() => setOpen(m.id)} styles={{ body: { padding: 8 } }}>
+                  <MediaThumb m={m} size={0} />
+                  <Typography.Text ellipsis style={{ display: 'block', marginTop: 6 }}>{m.title || 'Sans titre'}</Typography.Text>
+                  <Space size={4} wrap>
+                    {m.usages ? <Tag color="processing">{m.usages} utilisation{m.usages > 1 ? 's' : ''}</Tag> : <Tag>Non utilisé</Tag>}
+                    {!m.alt && m.kind === 'image' && <Tag color="warning">Texte alternatif manquant</Tag>}
+                  </Space>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <Empty description="Aucun média ne correspond." />
+          )}
+        </QueryState>
+        {(list.data?.total ?? 0) > 36 && <Pagination current={page} pageSize={36} total={list.data?.total} onChange={setPage} showSizeChanger={false} />}
+      </Space>
+    </Card>
+  );
   return (
     <PageContainer
       title="Médiathèque"
       content="Images et vidéos du site. Le texte alternatif (lu par les lecteurs d’écran et Google) et le point focal (partie toujours visible quand l’image est recadrée) se règlent ici et suivent partout."
-      extra={[
+      extra={tab === 'studio' ? [] : [
         <Button key="clean" onClick={() => runCleanup.mutate(true)} loading={runCleanup.isPending}>
           Ménage des fichiers inutilisés
         </Button>,
@@ -70,38 +107,14 @@ export default function Mediatheque() {
         </Upload>,
       ]}
     >
-      <Card>
-        <Space orientation="vertical" style={{ width: '100%' }} size="middle">
-          <Space wrap>
-            <KindFilter value={kind} onChange={(v) => { setKind(v); setPage(1); }} />
-            <Input.Search allowClear placeholder="Chercher par titre ou texte alternatif" onSearch={(v) => { setQ(v); setPage(1); }} style={{ width: 340 }} />
-            <Space>
-              <Switch checked={unused} onChange={(v) => { setUnused(v); setPage(1); }} aria-label="Non utilisés seulement" />
-              <span>Non utilisés seulement</span>
-            </Space>
-          </Space>
-          <Typography.Text type="secondary">Images : JPEG, PNG, WebP, AVIF (converties en WebP, 2 tailles). Vidéos : 30 secondes et 20 Mo au plus après compression, sans son, avec une affiche.</Typography.Text>
-          <QueryState isPending={list.isPending} error={list.error}>
-            {list.data?.items.length ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
-                {list.data.items.map((m) => (
-                  <Card key={m.id} size="small" hoverable onClick={() => setOpen(m.id)} styles={{ body: { padding: 8 } }}>
-                    <MediaThumb m={m} size={0} />
-                    <Typography.Text ellipsis style={{ display: 'block', marginTop: 6 }}>{m.title || 'Sans titre'}</Typography.Text>
-                    <Space size={4} wrap>
-                      {m.usages ? <Tag color="processing">{m.usages} utilisation{m.usages > 1 ? 's' : ''}</Tag> : <Tag>Non utilisé</Tag>}
-                      {!m.alt && m.kind === 'image' && <Tag color="warning">Texte alternatif manquant</Tag>}
-                    </Space>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <Empty description="Aucun média ne correspond." />
-            )}
-          </QueryState>
-          {(list.data?.total ?? 0) > 36 && <Pagination current={page} pageSize={36} total={list.data?.total} onChange={setPage} showSizeChanger={false} />}
-        </Space>
-      </Card>
+      <Tabs
+        activeKey={tab}
+        onChange={(k) => setTab(k as 'bibliotheque' | 'studio')}
+        items={[
+          { key: 'bibliotheque', label: 'Bibliothèque', children: bibliotheque },
+          { key: 'studio', label: 'Studio visuel', children: <StudioVisuel /> },
+        ]}
+      />
       {open && <MediaDrawer id={open} onClose={() => setOpen(null)} />}
       <Modal
         open={Boolean(cleanup)}
