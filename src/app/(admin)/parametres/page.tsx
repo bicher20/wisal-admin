@@ -7,6 +7,7 @@ import { QueryState } from '@/components/query-state';
 import { api, errorMessage } from '@/lib/api';
 import { LEAD_RUBRICS } from '@/lib/labels';
 import { StockageTab } from '@/components/ops/stockage-tab';
+import { SocieteTab } from '@/components/settings/societe-tab';
 
 type Settings = Record<string, unknown>;
 const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercredi'], ['4', 'Jeudi'], ['5', 'Vendredi'], ['6', 'Samedi'], ['7', 'Dimanche']];
@@ -132,7 +133,7 @@ function ListingsTab({ s }: { s: Settings }) {
       </Section>
       <Section
         title="Conditions d’utilisation"
-        help="Les comptes créés par l’équipe acceptent les conditions et la politique de confidentialité à leur première connexion. Changez la version (par exemple « 2 ») après une modification importante de ces textes : chaque client devra les accepter à nouveau à sa prochaine visite de son espace. Une simple correction de forme ne demande pas de changer la version."
+        help="Version définitive « v1 » depuis le 21/12/2026 (textes validés par le client). Les comptes créés par l’équipe acceptent les conditions et la politique de confidentialité à leur première connexion. Changez la version (par exemple « v2 ») après une modification importante de ces textes : chaque client devra les accepter à nouveau à sa prochaine visite de son espace. Une simple correction de forme ne demande pas de changer la version."
       >
         <ProForm submitter={submitter} initialValues={{ version: s['legal.termsVersion'] }} onFinish={(v) => save({ 'legal.termsVersion': v.version })}>
           <ProFormText name="version" label="Version à faire accepter" width="sm" rules={[{ required: true, pattern: /^[A-Za-z0-9._-]{1,20}$/, message: 'Lettres, chiffres, point ou tiret (20 caractères au plus)' }]} />
@@ -162,7 +163,7 @@ function CrmTab({ s }: { s: Settings }) {
           </Row>
         </ProForm>
       </Section>
-      <Section title="Heures ouvrées de l’équipe (heure du Maroc)" help="Jour non coché = fermé. Les jours fériés suspendent le décompte.">
+      <Section title="Heures ouvrées de l’équipe (heure du Maroc)" help="Servent au calcul des délais de rappel (7 j/7, 9 h – 19 h par défaut). Jour non coché = fermé. Les jours fériés suspendent le décompte. Les horaires affichés aux visiteurs se règlent dans « Société et contact ».">
         <ProForm
           submitter={submitter}
           initialValues={{
@@ -385,6 +386,7 @@ export default function SettingsPage() {
         {s && (
           <Tabs
             items={[
+              ...(s['company.identity'] !== undefined ? [{ key: 'societe', label: 'Société et contact', children: <SocieteTab s={s} /> }] : []),
               { key: 'crm', label: 'CRM et délais', children: <CrmTab s={s} /> },
               { key: 'credits', label: 'Crédits', children: <CreditsTab s={s} /> },
               { key: 'paiements', label: 'Paiements en ligne', children: <OnlinePaymentsTab s={s} /> },
