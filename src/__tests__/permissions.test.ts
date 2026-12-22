@@ -30,6 +30,15 @@ describe('droits de l’admin', () => {
     expect(requiredFor('/immobilier-faux')).toBeNull();
   });
 
+  it('crédits et quartiers : mêmes droits que l’API (un rédacteur ne voit plus un écran qui lui serait refusé)', () => {
+    const redacteur = new Set(['can_access_admin', 'can_edit_content']);
+    const commercial = new Set(['can_access_admin', 'can_manage_leads']);
+    expect(canOpen('/credits', redacteur)).toBe(false);
+    expect(canOpen('/credits', commercial)).toBe(true);
+    expect(canOpen('/quartiers', commercial)).toBe(false);
+    expect(canOpen('/quartiers', redacteur)).toBe(true);
+  });
+
   it('droits inconnus (API ancienne ou en panne) : rien n’est caché, l’API tranche', () => {
     expect(filterMenu(MENU, undefined)).toHaveLength(MENU.length);
     expect(canOpen('/parametres', undefined)).toBe(true);

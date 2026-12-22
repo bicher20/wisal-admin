@@ -25,6 +25,9 @@ export const SECTION_PERMISSIONS: [prefix: string, any: string[]][] = [
   ['/media', ['can_edit_content']],
   ['/lab', ['can_moderate', 'can_supervise_lab']],
   ['/design-build', ['can_manage_leads']],
+  // Audit du 22/12 : mêmes contrôles que l'API (credits.routes.ts : can_manage_leads ; geo.routes.ts : can_edit_content)
+  ['/credits', ['can_manage_leads']],
+  ['/quartiers', ['can_edit_content']],
   ['/supply/commandes', ['can_manage_orders']],
   ['/supply/devis', ['can_manage_orders']],
   ['/supply/reglages', ['can_manage_settings']],
