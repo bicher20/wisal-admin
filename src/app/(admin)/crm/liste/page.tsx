@@ -15,7 +15,7 @@ import { fmtDateTime } from '@/lib/format';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useDisplay } from '@/lib/display';
 import { useCrmStaff } from '@/lib/staff';
-import { pageQuery, pageResult } from '@/lib/table';
+import { pageQuery, pageResultWithTotal } from '@/lib/table';
 import type { Lead } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
 
@@ -107,14 +107,13 @@ function LeadsTable() {
         const p = pageQuery(params);
         const f = { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined };
         setFilters({ ...f, overdue: f.overdue ? 'true' : undefined });
-        const items = (
-          await api<{ items: Lead[] }>('/api/admin/crm/leads', {
-            query: { ...f, limit: p.limit, offset: p.offset },
-          })
-        ).items;
-        return pageResult(items, p.current, p.pageSize);
+        // L'API du CRM renvoie le vrai total : pagination exacte (repli sur l'estimation si absent)
+        const res = await api<{ items: Lead[]; total?: number }>('/api/admin/crm/leads', {
+          query: { ...f, limit: p.limit, offset: p.offset },
+        });
+        return pageResultWithTotal(res, p.current, p.pageSize);
       }}
-      pagination={{ pageSize: 20, showSizeChanger: false }}
+      pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (total) => `${total} demande${total > 1 ? 's' : ''}` }}
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
       options={{ density: false, setting: false }}
       scroll={{ x: 1100 }}

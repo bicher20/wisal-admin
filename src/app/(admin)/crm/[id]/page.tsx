@@ -14,7 +14,7 @@ import { FinanceDocuments } from '@/components/documents-list';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
-import { fmtDateTime } from '@/lib/format';
+import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useDisplay } from '@/lib/display';
@@ -101,7 +101,7 @@ export default function LeadPage() {
                 <Timeline
                   style={{ marginTop: 24 }}
                   items={[...l.events].reverse().map((e) => ({
-                    color: e.type === 'sla_escalated' ? 'red' : e.type === 'stage_changed' ? 'blue' : 'gray',
+                    color: e.type === 'sla_escalated' ? 'red' : e.type === 'stage_changed' || e.type === 'recontact_due' ? 'blue' : 'gray',
                     content: (
                       <>
                         <Typography.Text strong>{EVENT_TYPES[e.type] ?? e.type}</Typography.Text>{' '}
@@ -136,6 +136,17 @@ export default function LeadPage() {
                       }}
                     />
                   </div>
+                  {l.stageKind === 'lost' && l.recontactAt && (
+                    <div data-testid="lead-recontact">
+                      <Typography.Text type="secondary">Relance programmée</Typography.Text>
+                      <div>
+                        <Tag color="processing">Le {fmtDate(l.recontactAt)}</Tag>
+                      </div>
+                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                        À cette date, la demande revient à l’étape « Contacté » et son responsable est prévenu.
+                      </Typography.Text>
+                    </div>
+                  )}
                   <div>
                     <Typography.Text type="secondary">Responsable</Typography.Text>
                     <Select

@@ -54,6 +54,7 @@ export const EVENT_TYPES: Record<string, string> = {
   transferred_to_partner: 'Transmise au partenaire',
   sla_escalated: 'Délai de rappel dépassé',
   invoiced: 'Facturée',
+  recontact_due: 'Relance programmée : demande rouverte',
 };
 
 export const LISTING_STATUS: Record<string, { label: string; color: string }> = {
