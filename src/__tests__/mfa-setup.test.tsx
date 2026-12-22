@@ -31,10 +31,13 @@ vi.mock('@/lib/api', async (orig) => {
   };
 });
 
-beforeAll(() => {
+beforeAll(async () => {
   // antd (grille responsive) lit matchMedia, absent de jsdom
   window.matchMedia ??= ((q: string) => ({ matches: false, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never;
-});
+  // Premier import de l'écran (antd + ProComponents) chargé ici, hors du délai de 5 s de chaque test :
+  // sur un poste lent il dépasse 5 s, le premier test expirait et son rendu tardif polluait le second.
+  await import('@/app/securite/mfa-setup');
+}, 60_000);
 beforeEach(() => {
   calls.setup = 0;
   calls.enable = 0;
