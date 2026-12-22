@@ -13,6 +13,7 @@ export function permissionsOf(me: { staffPermissions?: string[] } | null | undef
  */
 export const SECTION_PERMISSIONS: [prefix: string, any: string[]][] = [
   ['/crm', ['can_manage_leads']],
+  ['/statistiques', ['can_view_stats']],
   ['/moderation/a-la-une', ['can_manage_promotions']],
   ['/moderation', ['can_moderate']],
   ['/verifications', ['can_moderate']],

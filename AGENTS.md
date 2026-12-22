@@ -7,6 +7,8 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 
 **La documentation de référence est dans `bicher20/wisal-backend/docs/`** — lire d'abord `00-decisions.md`, puis `02-cahier-technique.md` (sections moteur de leads, modèle de données, critères d'acceptation).
 
+**Déploiement** : dépôt séparé `bicher20/wisal-deploy` (guide de mise en ligne, compose Dokploy, versions déployées dans `versions.env`). Dokploy construit ce dépôt avec son `Dockerfile` depuis la branche d'environnement `production` (ou `recette`), placée sur le commit choisi par `wisal-deploy/scripts/versions.sh publier` : ne jamais committer sur ces deux branches.
+
 ## Périmètre de l'admin
 - **CRM et leads :** pipeline (Nouveau, Contacté, Qualifié, Devis, Négociation, Gagné/Perdu), fiche lead (source, cabinet, consentements, transmission aux partenaires), relances, tâches.
 - **Routage :** règles par rubrique (ville, catégorie, montant, quotas, priorité aux abonnés), simulation « qui recevrait cette demande ? ».
