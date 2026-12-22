@@ -33,3 +33,7 @@ docker build -t wisal-admin \
 docker run -p 3200:3200 wisal-admin
 ```
 La CI (GitHub Actions) lance lint, types, tests et build, puis publie `ghcr.io/bicher20/wisal-admin` (image générique : reconstruire avec les URL du domaine final au déploiement).
+
+## Déploiement
+
+**Déploiement** : dépôt séparé `bicher20/wisal-deploy` (guide de mise en ligne, compose Dokploy, versions déployées dans `versions.env`). Dokploy construit ce dépôt avec son `Dockerfile` depuis la branche d'environnement `production` (ou `recette`), placée sur le commit choisi par `wisal-deploy/scripts/versions.sh publier` : ne jamais committer sur ces deux branches. Arguments de construction (`NEXT_PUBLIC_*`) : `docs/09-deploiement.md` § 8 de wisal-deploy.
