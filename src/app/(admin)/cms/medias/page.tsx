@@ -51,7 +51,7 @@ export default function Mediatheque() {
             <span>Non utilisés seulement</span>
           </Space>
         </Space>
-        <Typography.Text type="secondary">Images : JPEG, PNG, WebP, AVIF (converties en WebP, 2 tailles). Vidéos : 30 secondes et 20 Mo au plus après compression, sans son, avec une affiche.</Typography.Text>
+        <Typography.Text type="secondary">Images : JPEG, PNG, WebP, AVIF (converties en WebP, 2 tailles). Vidéos : 30 secondes et 20 Mo au plus après compression, son conservé (jamais lancé sans clic sur le site), avec une affiche ; sous-titres WebVTT facultatifs.</Typography.Text>
         <QueryState isPending={list.isPending} error={list.error}>
           {list.data?.items.length ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
@@ -166,6 +166,61 @@ function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number;
   );
 }
 
+/**
+ * Sous-titres WebVTT d'une vidéo (voix off des vidéos de marque) : affichés par le lecteur du site (piste « Français »,
+ * activée par défaut). Un nouvel envoi remplace le fichier sur toutes les pages qui utilisent la vidéo.
+ */
+function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; usages: number; onDone: () => void }) {
+  const { message } = App.useApp();
+  const [sending, setSending] = useState(false);
+  const remove = useAction(() => api(`/api/admin/mediatheque/${id}/captions`, { method: 'DELETE' }), { success: 'Sous-titres retirés', onSuccess: onDone });
+  return (
+    <div>
+      <Typography.Text strong>Sous-titres</Typography.Text>
+      <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
+        Fichier WebVTT (.vtt, UTF-8, 100 Ko au plus) qui reprend la voix off : utile sans le son et pour les personnes sourdes ou malentendantes.
+      </Typography.Paragraph>
+      <Space wrap>
+        {m.captions ? (
+          <Tag color="success">
+            <a href={m.captions} target="_blank" rel="noreferrer">Sous-titres en place</a>
+          </Tag>
+        ) : (
+          <Tag>Aucun sous-titre</Tag>
+        )}
+        <Upload
+          accept=".vtt,text/vtt"
+          showUploadList={false}
+          beforeUpload={async (file) => {
+            setSending(true);
+            try {
+              const fd = new FormData();
+              fd.append('file', file);
+              await api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
+              onDone();
+              void message.success(usages ? `Sous-titres enregistrés : ${usages} page(s) mises à jour` : 'Sous-titres enregistrés');
+            } catch (e) {
+              void message.error(errorMessage(e));
+            } finally {
+              setSending(false);
+            }
+            return false;
+          }}
+        >
+          <Button icon={<UploadOutlined />} loading={sending}>
+            {m.captions ? 'Remplacer les sous-titres' : 'Ajouter des sous-titres'}
+          </Button>
+        </Upload>
+        {m.captions && (
+          <Popconfirm title="Retirer les sous-titres de cette vidéo ?" okText="Retirer" cancelText="Annuler" onConfirm={() => remove.mutateAsync()}>
+            <Button danger loading={remove.isPending}>Retirer</Button>
+          </Popconfirm>
+        )}
+      </Space>
+    </div>
+  );
+}
+
 function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -209,7 +264,10 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           <Spin spinning={replacing} tip={m.kind === 'video' ? 'Compression de la vidéo…' : 'Envoi…'}>
             <Space orientation="vertical" style={{ width: '100%' }} size="middle">
               {m.kind === 'video' ? (
-                <video src={m.video} poster={m.poster} controls muted style={{ width: '100%', borderRadius: 8 }} />
+                <>
+                  <video src={m.video} poster={m.poster} controls muted style={{ width: '100%', borderRadius: 8 }} />
+                  <CaptionsField id={id} m={m} usages={m.usages.count} onDone={() => inv.forEach((k) => void qc.invalidateQueries({ queryKey: k }))} />
+                </>
               ) : null}
               <div>
                 <Typography.Text strong>Point focal</Typography.Text>

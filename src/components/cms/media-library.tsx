@@ -26,6 +26,8 @@ export type MediaItem = {
   small?: string;
   video?: string;
   poster?: string;
+  /** Sous-titres WebVTT d'une vidéo (adresse versionnée), absents si aucun fichier n'a été envoyé */
+  captions?: string;
 };
 
 export const ACCEPT: Record<MediaKind, string> = { image: 'image/jpeg,image/png,image/webp,image/avif', video: 'video/mp4,video/quicktime,video/webm' };

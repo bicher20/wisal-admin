@@ -282,7 +282,11 @@ function VideoFields({ n }: { n: number }) {
     <Row gutter={12}>
       <Col md={10} span={24}>
         <Form.Item name={[n, 'source']} label="Source" rules={[req()]}>
-          <Select options={[{ value: 'youtube', label: 'YouTube (sans cookie)' }, { value: 'vimeo', label: 'Vimeo' }, { value: 'file', label: 'Vidéo de la médiathèque (30 s max.)' }]} />
+          <Select
+            options={[{ value: 'youtube', label: 'YouTube (sans cookie)' }, { value: 'vimeo', label: 'Vimeo' }, { value: 'file', label: 'Vidéo de la médiathèque (30 s max.)' }]}
+            // La lecture automatique muette ne concerne que les vidéos de la médiathèque (refusée par l'API sinon)
+            onChange={(v: string) => v !== 'file' && form.setFieldValue(['blocks', n, 'autoplayMuted'], false)}
+          />
         </Form.Item>
       </Col>
       <Col md={14} span={24}>
@@ -300,6 +304,18 @@ function VideoFields({ n }: { n: number }) {
       </Col>
       <Col md={12} span={24}><Form.Item name={[n, 'title']} label="Titre (lecteurs d’écran)" rules={[req(), { min: 3 }]}><Input maxLength={120} /></Form.Item></Col>
       <Col md={12} span={24}><Form.Item name={[n, 'caption']} label="Légende"><Input maxLength={200} /></Form.Item></Col>
+      {source === 'file' && (
+        <Col span={24}>
+          <Form.Item
+            name={[n, 'autoplayMuted']}
+            label="Lecture automatique muette"
+            valuePropName="checked"
+            extra="En boucle et sans le son, seulement quand la vidéo est à l’écran ; jamais si le visiteur a demandé de réduire les animations (l’affiche reste alors fixe). Le son ne démarre qu’au clic. Sous-titres : à ajouter sur la fiche de la vidéo, dans la médiathèque."
+          >
+            <Switch />
+          </Form.Item>
+        </Col>
+      )}
     </Row>
   );
 }
