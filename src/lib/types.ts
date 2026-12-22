@@ -17,6 +17,8 @@ export type Lead = {
   firstContactAt: string | null;
   closedAt: string | null;
   invoicedAt: string | null;
+  /** Relance programmée d'un lead perdu (motif « Relancer après N jours ») ; absente des API antérieures au 22/12/2026. */
+  recontactAt?: string | null;
   createdAt: string;
   requester: Person | null;
   guest: { name: string | null; email: string | null; phone: string | null } | null;

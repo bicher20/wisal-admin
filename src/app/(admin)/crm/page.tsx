@@ -2,8 +2,8 @@
 
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
-import { Badge, Card, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { Badge, Button, Card, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
@@ -11,10 +11,11 @@ import { StageChangeModal } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
-import { fromNow } from '@/lib/format';
+import { fmtDate, fromNow } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useDisplay } from '@/lib/display';
+import { mergePipelinePages, nextPipelineOffset, PIPELINE_PAGE_SIZE, type PipelinePage } from '@/lib/pipeline';
 import { useCrmStaff } from '@/lib/staff';
 import type { Lead, Stage } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
@@ -55,6 +56,11 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             {lead.reference} · {fromNow(lead.createdAt)} · {assignee}
           </Typography.Text>
+          {lead.recontactAt && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Relance le {fmtDate(lead.recontactAt)}
+            </Typography.Text>
+          )}
         </Space>
       </Card>
     </div>
@@ -83,11 +89,16 @@ export default function Pipeline() {
   const stages = useStages();
   const lostReasons = useLostReasons();
   const staff = useCrmStaff();
-  const leads = useQuery({
+  // Pages de 100 demandes chargées à la demande (« Charger plus ») ; le rafraîchissement périodique relit les pages déjà chargées
+  const pages = useInfiniteQuery({
     queryKey: ['leads', 'pipeline', rubric, scope],
     refetchInterval: 30_000,
-    queryFn: async () => (await api<{ items: Lead[] }>('/api/admin/crm/leads', { query: { rubric, assignee: scope === 'all' ? undefined : scope, limit: 100 } })).items,
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) =>
+      api<PipelinePage<Lead>>('/api/admin/crm/leads', { query: { rubric, assignee: scope === 'all' ? undefined : scope, limit: PIPELINE_PAGE_SIZE, offset: pageParam } }),
+    getNextPageParam: (last, all) => nextPipelineOffset(last, all),
   });
+  const leads = mergePipelinePages(pages.data?.pages);
   const [pending, setPending] = useState<{ lead: Lead; stage: Stage } | null>(null);
   const move = useAction((v: { id: string; stage: string; lostReason?: string; note?: string }) => api(`/api/admin/crm/leads/${v.id}/stage`, { body: { stage: v.stage, lostReason: v.lostReason, note: v.note } }), {
     success: 'Étape mise à jour',
@@ -122,15 +133,26 @@ export default function Pipeline() {
         <Select key="rubric" allowClear placeholder="Toutes les rubriques" style={{ width: 200 }} value={rubric} onChange={setRubric} options={Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }))} />,
       ]}
     >
-      <QueryState isPending={stages.isPending || leads.isPending} error={stages.error ?? leads.error}>
+      <QueryState isPending={stages.isPending || pages.isPending} error={stages.error ?? pages.error}>
+        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }} data-testid="pipeline-total">
+          {leads.total} demande{leads.total > 1 ? 's' : ''}
+          {leads.remaining > 0 ? `, dont ${leads.items.length} affichées (les plus récentes)` : ''}
+        </Typography.Text>
         <DndContext sensors={sensors} onDragEnd={onDragEnd}>
           <div className="kanban">
             {cols.map((s) => (
-              <Column key={s.key} stage={s} leads={(leads.data ?? []).filter((l) => l.stage === s.key)} assigneeName={staff.name} />
+              <Column key={s.key} stage={s} leads={leads.items.filter((l) => l.stage === s.key)} assigneeName={staff.name} />
             ))}
           </div>
         </DndContext>
-        {(leads.data?.length ?? 0) >= 100 && <Typography.Text type="secondary">Affichage limité aux 100 demandes les plus récentes : filtrez par rubrique ou utilisez la liste.</Typography.Text>}
+        {pages.hasNextPage && (
+          <Space style={{ marginTop: 12 }}>
+            <Button onClick={() => void pages.fetchNextPage()} loading={pages.isFetchingNextPage} data-testid="pipeline-load-more">
+              Charger plus ({Math.min(PIPELINE_PAGE_SIZE, leads.remaining || PIPELINE_PAGE_SIZE)} suivantes)
+            </Button>
+            <Typography.Text type="secondary">Ou filtrez par rubrique, ou utilisez la liste.</Typography.Text>
+          </Space>
+        )}
       </QueryState>
       <StageChangeModal
         open={!!pending}
