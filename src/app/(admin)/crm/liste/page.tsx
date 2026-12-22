@@ -8,6 +8,7 @@ import { ExportButton, useBulk } from '@/components/content/shared';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
+import { FirstResponseTag } from '@/components/crm/first-response';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
 import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { api } from '@/lib/api';
@@ -95,6 +96,16 @@ function LeadsTable() {
         return s === 'done' ? <Badge status="success" text="Contacté" /> : s === 'late' ? <Badge status="error" text="En retard" /> : <Badge status="processing" text={`Avant ${fmtDateTime(l.slaDueAt)}`} />;
       },
     },
+    {
+      // Tri côté serveur (paramètre `sort` de l'API) : délai en heures ouvrées, demandes sans réponse en dernier
+      title: '1re réponse',
+      dataIndex: 'firstResponseMinutes',
+      search: false,
+      sorter: true,
+      tooltip: 'Délai en heures ouvrées entre la demande et le premier appel, e-mail ou WhatsApp enregistré.',
+      render: (_, l) => <FirstResponseTag lead={l} />,
+      width: 130,
+    },
     { title: 'Créée le', dataIndex: 'createdAt', search: false, render: (_, l) => fmtDateTime(l.createdAt), width: 150 },
   ];
   return (
@@ -103,20 +114,22 @@ function LeadsTable() {
       rowKey="id"
       columns={columns}
       form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined, assignee: sp.get('assignee') ?? undefined } }}
-      request={async (params) => {
+      request={async (params, sorter) => {
         const p = pageQuery(params);
         const f = { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined };
         setFilters({ ...f, overdue: f.overdue ? 'true' : undefined });
+        const order = sorter?.firstResponseMinutes;
+        const sort = order === 'ascend' ? 'first_response_asc' : order === 'descend' ? 'first_response_desc' : undefined;
         // L'API du CRM renvoie le vrai total : pagination exacte (repli sur l'estimation si absent)
         const res = await api<{ items: Lead[]; total?: number }>('/api/admin/crm/leads', {
-          query: { ...f, limit: p.limit, offset: p.offset },
+          query: { ...f, sort, limit: p.limit, offset: p.offset },
         });
         return pageResultWithTotal(res, p.current, p.pageSize);
       }}
       pagination={{ pageSize: 20, showSizeChanger: false, showTotal: (total) => `${total} demande${total > 1 ? 's' : ''}` }}
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
       options={{ density: false, setting: false }}
-      scroll={{ x: 1100 }}
+      scroll={{ x: 1230 }}
       headerTitle="Demandes"
       rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
       tableAlertRender={false}

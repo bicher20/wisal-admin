@@ -4,6 +4,7 @@ import { PageContainer, StatisticCard } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, Col, List, Row, Tag, Typography } from 'antd';
 import Link from 'next/link';
+import { FirstResponseCard } from '@/components/crm/first-response';
 import { NotificationWarnings } from '@/components/notification-warnings';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -108,6 +109,12 @@ export default function Dashboard() {
                   )}
                 </Card>
               </Col>
+              {/* Promesse « Réponse sous 2 h ouvrées » : affichée aux responsables CRM (même droit que les statistiques) */}
+              {stats.data && (
+                <Col xs={24}>
+                  <FirstResponseCard />
+                </Col>
+              )}
             </Row>
           </>
         )}

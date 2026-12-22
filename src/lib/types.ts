@@ -22,6 +22,13 @@ export type Lead = {
   createdAt: string;
   requester: Person | null;
   guest: { name: string | null; email: string | null; phone: string | null } | null;
+  /**
+   * Délai de première réponse (API du 22/12/2026, absents avant) : premier appel / e-mail / WhatsApp de l'équipe, minutes
+   * ouvrées depuis la création, et respect de l'objectif ; null sans réponse.
+   */
+  firstResponseAt?: string | null;
+  firstResponseMinutes?: number | null;
+  firstResponseOnTime?: boolean | null;
   /** Étiquettes internes du CRM. */
   labels?: { id: string; name: string; color: 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'gray' }[];
 };
@@ -52,6 +59,31 @@ export type LeadStats = {
   byRubric: { rubric: string; n: number }[];
   bySource: { source: string; n: number }[];
   byAssignee: { assigneeId: string | null; n: number; won: number }[];
+  /** Délai de première réponse en heures ouvrées (API du 22/12/2026, absent avant). */
+  firstResponse?: FirstResponseStats;
+};
+
+/** Indicateurs du délai de première réponse d'un groupe de demandes ; valeurs null sous l'échantillon minimal. */
+export type FirstResponseGroup = {
+  leads: number;
+  responded: number;
+  pending: number;
+  missed: number;
+  closedWithoutResponse: number;
+  withinTarget: number;
+  rateBase: number;
+  sufficient: boolean;
+  medianMinutes: number | null;
+  p90Minutes: number | null;
+  withinTargetRate: number | null;
+};
+
+export type FirstResponseStats = FirstResponseGroup & {
+  targetMinutes: number;
+  minSample: number;
+  hours: { days: Record<string, [number, number]>; timeZone: string };
+  byRubric: (FirstResponseGroup & { rubric: string })[];
+  bySource: (FirstResponseGroup & { source: string })[];
 };
 
 /** Annonce telle que renvoyée par la file de modération (ligne brute de la table). */
