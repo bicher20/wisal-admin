@@ -9,14 +9,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlockEditor, cleanBlocks } from '@/components/cms/block-editor';
 import { MediaInput } from '@/components/cms/media-input';
 import { openPreview } from '@/components/cms/preview';
-import { CMS_STATUS, publicPath, type CmsPage } from '@/components/cms/types';
+import { assertComplete, CMS_STATUS, publicPath, type CmsPage } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
 import { SeoPreview } from '@/components/seo/seo-preview';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { env } from '@/lib/env';
 import { dayjs, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, thenStep, useAction } from '@/lib/hooks';
 import { CMS_TYPES, RUBRICS } from '@/lib/labels';
+import { useMe } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
 
 /** État de la page sur lequel le rédacteur travaille : renvoyé à l'enregistrement, pour ne pas effacer le travail d'un autre (A10-7). */
@@ -34,7 +35,8 @@ type Values = Pick<CmsPage, 'title' | 'slug' | 'excerpt' | 'coverKey' | 'rubric'
  */
 export default function CmsEditor() {
   const { id } = useParams<{ id: string }>();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
+  const { data: me } = useMe();
   const [form] = Form.useForm<Values>();
   const staff = useStaff();
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -89,6 +91,7 @@ export default function CmsEditor() {
    * pas le brouillon à l'heure dite, mais le contenu de la page : il y est donc écrit (page hors ligne, le site ne change pas).
    */
   const putDraft = async (v: Values, forSchedule: boolean): Promise<CmsPage> => {
+    assertComplete(v, loaded(q.data));
     let oldApi = false;
     let page = await apiWithNewFields<CmsPage>(`/api/admin/cms/pages/${id}/draft`, { method: 'PUT', body: { ...body(v), base: base.current ?? undefined } }, ['base'], () => (oldApi = true));
     base.current = baseOf(page);
@@ -117,7 +120,7 @@ export default function CmsEditor() {
   const publishDraft = useAction(
     async (v: { values: Values; sent: string }) => {
       await putDraft(v.values, false);
-      const page = await api<CmsPage>(`/api/admin/cms/pages/${id}/draft/publish`, { body: { base: base.current } });
+      const page = await thenStep('Brouillon enregistré, mais page non publiée :', () => api<CmsPage>(`/api/admin/cms/pages/${id}/draft/publish`, { body: { base: base.current } }));
       base.current = baseOf(page);
       return page;
     },
@@ -127,7 +130,7 @@ export default function CmsEditor() {
   const schedule = useAction(
     async (v: { values: Values; sent: string; publishAt: string }) => {
       await putDraft(v.values, true);
-      return api<CmsPage>(`/api/admin/cms/pages/${id}/publication`, { body: { action: 'schedule', publishAt: v.publishAt } });
+      return thenStep('Brouillon enregistré, mais page non programmée :', () => api<CmsPage>(`/api/admin/cms/pages/${id}/publication`, { body: { action: 'schedule', publishAt: v.publishAt } }));
     },
     {
       success: (page) => `Publication programmée pour le ${fmtDateTime(page.publishAt)}`,
@@ -138,16 +141,42 @@ export default function CmsEditor() {
       onError,
     },
   );
-  const discard = useAction(() => api<CmsPage>(`/api/admin/cms/pages/${id}/draft`, { method: 'DELETE' }), {
-    success: 'Brouillon abandonné',
-    onSuccess: (page) => {
-      load(page);
-      show(page);
+  /**
+   * Avant de remplacer le brouillon : la page est relue (l'API ne contrôle pas encore `base` ici). Un brouillon enregistré
+   * depuis l'ouverture n'a pas été vu : on demande. Rend l'état à remplacer, ou null si la personne renonce.
+   */
+  const checked = async (): Promise<Base | null> => {
+    const now = await api<CmsPage>(`/api/admin/cms/pages/${id}`);
+    if (now.version === base.current?.version && now.draftUpdatedAt === base.current.draftUpdatedAt) return baseOf(now);
+    const go = await new Promise<boolean>((resolve) =>
+      modal.confirm({
+        title: 'La page a changé depuis que vous l’avez ouverte',
+        content: `${now.draftUpdatedAt ? `Un brouillon plus récent existe (${fmtDateTime(now.draftUpdatedAt)} · ${staff.name(now.draftUpdatedById)}).` : 'Une autre version a été publiée.'} Il sera remplacé ; il reste dans « Versions ».`,
+        okText: 'Remplacer quand même',
+        cancelText: 'Annuler',
+        okButtonProps: { danger: true },
+        onOk: () => resolve(true),
+        onCancel: () => resolve(false),
+      }),
+    );
+    return go ? baseOf(now) : null;
+  };
+  const replaced = (page: CmsPage | null) => {
+    if (!page) return;
+    load(page);
+    show(page);
+  };
+  const discard = useAction(
+    async () => {
+      const seen = await checked();
+      return seen && api<CmsPage>(`/api/admin/cms/pages/${id}/draft`, { method: 'DELETE', body: { base: seen } });
     },
-  });
+    { success: (page) => (page ? 'Brouillon abandonné' : 'Rien n’a été changé'), onSuccess: replaced, onError },
+  );
   const reload = async () => {
     const r = await q.refetch();
-    if (r.data) load(r.data);
+    // En échec, `r.data` est l'ancienne page : la charger effacerait la saisie
+    if (r.isSuccess) load(r.data);
     else void message.error('La page n’a pas pu être rechargée. Votre texte est toujours à l’écran.');
   };
   /** Formulaire vérifié, puis transmis à l'action avec l'état exact de la saisie à l'envoi. */
@@ -166,12 +195,11 @@ export default function CmsEditor() {
     // `base` reste celle de l'ouverture : un brouillon enregistré entre-temps par un collègue n'a pas été lu
     onSuccess: show,
   });
-  const restore = useAction((version: number) => api<CmsPage>(`/api/admin/cms/pages/${id}/versions/${version}/restore?to=draft`, { method: 'POST' }), {
-    success: 'Version chargée dans le brouillon : publiez pour l’appliquer au site',
+  const restore = useAction(async (version: number) => (await checked()) && api<CmsPage>(`/api/admin/cms/pages/${id}/versions/${version}/restore?to=draft`, { method: 'POST' }), {
+    success: (page) => (page ? 'Version chargée dans le brouillon : publiez pour l’appliquer au site' : 'Rien n’a été changé'),
     onSuccess: (page) => {
-      load(page);
-      show(page);
-      setVersionsOpen(false);
+      replaced(page);
+      if (page) setVersionsOpen(false);
     },
   });
   const slug = Form.useWatch('slug', form) as string | undefined;
@@ -271,7 +299,7 @@ export default function CmsEditor() {
                     title={`Brouillon non publié (${fmtDateTime(p.draftUpdatedAt)} · ${staff.name(p.draftUpdatedById)})`}
                     description={p.status === 'published' ? 'Le site affiche toujours la version publiée. « Publier » applique le brouillon.' : p.status === 'scheduled' ? `La page sortira avec ce brouillon le ${fmtDateTime(p.publishAt)}.` : 'La page n’est pas en ligne. « Publier » applique le brouillon et met la page en ligne.'}
                     action={
-                      <Popconfirm title="Abandonner le brouillon et revenir à la version publiée ?" okText="Abandonner" cancelText="Annuler" onConfirm={() => discard.mutateAsync(undefined)}>
+                      <Popconfirm title="Abandonner le brouillon et revenir à la version publiée ?" description={p.draftUpdatedById && p.draftUpdatedById !== me?.id ? `Ce brouillon est celui de ${staff.name(p.draftUpdatedById)}, pas le vôtre.` : undefined} okText="Abandonner" cancelText="Annuler" onConfirm={() => discard.mutateAsync(undefined)}>
                         <Button size="small" danger>
                           Abandonner
                         </Button>

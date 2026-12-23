@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { assertComplete } from '@/components/cms/types';
 import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ecran';
 
 /**
@@ -14,7 +16,10 @@ const nouvelle = () => ({
 });
 let page: ReturnType<typeof nouvelle>;
 let ancienne = false;
+/** Panne : lecture de la page (« lecture ») ou seconde étape d'une action (« suite »). */
+let panne: 'lecture' | 'suite' | null = null;
 let horloge = 0;
+let lectures = 0;
 const appels: Appel[] = [];
 const dater = () => new Date(Date.parse(T0) + ++horloge * 60_000).toISOString();
 /** Un collègue enregistre pendant que la page est ouverte. */
@@ -29,6 +34,9 @@ vi.mock('@/lib/api', async (orig) => {
   const api = vi.fn(async (path: string, init: Init = {}) => {
     const method = init.method ?? (init.body ? 'POST' : 'GET');
     if (method !== 'GET') appels.push({ path: path.replace('/api/admin/cms/pages/p1', ''), method, body: init.body });
+    if (method === 'GET' && path === '/api/admin/cms/pages/p1') lectures++;
+    if (panne === 'lecture' && method === 'GET' && path === '/api/admin/cms/pages/p1') throw new real.ApiError(503, 'ERROR', 'Panne momentanée.');
+    if (panne === 'suite' && /publi/.test(path)) throw new real.ApiError(500, 'ERROR', 'Panne momentanée.');
     if (path === '/api/admin/staff') return { items: [{ id: 'autre', firstName: 'Sara', lastName: 'B', status: 'active' }] };
     const { base, ...data } = init.body ?? {};
     const b = base as { version: number; draftUpdatedAt: string | null } | undefined;
@@ -67,6 +75,7 @@ beforeAll(installerNavigateur);
 beforeEach(() => {
   page = nouvelle();
   ancienne = false;
+  panne = null;
   horloge = 0;
   appels.length = 0;
 });
@@ -139,6 +148,82 @@ describe('deux rédacteurs sur la même page (A10-7)', { timeout: 120_000 }, () 
     fireEvent.click(await screen.findByRole('button', { name: 'Recharger' }));
     await waitFor(() => expect(titre().value).toBe('Texte de Sara'), { timeout: 20_000 });
     expect(screen.queryByTestId('page-conflict')).toBeNull();
+  });
+});
+
+describe('texte jamais perdu ni remplacé par du vide (E2)', { timeout: 120_000 }, () => {
+  it('conflit puis rechargement pendant une panne : le texte et le choix restent à l’écran', async () => {
+    await ouvrir();
+    taper('Mon texte');
+    collegue('Texte de Sara');
+    cliquer('Enregistrer le brouillon');
+    await screen.findByTestId('page-conflict', {}, { timeout: 20_000 });
+    panne = 'lecture';
+    cliquer('Recharger la page');
+    fireEvent.click(await screen.findByRole('button', { name: 'Recharger' }));
+    expect(await screen.findByText(/n’a pas pu être rechargée/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(titre().value).toBe('Mon texte');
+    expect(screen.getByTestId('page-conflict')).toBeTruthy();
+  });
+
+  it('relecture en échec au retour du réseau : la saisie reste, et c’est elle qui est enregistrée', async () => {
+    await ouvrir();
+    taper('Mon texte');
+    panne = 'lecture';
+    const avant = lectures;
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(lectures).toBeGreaterThan(avant), { timeout: 20_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(titre().value).toBe('Mon texte');
+    cliquer('Enregistrer le brouillon');
+    await waitFor(() => expect(page.draft).toMatchObject({ title: 'Mon texte', slug: 'mon-article' }), { timeout: 20_000 });
+  });
+
+  it('garde d’envoi : formulaire pas affiché, rien ne part', () => {
+    const avecBlocs = { blocks: [{ type: 'text' }], draft: null };
+    expect(() => assertComplete({}, avecBlocs)).toThrow(/Rien n’a été envoyé/);
+    expect(() => assertComplete({ title: 'T', slug: 's' }, avecBlocs)).toThrow(/Rien n’a été envoyé/);
+    expect(() => assertComplete({ title: 'T', slug: 's', blocks: [] }, avecBlocs)).not.toThrow(); // blocs retirés exprès
+  });
+
+  it('brouillon enregistré mais publication en panne : c’est dit', async () => {
+    await ouvrir();
+    taper('Mon texte');
+    panne = 'suite';
+    cliquer('Publier maintenant');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Publier' }).length).toBeGreaterThan(1));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Publier' }).at(-1)!);
+    expect(await screen.findByText('Brouillon enregistré, mais page non publiée : Panne momentanée.', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(titre().value).toBe('Mon texte');
+  });
+});
+
+describe('abandonner un brouillon (E5)', { timeout: 120_000 }, () => {
+  const abandonner = async () => {
+    cliquer('Abandonner');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Abandonner' })).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Abandonner' }).at(-1)!);
+  };
+  it('brouillon plus récent d’un collègue : prévenu, rien n’est effacé si on renonce', async () => {
+    collegue('Premier brouillon');
+    afficher(<Editeur />);
+    await waitFor(() => expect(titre().value).toBe('Premier brouillon'), { timeout: 40_000 });
+    collegue('Travail récent de Sara');
+    await abandonner();
+    expect((await screen.findAllByText('La page a changé depuis que vous l’avez ouverte', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Annuler' }).at(-1)!);
+    expect(await screen.findByText('Rien n’a été changé', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(page.draft).toEqual({ title: 'Travail récent de Sara' });
+  });
+  it('page inchangée : abandonné, avec l’état lu', async () => {
+    collegue('Premier brouillon');
+    const vu = page.draftUpdatedAt;
+    afficher(<Editeur />);
+    await waitFor(() => expect(titre().value).toBe('Premier brouillon'), { timeout: 40_000 });
+    await abandonner();
+    await waitFor(() => expect(page.draft).toBeNull(), { timeout: 20_000 });
+    expect(appels.at(-1)).toMatchObject({ method: 'DELETE', body: { base: { version: 1, draftUpdatedAt: vu } } });
   });
 });
 
