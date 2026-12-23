@@ -62,16 +62,17 @@ export default function CmsEditor() {
     // Une relecture en arrière-plan ne remplace jamais un texte en cours de saisie
     if (q.data && (!base.current || typed() === clean.current)) load(q.data);
   }, [q.data, load, typed]);
-  /** Page renvoyée par une écriture : l'écran suit, sans toucher à ce qui a été tapé depuis l'envoi. */
-  const written = (page: CmsPage, sent?: string) => {
-    base.current = baseOf(page);
-    setConflict(null);
-    if (sent !== undefined) {
-      if (typed() === sent) load(page);
-      else clean.current = sent;
-    }
+  /** L'écran (statut, brouillon, versions) suit la page renvoyée par une écriture, sans toucher ni au texte ni à `base`. */
+  const show = (page: CmsPage) => {
     qc.setQueryData(['cms-page', id], page);
     void qc.invalidateQueries({ queryKey: ['cms-versions', id] });
+  };
+  /** Texte enregistré : le formulaire reprend la page, sauf ce qui a été tapé depuis l'envoi. */
+  const written = (page: CmsPage, sent: string) => {
+    setConflict(null);
+    if (typed() === sent) load(page);
+    else clean.current = sent;
+    show(page);
   };
 
   const body = (v: Values) => ({
@@ -96,6 +97,8 @@ export default function CmsEditor() {
       page = await api<CmsPage>(`/api/admin/cms/pages/${id}/draft`, { method: 'DELETE' });
       base.current = baseOf(page);
     }
+    // Même si la suite échoue (publication, programmation), le brouillon est enregistré : l'écran le montre
+    show(page);
     return page;
   };
   // Page modifiée par quelqu'un d'autre depuis l'ouverture : rien n'est enregistré, le texte reste à l'écran
@@ -114,7 +117,9 @@ export default function CmsEditor() {
   const publishDraft = useAction(
     async (v: { values: Values; sent: string }) => {
       await putDraft(v.values, false);
-      return api<CmsPage>(`/api/admin/cms/pages/${id}/draft/publish`, { body: { base: base.current } });
+      const page = await api<CmsPage>(`/api/admin/cms/pages/${id}/draft/publish`, { body: { base: base.current } });
+      base.current = baseOf(page);
+      return page;
     },
     { success: 'Publié : le site est à jour', onSuccess: (page, v) => written(page, v.sent), onError },
   );
@@ -137,7 +142,7 @@ export default function CmsEditor() {
     success: 'Brouillon abandonné',
     onSuccess: (page) => {
       load(page);
-      written(page);
+      show(page);
     },
   });
   const reload = async () => {
@@ -158,13 +163,14 @@ export default function CmsEditor() {
   };
   const publication = useAction((v: { action: 'unpublish' | 'archive' }) => api<CmsPage>(`/api/admin/cms/pages/${id}/publication`, { body: v }), {
     success: 'Publication mise à jour',
-    onSuccess: (page) => written(page),
+    // `base` reste celle de l'ouverture : un brouillon enregistré entre-temps par un collègue n'a pas été lu
+    onSuccess: show,
   });
   const restore = useAction((version: number) => api<CmsPage>(`/api/admin/cms/pages/${id}/versions/${version}/restore?to=draft`, { method: 'POST' }), {
     success: 'Version chargée dans le brouillon : publiez pour l’appliquer au site',
     onSuccess: (page) => {
       load(page);
-      written(page);
+      show(page);
       setVersionsOpen(false);
     },
   });

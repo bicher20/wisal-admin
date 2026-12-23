@@ -115,6 +115,20 @@ describe('deux rédacteurs sur la même page (A10-7)', { timeout: 120_000 }, () 
     await waitFor(() => expect(screen.queryByTestId('page-conflict')).toBeNull(), { timeout: 20_000 });
   });
 
+  it('dépublier ne fait pas passer le travail du collègue pour déjà lu : l’enregistrement suivant est refusé', async () => {
+    page.status = 'published';
+    await ouvrir();
+    taper('Mon texte');
+    collegue('Texte de Sara');
+    cliquer('Dépublier');
+    await waitFor(() => expect(page.status).toBe('draft'), { timeout: 20_000 });
+    await screen.findByText('Non publiée', {}, { timeout: 20_000 });
+    cliquer('Enregistrer le brouillon');
+    await screen.findByTestId('page-conflict', {}, { timeout: 20_000 });
+    expect(page.draft).toEqual({ title: 'Texte de Sara' });
+    expect(titre().value).toBe('Mon texte');
+  });
+
   it('ou bien la page est rechargée avec le travail du collègue', async () => {
     await ouvrir();
     taper('Mon texte');
