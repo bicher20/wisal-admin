@@ -35,14 +35,35 @@ type Payment = {
 };
 type PaymentEvent = { id: string; source: string; hashValid: boolean | null; outcome: string | null; payload: Record<string, unknown> | null; createdAt: string };
 
+/** Crédits d'un pack remboursé (API du 23/12/2026) : repris au client, ou déjà dépensés donc non repris. */
+type RefundResult = { refundDetails?: { creditsTaken?: number; creditsMissing?: number } };
+const credits = (n: number) => `${n} crédit${n > 1 ? 's' : ''}`;
+/** Ce que le remboursement change, selon ce qui a été payé. */
+const REFUND_EFFECT: Record<string, string> = {
+  supply_order: 'La commande porte la mention « Remboursée ». Si elle est déjà expédiée, le stock ne revient pas tout seul : remettez-le depuis la commande après contrôle du retour.',
+  credit_pack: 'Les crédits non utilisés du pack sont repris au client ; ceux déjà dépensés ne le sont pas.',
+};
+
 const SOURCE: Record<string, string> = { init: 'Envoi vers la banque', callback: 'Rappel serveur CMI', ok: 'Retour client (succès)', fail: 'Retour client (échec)', expire: 'Abandon (délai dépassé)', refund: 'Remboursement' };
 
 function Detail({ p, onDone }: { p: Payment; onDone: () => void }) {
   const can = useCan();
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
   const [note, setNote] = useState('');
   const events = useQuery({ queryKey: ['payment-events', p.id], queryFn: () => api<{ items: PaymentEvent[] }>(`/api/admin/payments/${p.id}/events`) });
-  const refund = useAction(() => api(`/api/admin/payments/${p.id}/refund`, { body: { note: note.trim() } }), { success: 'Remboursement enregistré', onSuccess: onDone });
+  const refund = useAction(() => api<RefundResult>(`/api/admin/payments/${p.id}/refund`, { body: { note: note.trim() } }), {
+    onSuccess: (r) => {
+      const d = r?.refundDetails;
+      if (!d) void message.success('Remboursement enregistré');
+      else
+        modal.info({
+          title: 'Remboursement enregistré',
+          okText: 'Fermer',
+          content: `${credits(d.creditsTaken ?? 0)} repris au client.${d.creditsMissing ? ` ${credits(d.creditsMissing)} déjà dépensé${d.creditsMissing > 1 ? 's' : ''} : non repris.` : ''}`,
+        });
+      onDone();
+    },
+  });
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Descriptions
@@ -85,7 +106,7 @@ function Detail({ p, onDone }: { p: Payment; onDone: () => void }) {
       {p.status === 'paid' && can('can_manage_payments') && (
         <Space orientation="vertical" style={{ width: '100%' }}>
           <Typography.Title level={5}>Remboursement</Typography.Title>
-          <Typography.Text type="secondary">Effectuez d’abord le remboursement dans l’espace marchand CMI, puis constatez-le ici. La commande liée est mise à jour.</Typography.Text>
+          <Typography.Text type="secondary">Effectuez d’abord le remboursement dans l’espace marchand CMI, puis constatez-le ici. {REFUND_EFFECT[p.payableType] ?? ''}</Typography.Text>
           <Input.TextArea rows={2} maxLength={500} showCount placeholder="Note : date et référence du remboursement CMI" value={note} onChange={(e) => setNote(e.target.value)} />
           <Button
             danger

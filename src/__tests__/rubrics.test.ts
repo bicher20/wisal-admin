@@ -1,3 +1,4 @@
+import { nextOrderStatuses, orderPayment } from '@/lib/rubrics';
 import { describe, expect, it } from 'vitest';
 import { variantBody } from '@/components/supply/api';
 import { fmtCents, madToCents, ORDER_TRANSITIONS, parseArea, svgPaths, vertexCount, type AreaGeometry } from '@/lib/rubrics';
@@ -71,5 +72,27 @@ describe('TVA Supply', () => {
     const { VAT_OPTIONS } = await import('@/components/supply/api');
     expect(VAT_OPTIONS[0]!.value).toBe(2000);
     expect(VAT_OPTIONS.map((o) => o.value).sort((a, b) => a - b)).toEqual([0, 700, 1000, 1400, 2000]);
+  });
+});
+
+describe('commandes : étapes proposées et mention de paiement (A02-6, A02-9)', () => {
+  const cmd = (status: string, paymentState: string, over: object = {}) => ({ status, paymentState, paymentMethod: 'cmi', ...over });
+  it('remboursée : ni « Confirmer » ni « Expédier », l’annulation reste possible', () => {
+    expect(nextOrderStatuses(cmd('pending', 'refunded'))).toEqual(['cancelled']);
+    expect(nextOrderStatuses(cmd('confirmed', 'refunded'))).toEqual(['cancelled']);
+    expect(nextOrderStatuses(cmd('shipped', 'refunded'))).toEqual(['delivered']);
+  });
+  it('carte non payée : pas de confirmation ; à la livraison : confirmation possible', () => {
+    expect(nextOrderStatuses(cmd('pending', 'pending'))).toEqual(['cancelled']);
+    expect(nextOrderStatuses(cmd('pending', 'paid'))).toEqual(['confirmed', 'cancelled']);
+    expect(nextOrderStatuses(cmd('pending', 'unpaid', { paymentMethod: 'cod' }))).toEqual(['confirmed', 'cancelled']);
+  });
+  it('articles remis en stock : plus de « livrée »', () => {
+    expect(nextOrderStatuses(cmd('shipped', 'paid', { stockReleased: true }))).toEqual([]);
+  });
+  it('payée puis annulée : « Remboursement en cours », puis « Remboursée »', () => {
+    expect(orderPayment(cmd('cancelled', 'paid')).label).toBe('Remboursement en cours');
+    expect(orderPayment(cmd('cancelled', 'refunded')).label).toBe('Remboursée');
+    expect(orderPayment(cmd('confirmed', 'paid')).label).toBe('Payée');
   });
 });
