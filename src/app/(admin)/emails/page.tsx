@@ -8,6 +8,7 @@ import { Suspense, useRef, useState } from 'react';
 import { DELIVERY_STATUS, PRIORITY, SUPPRESSION_REASON, type EmailDelivery, type Preview, type PreviewKey, type QuotaConfig, type Suppression, type UsageReport } from '@/components/emails/api';
 import { EmailFrame } from '@/components/emails/email-frame';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -45,12 +46,15 @@ function QuotaForm({ config }: { config: QuotaConfig }) {
   const qc = useQueryClient();
   const [form] = Form.useForm<QuotaConfig>();
   const pro = Form.useWatch('proMode', form) ?? config.proMode;
+  // Consommation relue chaque minute : un plafond en cours de saisie est gardé
+  const kept = useKeptForm(form, 'plafonds', config);
   const save = useAction((v: QuotaConfig) => api<UsageReport>('/api/admin/emails/quota', { method: 'PUT', body: v }), {
     success: 'Plafonds enregistrés',
     onSuccess: (r) => qc.setQueryData(['emails-usage'], r),
   });
   return (
-    <Form form={form} layout="vertical" initialValues={config} onFinish={(v) => save.mutate({ ...config, ...v })} data-testid="quota-form">
+    <Form form={form} layout="vertical" initialValues={config} onFinish={(v) => void kept.save(save.mutateAsync({ ...config, ...v }))} data-testid="quota-form">
+      {kept.notice}
       <Form.Item
         name="proMode"
         label="Mode Pro (offre Pro de Resend)"
@@ -97,7 +101,7 @@ function QuotaForm({ config }: { config: QuotaConfig }) {
         <Button type="primary" htmlType="submit" loading={save.isPending}>
           Enregistrer
         </Button>
-        <Button onClick={() => form.resetFields()}>Annuler</Button>
+        <Button onClick={kept.replace}>Annuler</Button>
       </Space>
     </Form>
   );
@@ -139,7 +143,7 @@ function UsageTab() {
               Offre gratuite Resend : 100 e-mails par jour et 3 000 par mois. Les e-mails <Tag color={PRIORITY.critical.color}>critiques</Tag> partent toujours ; les <Tag color={PRIORITY.business.color}>business</Tag> sont reportés une fois le plafond atteint ; les{' '}
               <Tag color={PRIORITY.engagement.color}>engagement</Tag> et <Tag>marketing</Tag> au-delà de leur seuil. Au passage en offre Pro, activez le mode Pro (réservé aux super admins).
             </Typography.Paragraph>
-            <QuotaForm key={JSON.stringify(u.config)} config={u.config} />
+            <QuotaForm config={u.config} />
           </Card>
         </Space>
       )}

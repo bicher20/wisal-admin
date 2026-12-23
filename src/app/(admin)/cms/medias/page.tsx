@@ -5,11 +5,12 @@ import { PageContainer } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Pagination, Popconfirm, Space, Spin, Switch, Tabs, Tag, Typography, Upload } from 'antd';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { ACCEPT, fmtBytes, KindFilter, MediaThumb, useMediaList, useMediaUpload, type MediaItem, type MediaKind } from '@/components/cms/media-library';
 import { StudioVisuel } from '@/components/cms/studio-visuel';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
@@ -224,9 +225,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const m = q.data;
   // Point focal : valeur enregistrée tant que l'éditeur n'a pas cliqué sur l'image
   const focal = focalEdit ?? { x: m?.focalX ?? 50, y: m?.focalY ?? 50 };
-  useEffect(() => {
-    if (m) form.setFieldsValue({ title: m.title, alt: m.alt });
-  }, [m, form]);
+  const kept = useKeptForm(form, id, m && { title: m.title, alt: m.alt });
   const inv = [['mediatheque'], ['mediatheque-item', id], ['mediatheque-key']];
   const save = useAction((v: { title: string; alt: string }) => loaded(m) && api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
   const replace = useAction(
@@ -285,7 +284,8 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   ))}
                 </Space>
               </div>
-              <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+              {kept.notice}
+              <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
                 <Form.Item name="title" label="Titre (pour retrouver le fichier)" rules={[{ max: 120 }]}>
                   <Input maxLength={120} />
                 </Form.Item>

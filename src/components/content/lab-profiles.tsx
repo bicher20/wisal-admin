@@ -2,10 +2,11 @@
 
 import { ProForm, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Drawer, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Drawer, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
+import { useKeptForm } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
-import { saved, useAction } from '@/lib/hooks';
+import { useAction } from '@/lib/hooks';
 import { History } from './shared';
 
 type Org = { id: string; name: string; city: string | null; verificationStatus: string };
@@ -17,7 +18,9 @@ type LabProfile = {
 };
 const VERIF: Record<string, { label: string; color: string }> = { pending: { label: 'À vérifier', color: 'gold' }, approved: { label: 'Vérifié', color: 'success' }, rejected: { label: 'Refusé', color: 'error' } };
 
-function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
+const labInitial = (p: LabProfile['profile']) => ({ description: p?.description ?? '', workTypes: p?.workTypes ?? [], materials: p?.materials ?? [], citiesServed: p?.citiesServed ?? [], turnaroundDays: p?.turnaroundDays ?? undefined, acceptsDigital: p?.acceptsDigital ?? true, phone: p?.phone ?? undefined, website: p?.website ?? undefined, published: p?.published ?? false });
+
+export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { modal } = App.useApp();
   const meta = useQuery({ queryKey: ['lab-meta'], staleTime: 3600_000, queryFn: () => api<Meta>('/api/lab/meta') });
@@ -37,6 +40,8 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
     { success: 'Photo ajoutée', onSuccess: refresh },
   );
   const del = useAction((id: string) => api(`/api/lab/my-labs/${orgId}/photos/${id}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: refresh });
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, orgId, res.data && labInitial(res.data.profile));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -52,11 +57,14 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
           key: 'fiche',
           label: 'Fiche',
           children: (
+            <>
+            {kept.notice}
             <ProForm
-              initialValues={{ description: p?.description ?? '', workTypes: p?.workTypes ?? [], materials: p?.materials ?? [], citiesServed: p?.citiesServed ?? [], turnaroundDays: p?.turnaroundDays ?? undefined, acceptsDigital: p?.acceptsDigital ?? true, phone: p?.phone ?? undefined, website: p?.website ?? undefined, published: p?.published ?? false }}
+              form={form}
+              initialValues={labInitial(p)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v: Record<string, unknown>) => {
-                return saved(edit.mutateAsync({ ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null }));
+                return kept.save(edit.mutateAsync({ ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null }));
               }}
             >
               <ProFormSwitch name="published" label="Fiche publiée dans l’annuaire" tooltip="Présentation de 30 caractères et un type de travail au moins pour publier." />
@@ -77,6 +85,7 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
               </Row>
               <ProFormText name="website" label="Site web" rules={[{ type: 'url', message: 'Adresse http(s) attendue.' }]} />
             </ProForm>
+            </>
           ),
         },
         {

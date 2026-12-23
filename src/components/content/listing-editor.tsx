@@ -2,9 +2,10 @@
 
 import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
+import { useKeptForm } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
 import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -81,7 +82,7 @@ function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
 }
 
 /** Champs de la fiche (communs + propres à la rubrique) : utilisés en création comme en modification. */
-function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[]; draftKey: string }) {
+function ListingFields({ spec, rubric, knownTags = [], draftKey, savedPin }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[]; draftKey: string; /** Position enregistrée : la carte repart d'elle quand elle change (enregistrement). */ savedPin?: string }) {
   const lists = useRubricLists(rubric, spec);
   return (
     <>
@@ -136,6 +137,7 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: Rubri
             {(form) => (
               <ProForm.Item label="Position sur la carte" tooltip="Même règle que sur le site : seule une position confirmée est enregistrée (avec le place_id Google, jamais les coordonnées Google).">
                 <LocationPicker
+                  key={savedPin}
                   draftKey={draftKey}
                   city={form.getFieldValue('city') as string | undefined}
                   value={{ lat: form.getFieldValue('lat') as number | undefined, lng: form.getFieldValue('lng') as number | undefined, placeId: form.getFieldValue('placeId') as string | undefined, locationConfirmed: form.getFieldValue('locationConfirmed') as boolean | undefined }}
@@ -353,6 +355,8 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
     onChanged();
   };
   const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } }), { success: 'Annonce enregistrée', onSuccess: refresh });
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && initialValues(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -370,8 +374,9 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 Annonceur : <strong>{l.ownerName}</strong> · {l.ownerEmail}
                 {l.organizationName ? ` · ${l.organizationName}` : ''} {l.trash && <TrashTag purgeAfter={l.trash.purgeAfter} />}
               </Typography.Paragraph>
+              {kept.notice}
               <ProForm
-                key={l.updatedAt}
+                form={form}
                 dateFormatter={(d) => d.format('YYYY-MM-DD')}
                 initialValues={initialValues(l)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
@@ -384,10 +389,10 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                     delete data.placeId;
                     delete data.locationConfirmed;
                   }
-                  return saved(edit.mutateAsync(data));
+                  return kept.save(edit.mutateAsync(data));
                 }}
               >
-                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} />
+                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} savedPin={`${l.lat},${l.lng}`} />
               </ProForm>
             </>
           ),

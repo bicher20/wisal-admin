@@ -2,8 +2,9 @@
 
 import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { useKeptForm } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -77,7 +78,9 @@ function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
+const accountInitial = (u: AccountDetail) => ({ firstName: u.firstName, lastName: u.lastName, email: u.email, phone: u.phone, accountType: u.accountType });
+
+export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
   const can = useCan();
@@ -91,6 +94,8 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
   const status = useAction((v: { status: 'active' | 'disabled'; reason?: string }) => api(`/api/admin/accounts/users/${id}/status`, { body: v }), { success: 'Statut mis à jour', onSuccess: refresh });
   const invite = useAction(() => api(`/api/admin/accounts/users/${id}/invite`, { body: {} }), { success: 'Invitation renvoyée', onSuccess: refresh });
   const erase = useAction((v: { confirmEmail: string; reason: string }) => api(`/api/admin/accounts/users/${id}/erase`, { body: v }), { success: 'Données du compte effacées', onSuccess: refresh });
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && accountInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -141,13 +146,15 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
           children: erased ? (
             <Alert type="warning" showIcon title={`Compte anonymisé le ${fmtDateTime(u.deletionRequestedAt)}`} description="Les données personnelles ont été effacées ; la fiche ne se modifie plus." />
           ) : (
+            <>
+            {kept.notice}
             <ProForm
-              key={u.email + u.phone + u.lastName}
-              initialValues={{ firstName: u.firstName, lastName: u.lastName, email: u.email, phone: u.phone, accountType: u.accountType }}
+              form={form}
+              initialValues={accountInitial(u)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v: Record<string, string>) => {
                 const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== (u as unknown as Record<string, string>)[k]));
-                if (Object.keys(changed).length) return saved(edit.mutateAsync(changed));
+                if (Object.keys(changed).length) return kept.save(edit.mutateAsync(changed));
                 void message.info('Aucune modification à enregistrer');
                 return true;
               }}
@@ -160,6 +167,7 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
               <ProFormText name="phone" label="Téléphone" rules={[{ required: true }]} />
               <ProFormSelect name="accountType" label="Type de compte" options={typeOptions} />
             </ProForm>
+            </>
           ),
         },
         {
@@ -299,7 +307,9 @@ export function AccountsTable() {
 
 // ======================================================================= Structures
 
-function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
+const orgInitial = (o: OrgDetail) => ({ name: o.name, city: o.city ?? undefined, type: o.type });
+
+export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { modal } = App.useApp();
   const res = useQuery({ queryKey: ['account-org', id], queryFn: () => api<OrgDetail>(`/api/admin/accounts/organizations/${id}`) });
@@ -313,6 +323,8 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const edit = useAction((v: { name: string; city: string | null; type: string }) => api(`/api/admin/accounts/organizations/${id}`, { method: 'PATCH', body: v }), { success: 'Structure enregistrée', onSuccess: refresh });
   const setRoleOf = useAction((v: { userId: string; role: string }) => api(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: 'Membres mis à jour', onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && orgInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -324,11 +336,13 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
           key: 'fiche',
           label: 'Fiche',
           children: (
+            <>
+            {kept.notice}
             <ProForm
-              key={o.name + o.city + o.type}
-              initialValues={{ name: o.name, city: o.city ?? undefined, type: o.type }}
+              form={form}
+              initialValues={orgInitial(o)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={(v: { name: string; city?: string; type: string }) => saved(edit.mutateAsync({ name: v.name, city: v.city?.trim() ? v.city.trim() : null, type: v.type }))}
+              onFinish={(v: { name: string; city?: string; type: string }) => kept.save(edit.mutateAsync({ name: v.name, city: v.city?.trim() ? v.city.trim() : null, type: v.type }))}
             >
               <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 160 }]} />
               <ProFormText name="city" label="Ville" rules={[{ min: 2, max: 80 }]} />
@@ -337,6 +351,7 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
                 Vérification : <Tag color={VERIF[o.verificationStatus]?.color}>{VERIF[o.verificationStatus]?.label ?? o.verificationStatus}</Tag> (écran Vérifications).
               </Typography.Paragraph>
             </ProForm>
+            </>
           ),
         },
         {

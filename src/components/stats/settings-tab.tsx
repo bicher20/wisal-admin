@@ -1,8 +1,9 @@
 'use client';
 
 import { Alert, Button, Card, Col, Descriptions, Form, InputNumber, Input, Row, Select, Space, Switch, Table, Typography } from 'antd';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { BRAND } from '@/lib/brand';
 import { env } from '@/lib/env';
@@ -30,9 +31,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
   const q = useStatus();
   const [form] = Form.useForm<TrackingSettings>();
   const save = useAction((value: TrackingSettings) => api('/api/admin/stats/settings', { method: 'PUT', body: { value } }), { success: 'Réglages enregistrés', invalidate: [['stats']] });
-  useEffect(() => {
-    if (q.data) form.setFieldsValue(q.data.tracking);
-  }, [q.data, form]);
+  const kept = useKeptForm(form, 'mesure', q.data?.tracking);
   const s = q.data;
   const health = useMemo(() => healthRows(s), [s]);
   return (
@@ -42,7 +41,8 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
           <Col xs={24} xl={14}>
             <Card title="Mesure d’audience">
               {!canEdit && <Alert style={{ marginBottom: 12 }} type="info" showIcon title="Lecture seule" description="Seuls les super administrateurs modifient ces réglages." />}
-              <Form form={form} layout="vertical" disabled={!canEdit} onFinish={(v) => save.mutate({ ...s.tracking, ...v, searchConsole: { ...s.tracking.searchConsole, ...v.searchConsole } })}>
+              {kept.notice}
+              <Form form={form} layout="vertical" disabled={!canEdit} onFinish={(v) => void kept.save(save.mutateAsync({ ...s.tracking, ...v, searchConsole: { ...s.tracking.searchConsole, ...v.searchConsole } }))}>
                 <Row gutter={16}>
                   <Col xs={24} md={12}>
                     <Form.Item name="enabled" label="Mesure active" valuePropName="checked" extra={<span style={{ color: BRAND.muted }}>Coupe toute la collecte (site et API) sans déploiement.</span>}>
@@ -125,7 +125,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
                     <Button type="primary" htmlType="submit" loading={save.isPending}>
                       Enregistrer
                     </Button>
-                    <Button onClick={() => form.setFieldsValue(s.tracking)}>Annuler</Button>
+                    <Button onClick={kept.replace}>Annuler</Button>
                   </Space>
                 )}
               </Form>
