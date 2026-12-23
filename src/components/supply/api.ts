@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { changedFields } from '@/lib/changes';
 import { centsToMad, madToCents } from '@/lib/rubrics';
 
 export type SupplyCategory = { id: string; slug: string; name: string; children?: SupplyCategory[] };
@@ -59,11 +60,6 @@ export const variantBody = (v: VariantForm) => ({
 
 export const variantInitial = (v: Variant): VariantForm => ({ sku: v.sku, label: v.label, priceMad: centsToMad(v.priceCents)!, compareAtMad: centsToMad(v.compareAtCents) ?? null, stock: v.stock, active: v.active, tiers: (v.tiers ?? []).map((t) => ({ minQty: t.minQty, unitPriceMad: centsToMad(t.unitPriceCents)! })) });
 
-/** Champs de `after` qui diffèrent de `before` : seuls envoyés, pour ne pas écraser ce que d'autres ont changé entre-temps. */
-export function changedFields<T extends object>(before: T, after: T): Partial<T> {
-  return Object.fromEntries(Object.entries(after).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(before[k as keyof T]))) as Partial<T>;
-}
-
 /**
  * Modification d'une variante (A02-7) : changer un prix ne renvoie pas le stock lu à l'ouverture, sinon il effacerait les
  * commandes passées depuis. Le stock se compare au dernier que la personne a vu (`seenStock`), pas à celui de l'ouverture :
@@ -78,24 +74,30 @@ export function variantChanges(opened: Variant, v: VariantForm, seenStock = open
 
 /**
  * Tout le catalogue hors corbeille (l'API renvoie 50 produits par page, sans recherche) : page après page jusqu'à la dernière.
- * La liste est triée par modification : un produit modifié pendant la lecture remonte en tête, avant les pages restantes.
- * La tête est donc relue ensuite, jusqu'à retrouver un produit plus ancien que le début de la lecture.
+ * Un produit modifié (remonté en tête) ou mis à la corbeille pendant la lecture décale les pages, et un autre peut manquer :
+ * au-delà d'une page, le catalogue est relu jusqu'à obtenir deux fois la même liste (trois lectures au plus, alors réunies).
  */
 export async function allProducts(): Promise<Product[]> {
-  const out = new Map<string, Product>();
-  const read = async (page: number) => {
-    const { items } = await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page } });
-    for (const p of items) out.set(p.id, p);
-    return items;
-  };
-  const first = await read(1);
-  for (let page = 2, last = first; last.length === 50 && page <= 1000; page++) last = await read(page);
-  const start = first[0]?.updatedAt;
-  if (first.length === 50 && start) {
-    for (let page = 1; page <= 20; page++) {
-      const items = await read(page);
-      if (items.length < 50 || items.some((p) => p.updatedAt <= start)) break;
+  const read = async () => {
+    const out = new Map<string, Product>();
+    let pages = 0;
+    for (let page = 1; page <= 1000; page++) {
+      const { items } = await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page } });
+      pages++;
+      for (const p of items) out.set(p.id, p);
+      if (items.length < 50) break;
     }
+    return { out, pages };
+  };
+  const first = await read();
+  if (first.pages === 1) return [...first.out.values()];
+  const all = new Map(first.out);
+  let previous = first.out;
+  for (let i = 0; i < 2; i++) {
+    const { out } = await read();
+    if (out.size === previous.size && [...out.keys()].every((id) => previous.has(id))) return [...out.values()];
+    for (const [id, p] of out) all.set(id, p);
+    previous = out;
   }
-  return [...out.values()];
+  return [...all.values()];
 }

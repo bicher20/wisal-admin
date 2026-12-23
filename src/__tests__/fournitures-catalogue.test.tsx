@@ -11,6 +11,9 @@ const variante = (stock: number) => ({ id: 'v1', productId: 'p1', sku: 'GANT-M',
 const produit = (id: string, name: string, stock = 5) => ({ id, slug: id, name, brand: null, description: 'Texte', categoryId: null, status: 'active', featured: false, vatRateBp: 2000, updatedAt: '2026-12-01T10:00:00Z', variants: [variante(stock)], images: [] });
 let stock = 5;
 /** Catalogue mouvant : liste triée par modification, comme l'API. */
+let corbeille = false;
+let promos: Record<string, unknown>[] = [];
+let ventes: Record<string, unknown>[] = [];
 let mouvant: ReturnType<typeof produit>[] | null = null;
 const appels: Appel[] = [];
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/' }));
@@ -22,13 +25,16 @@ vi.mock('@/lib/api', async (orig) => ({
       const page = Number(init?.query?.page);
       if (mouvant) {
         const items = mouvant.slice((page - 1) * 50, page * 50);
-        // Après la lecture de la première page, le dernier produit est modifié : il passe en tête
-        if (page === 1 && appels.length === 1) mouvant = [{ ...mouvant.at(-1)!, updatedAt: '2026-12-23T12:00:00Z' }, ...mouvant.slice(0, -1)];
+        // Après la lecture de la première page : un produit part à la corbeille, ou le dernier est modifié et passe en tête
+        if (page === 1 && appels.length === 1 && corbeille) mouvant = mouvant.slice(1);
+        else if (page === 1 && appels.length === 1) mouvant = [{ ...mouvant.at(-1)!, updatedAt: '2026-12-23T12:00:00Z' }, ...mouvant.slice(0, -1)];
         return { items };
       }
       // 51 produits : le plus ancien est seul sur la deuxième page
       return { items: page === 1 ? Array.from({ length: 50 }, (_, i) => produit(`p${i + 1}`, `Produit ${i + 1}`)) : page === 2 ? [produit('vieux', 'Produit le plus ancien')] : [] };
     }
+    if (path === '/api/admin/supply/promos' && !init?.body) return { items: structuredClone(promos) };
+    if (path === '/api/admin/supply/flash-sales' && !init?.body) return { items: structuredClone(ventes) };
     if (path === '/api/admin/supply/products/p1') return produit('p1', 'Produit 1', stock);
     return { items: [], total: 0 };
   }),
@@ -41,6 +47,9 @@ beforeEach(() => {
   appels.length = 0;
   stock = 5;
   mouvant = null;
+  corbeille = false;
+  promos = [];
+  ventes = [];
 });
 afterEach(cleanup);
 const ecritures = () => appels.filter((a) => a.method === 'PATCH').map((a) => a.body);
@@ -104,7 +113,7 @@ describe('vente flash (A02-10)', { timeout: 120_000 }, () => {
     fireEvent.click(await screen.findByText('Nouvelle vente flash', {}, { timeout: 40_000 }));
     const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
     const champ = await within(d).findByLabelText('Produits', {}, { timeout: 40_000 });
-    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2, 1]), { timeout: 20_000 }); // tête relue à la fin (E6)
+    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2, 1, 2]), { timeout: 20_000 }); // relu une fois : deux listes identiques
     fireEvent.mouseDown(champ);
     fireEvent.change(champ, { target: { value: 'ancien' } });
     expect((await screen.findAllByText('Produit le plus ancien', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
@@ -141,6 +150,12 @@ describe('lecture du catalogue et enregistrements successifs', () => {
     expect((await allProducts()).map((p) => p.id)).toContain('q59');
   });
 
+  it('produit mis à la corbeille pendant la lecture : aucun autre n’est oublié', async () => {
+    corbeille = true;
+    mouvant = Array.from({ length: 60 }, (_, i) => produit(`q${i}`, `Produit ${i}`));
+    expect((await allProducts()).map((p) => p.id)).toContain('q50');
+  });
+
   it('panne au milieu : dit ce qui est enregistré ; panne dès le début : l’erreur seule (E4)', async () => {
     const ok = async () => undefined;
     const ko = async () => {
@@ -148,5 +163,64 @@ describe('lecture du catalogue et enregistrements successifs', () => {
     };
     await expect(inOrder([ok, ko, ok])).rejects.toMatchObject({ code: 'PARTIAL', message: 'Enregistrement partiel : 1 modification(s) sur 3 enregistrée(s), les suivantes non. Panne momentanée.' });
     await expect(inOrder([ko, ok])).rejects.toMatchObject({ code: 'ERROR', message: 'Panne momentanée.' });
+  });
+});
+
+describe('codes promo et ventes flash : seuls les champs changés l’emportent', { timeout: 120_000 }, () => {
+  const promo = () => ({ id: 'c1', code: 'NOEL', kind: 'percent', value: 10, minSubtotalCents: 0, maxUses: null, usedCount: 3, oncePerCustomer: true, startsAt: '2027-01-01T09:00:00.000Z', expiresAt: null, active: true });
+  const vente = () => ({ id: 'f1', name: 'Soldes', discountPercent: 15, startsAt: '2027-01-01T09:00:00.000Z', endsAt: '2027-01-08T09:00:00.000Z', active: true, productIds: ['p1'] });
+  const sans = (o: object, ...cles: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !cles.includes(k)));
+  const put = () => appels.filter((a) => a.method === 'PUT').map((a) => a.body);
+  const ouvrir = async (onglet: string | null, champ: string) => {
+    afficher(<Promotions />);
+    if (onglet) fireEvent.click(await screen.findByText(onglet, {}, { timeout: 40_000 }));
+    fireEvent.click(await screen.findByText('Modifier', {}, { timeout: 40_000 }));
+    return waitFor(
+      () => {
+        const el = document.querySelector<HTMLInputElement>(`.ant-modal input[id$="${champ}"]`);
+        if (!el?.value) throw new Error('champ pas encore affiché');
+        return el;
+      },
+      { timeout: 40_000 },
+    );
+  };
+  const enregistrer = () => fireEvent.click(within(document.querySelector('.ant-modal') as HTMLElement).getByRole('button', { name: /Enregistrer/ }));
+
+  it('code : la fin posée par un collègue reste, seule la remise change', async () => {
+    promos = [promo()];
+    const el = await ouvrir(null, 'percent');
+    promos[0]!.expiresAt = '2027-02-01T09:00:00.000Z';
+    fireEvent.change(el, { target: { value: '20' } });
+    enregistrer();
+    const reste = sans(promo(), 'id', 'usedCount');
+    await waitFor(() => expect(put()).toEqual([{ ...reste, value: 20, expiresAt: '2027-02-01T09:00:00.000Z' }]), { timeout: 20_000 });
+  });
+
+  it('code : même remise changée des deux côtés, refus qui la nomme', async () => {
+    promos = [promo()];
+    const el = await ouvrir(null, 'percent');
+    promos[0]!.value = 30;
+    fireEvent.change(el, { target: { value: '20' } });
+    enregistrer();
+    expect(await screen.findByText(/a modifié « Remise »/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(put()).toEqual([]);
+  });
+
+  it('vente flash : les produits ajoutés par un collègue restent, seul le nom change ; dates inchangées', async () => {
+    ventes = [vente()];
+    const el = await ouvrir('Ventes flash', 'name');
+    ventes[0]!.productIds = ['p1', 'p2'];
+    fireEvent.change(el, { target: { value: 'Soldes d’hiver' } });
+    enregistrer();
+    const reste = sans(vente(), 'id');
+    await waitFor(() => expect(put()).toEqual([{ ...reste, name: 'Soldes d’hiver', productIds: ['p1', 'p2'] }]), { timeout: 20_000 });
+  });
+
+  it('rien de changé : aucune écriture', async () => {
+    ventes = [vente()];
+    await ouvrir('Ventes flash', 'name');
+    enregistrer();
+    expect(await screen.findByText('Aucune modification à enregistrer', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(put()).toEqual([]);
   });
 });

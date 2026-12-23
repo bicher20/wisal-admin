@@ -9,6 +9,7 @@ import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/conte
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api, ApiError } from '@/lib/api';
+import { ChangedElsewhere, mergeChanges, stillThere } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { allowedTabs } from '@/lib/permissions';
@@ -21,13 +22,17 @@ const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: 
 type CampusEvent = { id: string; title: string; kind: string; description: string; city: string; venue: string | null; startsAt: string; endsAt: string | null; organizer: string | null; externalUrl: string | null; status: string; trashId?: string | null };
 type EventForm = Omit<CampusEvent, 'id' | 'venue' | 'endsAt' | 'organizer' | 'externalUrl'> & { venue?: string; endsAt?: string; organizer?: string; externalUrl?: string };
 
+const LABELS = { title: 'Titre', kind: 'Type', description: 'Description', city: 'Ville', venue: 'Lieu', startsAt: 'Début', endsAt: 'Fin', organizer: 'Organisateur', externalUrl: 'Lien d’inscription ou d’information', status: 'Statut' };
+/** Champs modifiables d'un événement, dates au même format des deux côtés pour les comparer. */
+const fields = (e: CampusEvent) => Object.fromEntries(Object.keys(LABELS).map((k) => [k, k.endsWith('sAt') && e[k as 'startsAt'] ? dayjs(e[k as 'startsAt']).toISOString() : (e[k as keyof CampusEvent] ?? null)]));
+
 const OPTIONAL = ['venue', 'organizer', 'externalUrl', 'endsAt'] as const;
-/** Corps de l'API : un champ facultatif vide est omis à la création, et effacé (null) quand l'événement en avait un (A03-17). */
-const clean = (v: EventForm, initial?: CampusEvent) => {
+/** Corps de l'API : un champ facultatif vide est omis à la création, et vaut null à la modification (A03-17). */
+const clean = (v: EventForm, editing: boolean) => {
   const out: Record<string, unknown> = { ...v, startsAt: dayjs(v.startsAt).toISOString(), ...(v.endsAt ? { endsAt: dayjs(v.endsAt).toISOString() } : {}) };
   for (const k of OPTIONAL)
     if (!v[k]) {
-      if (initial?.[k]) out[k] = null;
+      if (editing) out[k] = null;
       else delete out[k];
     }
   return out;
@@ -37,10 +42,18 @@ const cannotClear = (e: unknown) => e instanceof ApiError && e.code === 'VALIDAT
 
 function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; trigger: React.ReactElement; onDone: () => void }) {
   const { message } = App.useApp();
-  const save = useAction((v: EventForm) => (initial ? api(`/api/admin/campus/events/${initial.id}`, { method: 'PATCH', body: clean(v, initial) }) : api('/api/admin/campus/events', { body: clean(v) })), {
-    success: 'Événement enregistré',
+  const [opened, setOpened] = useState(initial && fields(initial));
+  /** Modification : seuls les champs changés partent, pour ne pas effacer ceux qu'un collègue a changés depuis l'ouverture. */
+  const update = async (id: string, seen: object, v: EventForm) => {
+    const now = stillThere((await api<{ items: CampusEvent[] }>('/api/admin/campus/events')).items, id);
+    const diff = mergeChanges<Record<string, unknown>>(seen as Record<string, unknown>, fields(now), clean(v, true), LABELS);
+    return diff && api(`/api/admin/campus/events/${id}`, { method: 'PATCH', body: diff.changes });
+  };
+  const save = useAction((v: EventForm) => (initial && opened ? update(initial.id, opened, v) : api('/api/admin/campus/events', { body: clean(v, false) })), {
+    success: (r) => (r === null ? 'Aucune modification à enregistrer' : 'Événement enregistré'),
     onSuccess: onDone,
     onError: (e) => {
+      if (e instanceof ChangedElsewhere) setOpened(e.seen as typeof opened);
       if (!initial || !cannotClear(e)) return false;
       void message.error('Rien n’a été enregistré : ce champ ne peut pas encore être vidé (le serveur doit d’abord être mis à jour).', 6);
       return true;
@@ -50,6 +63,7 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
     <ModalForm<EventForm>
       title={initial ? `Modifier « ${initial.title} »` : 'Nouvel événement Campus'}
       trigger={trigger}
+      onOpenChange={(open) => open && setOpened(initial && fields(initial))}
       // Sans cela, l'affichage JJ/MM/AAAA devient la valeur : 05/12 serait enregistré le 12 mai
       dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

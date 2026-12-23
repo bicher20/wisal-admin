@@ -4,7 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ecran';
 
 // A03-17 : un champ vidé est effacé, une date incohérente donne un message clair, une API trop ancienne aussi
-const evenement = { id: 'e1', title: 'Forum dentaire de Rabat', kind: 'fair', description: 'Une journée de rencontres pour les étudiants.', city: 'Rabat', venue: 'Palais', startsAt: '2027-05-12T09:00:00.000Z', endsAt: null, organizer: null, externalUrl: 'https://perime.ma', status: 'published' };
+const initial = { id: 'e1', title: 'Forum dentaire de Rabat', kind: 'fair', description: 'Une journée de rencontres pour les étudiants.', city: 'Rabat', venue: 'Palais', startsAt: '2027-05-12T09:00:00.000Z', endsAt: null, organizer: null, externalUrl: 'https://perime.ma', status: 'published' };
+let evenement: typeof initial;
 let refus: { code: string; path: string[]; message: string }[] | null = null;
 const appels: Appel[] = [];
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/' }));
@@ -15,7 +16,7 @@ vi.mock('@/lib/api', async (orig) => {
     api: vi.fn(async (path: string, init?: { method?: string; body?: unknown }) => {
       appels.push({ path, method: init?.method ?? 'GET', body: init?.body });
       if (path === '/api/auth/me') return { id: 'u', kind: 'staff', mfaEnabled: true, staffPermissions: ['can_edit_content'] };
-      if (path === '/api/admin/campus/events') return { items: [evenement] };
+      if (path === '/api/admin/campus/events') return { items: [{ ...evenement }] };
       if (init?.method === 'PATCH' && refus) throw new real.ApiError(400, 'VALIDATION_ERROR', 'Données invalides.', refus);
       return { items: [], total: 0 };
     }),
@@ -27,6 +28,7 @@ beforeAll(installerNavigateur);
 beforeEach(() => {
   appels.length = 0;
   refus = null;
+  evenement = { ...initial };
 });
 afterEach(cleanup);
 const ouvrir = async () => {
@@ -43,12 +45,27 @@ const viderLeLien = (d: HTMLElement) => {
 };
 
 describe('événement Campus', { timeout: 120_000 }, () => {
-  it('lien vidé : effacé (null) ; champs jamais remplis : absents ; date inchangée', async () => {
+  it('lien vidé : lui seul part, à null', async () => {
     viderLeLien(await ouvrir());
     await waitFor(() => expect(patch()).toBeTruthy(), { timeout: 20_000 });
-    expect(patch()).toMatchObject({ externalUrl: null, venue: 'Palais', startsAt: '2027-05-12T09:00:00.000Z' });
-    expect(Object.keys(patch()!)).not.toContain('organizer');
-    expect(Object.keys(patch()!)).not.toContain('endsAt');
+    expect(patch()).toEqual({ externalUrl: null });
+  });
+
+  it('un collègue a changé un autre champ : son travail n’est pas renvoyé en arrière', async () => {
+    const d = await ouvrir();
+    evenement.venue = 'Faculté';
+    viderLeLien(d);
+    await waitFor(() => expect(patch()).toEqual({ externalUrl: null }), { timeout: 20_000 });
+  });
+
+  it('le même champ changé par un collègue : refus qui le nomme, puis valeur gardée sur confirmation', async () => {
+    const d = await ouvrir();
+    evenement.externalUrl = 'https://nouveau.ma';
+    viderLeLien(d);
+    expect(await screen.findByText(/a modifié « Lien d’inscription ou d’information »/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(patch()).toBeUndefined();
+    fireEvent.click(within(d).getByRole('button', { name: /Enregistrer/ }));
+    await waitFor(() => expect(patch()).toEqual({ externalUrl: null }), { timeout: 20_000 });
   });
 
   it('date saisie au format français : le jour et le mois ne sont pas inversés', async () => {
