@@ -202,11 +202,18 @@ const ouvrir = async (c: Cas) => {
   return client;
 };
 
+/** Relit tout ce qui est affiché, puis laisse l'écran se mettre à jour. */
+const relire = (client: Awaited<ReturnType<typeof ouvrir>>) =>
+  act(async () => {
+    await client.refetchQueries({ type: 'active' });
+    await new Promise((r) => setTimeout(r, 100));
+  });
+
 describe('relecture en échec : la saisie reste et c’est elle qui est enregistrée (E2)', { timeout: 120_000 }, () => {
   it.each([...FICHES, ...REGLAGES].map((c) => [c.nom, c] as const))('%s', async (_n, c) => {
     const client = await ouvrir(c);
     panne = true;
-    await act(() => client.refetchQueries({ type: 'active' }).catch(() => undefined));
+    await relire(client);
     expect(champ(c.id).value).toBe(c.valeur ?? SAISIE);
     const formulaire = champ(c.id).closest('form')!;
     const bouton = [...formulaire.querySelectorAll('button')].find((b) => /Enregistrer/.test(b.textContent ?? '')) ?? [...document.querySelectorAll('.ant-drawer-footer button')].find((b) => /Enregistrer/.test(b.textContent ?? ''));
@@ -219,7 +226,7 @@ describe('fiche changée ailleurs : saisie gardée, reste mis à jour, changemen
   it.each(FICHES.map((c) => [c.nom, c] as const))('%s', async (_n, c) => {
     const client = await ouvrir(c);
     c.ailleurs!(donnees[c.chemin]!);
-    await act(() => client.refetchQueries({ type: 'active' }));
+    await relire(client);
     const avis = await screen.findByTestId('saisie-gardee', {}, { timeout: 20_000 });
     expect(champ(c.id).value).toBe(c.valeur ?? SAISIE);
     expect(avis.textContent).toContain(c.libelle);
@@ -234,7 +241,7 @@ describe('fiche changée ailleurs : saisie gardée, reste mis à jour, changemen
     const c = FICHES[0]!;
     const client = await ouvrir(c);
     Object.assign(donnees[c.chemin]!, { status: 'archived', updatedAt: 'v2' });
-    await act(() => client.refetchQueries({ type: 'active' }));
+    await relire(client);
     expect(champ('title').value).toBe(SAISIE);
     expect(screen.queryByTestId('saisie-gardee')).toBeNull();
   });

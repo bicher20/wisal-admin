@@ -25,9 +25,9 @@ vi.mock('@/lib/api', async (orig) => ({
       const page = Number(init?.query?.page);
       if (mouvant) {
         const items = mouvant.slice((page - 1) * 50, page * 50);
-        // Après la lecture de la première page : un produit part à la corbeille, ou le dernier est modifié et passe en tête
-        if (page === 1 && appels.length === 1 && corbeille) mouvant = mouvant.slice(1);
-        else if (page === 1 && appels.length === 1) mouvant = [{ ...mouvant.at(-1)!, updatedAt: '2026-12-23T12:00:00Z' }, ...mouvant.slice(0, -1)];
+        // Un produit part à la corbeille après la deuxième page, ou le dernier est modifié après la première et passe en tête
+        if (page === 2 && appels.length === 2 && corbeille) mouvant = mouvant.slice(1);
+        else if (!corbeille && page === 1 && appels.length === 1) mouvant = [{ ...mouvant.at(-1)!, updatedAt: '2026-12-23T12:00:00Z' }, ...mouvant.slice(0, -1)];
         return { items };
       }
       // 51 produits : le plus ancien est seul sur la deuxième page
@@ -152,8 +152,8 @@ describe('lecture du catalogue et enregistrements successifs', () => {
 
   it('produit mis à la corbeille pendant la lecture : aucun autre n’est oublié', async () => {
     corbeille = true;
-    mouvant = Array.from({ length: 60 }, (_, i) => produit(`q${i}`, `Produit ${i}`));
-    expect((await allProducts()).map((p) => p.id)).toContain('q50');
+    mouvant = Array.from({ length: 120 }, (_, i) => produit(`q${i}`, `Produit ${i}`));
+    expect((await allProducts()).map((p) => p.id)).toContain('q100');
   });
 
   it('panne au milieu : dit ce qui est enregistré ; panne dès le début : l’erreur seule (E4)', async () => {
