@@ -2,13 +2,13 @@
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input, Tabs, Tag } from 'antd';
+import { App, Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { allowedTabs } from '@/lib/permissions';
@@ -21,20 +21,37 @@ const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: 
 type CampusEvent = { id: string; title: string; kind: string; description: string; city: string; venue: string | null; startsAt: string; endsAt: string | null; organizer: string | null; externalUrl: string | null; status: string; trashId?: string | null };
 type EventForm = Omit<CampusEvent, 'id' | 'venue' | 'endsAt' | 'organizer' | 'externalUrl'> & { venue?: string; endsAt?: string; organizer?: string; externalUrl?: string };
 
-const clean = (v: EventForm) => {
-  const out: Record<string, unknown> = { ...v, startsAt: dayjs(v.startsAt).toISOString() };
-  for (const k of ['venue', 'organizer', 'externalUrl'] as const) if (!v[k]) delete out[k];
-  if (v.endsAt) out.endsAt = dayjs(v.endsAt).toISOString();
-  else delete out.endsAt;
+const OPTIONAL = ['venue', 'organizer', 'externalUrl', 'endsAt'] as const;
+/** Corps de l'API : un champ facultatif vide est omis à la création, et effacé (null) quand l'événement en avait un (A03-17). */
+const clean = (v: EventForm, initial?: CampusEvent) => {
+  const out: Record<string, unknown> = { ...v, startsAt: dayjs(v.startsAt).toISOString(), ...(v.endsAt ? { endsAt: dayjs(v.endsAt).toISOString() } : {}) };
+  for (const k of OPTIONAL)
+    if (!v[k]) {
+      if (initial?.[k]) out[k] = null;
+      else delete out[k];
+    }
   return out;
 };
+/** L'API en place refuse encore d'effacer un champ : à dire clairement, au lieu d'annoncer « Événement enregistré ». */
+const cannotClear = (e: unknown) => e instanceof ApiError && e.code === 'VALIDATION_ERROR' && Array.isArray(e.details) && (e.details as { code?: string; path?: unknown[] }[]).some((i) => i.code === 'invalid_type' && OPTIONAL.includes(String(i.path?.[0]) as (typeof OPTIONAL)[number]));
 
 function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; trigger: React.ReactElement; onDone: () => void }) {
-  const save = useAction((v: EventForm) => (initial ? api(`/api/admin/campus/events/${initial.id}`, { method: 'PATCH', body: clean(v) }) : api('/api/admin/campus/events', { body: clean(v) })), { success: 'Événement enregistré', onSuccess: onDone });
+  const { message } = App.useApp();
+  const save = useAction((v: EventForm) => (initial ? api(`/api/admin/campus/events/${initial.id}`, { method: 'PATCH', body: clean(v, initial) }) : api('/api/admin/campus/events', { body: clean(v) })), {
+    success: 'Événement enregistré',
+    onSuccess: onDone,
+    onError: (e) => {
+      if (!initial || !cannotClear(e)) return false;
+      void message.error('Rien n’a été enregistré : ce champ ne peut pas encore être vidé (le serveur doit d’abord être mis à jour).', 6);
+      return true;
+    },
+  });
   return (
     <ModalForm<EventForm>
       title={initial ? `Modifier « ${initial.title} »` : 'Nouvel événement Campus'}
       trigger={trigger}
+      // Sans cela, l'affichage JJ/MM/AAAA devient la valeur : 05/12 serait enregistré le 12 mai
+      dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, venue: initial.venue ?? undefined, endsAt: initial.endsAt ?? undefined, organizer: initial.organizer ?? undefined, externalUrl: initial.externalUrl ?? undefined } : { kind: 'fair', status: 'draft' }}
@@ -49,7 +66,13 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
       <ProFormText name="city" label="Ville" rules={[{ required: true, min: 2, max: 80 }]} />
       <ProFormText name="venue" label="Lieu" rules={[{ max: 160 }]} />
       <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
-      <ProFormDateTimePicker name="endsAt" label="Fin" fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
+      <ProFormDateTimePicker
+        name="endsAt"
+        label="Fin"
+        fieldProps={{ format: 'DD/MM/YYYY HH:mm' }}
+        dependencies={['startsAt']}
+        rules={[({ getFieldValue }) => ({ validator: async (_, end) => { if (end && getFieldValue('startsAt') && dayjs(end).isBefore(dayjs(getFieldValue('startsAt')))) throw new Error('La fin doit suivre le début.'); } })]}
+      />
       <ProFormText name="organizer" label="Organisateur" rules={[{ max: 160 }]} />
       <ProFormText name="externalUrl" label="Lien d’inscription ou d’information" rules={[{ type: 'url', message: 'Adresse http(s) attendue.' }]} />
       <ProFormSelect name="status" label="Statut" options={Object.entries(EVENT_STATUS).map(([value, s]) => ({ value, label: s.label }))} tooltip="Seuls les événements publiés et à venir sont visibles sur le site." />

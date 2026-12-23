@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from 'antd';
-import { render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 /** Ce que jsdom n'a pas et qu'Ant Design lit à l'affichage. */
@@ -20,3 +20,17 @@ export function afficher(ecran: ReactNode) {
 }
 
 export type Appel = { path: string; method: string; body?: unknown; query?: Record<string, unknown> };
+
+/** Saisie d'une date et heure au clavier, validée par « OK » comme à l'écran. */
+export async function saisirDate(champ: HTMLInputElement, valeur: string) {
+  fireEvent.mouseDown(champ);
+  fireEvent.click(champ);
+  fireEvent.focus(champ);
+  fireEvent.change(champ, { target: { value: valeur } });
+  const ok = await waitFor(() => {
+    const b = document.querySelector<HTMLButtonElement>('button.ant-picker-ok');
+    if (!b || b.disabled) throw new Error('bouton OK pas encore prêt');
+    return b;
+  }, { timeout: 20_000 });
+  fireEvent.click(ok);
+}
