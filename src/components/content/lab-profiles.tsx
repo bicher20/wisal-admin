@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Drawer, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
 import { api, explain } from '@/lib/api';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { History } from './shared';
 
 type Org = { id: string; name: string; city: string | null; verificationStatus: string };
@@ -19,15 +19,23 @@ const VERIF: Record<string, { label: string; color: string }> = { pending: { lab
 
 function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const meta = useQuery({ queryKey: ['lab-meta'], staleTime: 3600_000, queryFn: () => api<Meta>('/api/lab/meta') });
   const res = useQuery({ queryKey: ['lab-profile', orgId], queryFn: () => api<LabProfile>(`/api/lab/my-labs/${orgId}/profile`) });
-  const [uploading, setUploading] = useState(false);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['lab-profile', orgId] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'organization', orgId] });
     onChanged();
   };
+  const edit = useAction((body: Record<string, unknown>) => api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body }), { success: 'Fiche du laboratoire enregistrée', onSuccess: refresh });
+  const upload = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('photo', file);
+      return api(`/api/lab/my-labs/${orgId}/photos`, { form: fd });
+    },
+    { success: 'Photo ajoutée', onSuccess: refresh },
+  );
   const del = useAction((id: string) => api(`/api/lab/my-labs/${orgId}/photos/${id}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   if (res.isError) return <Alert type="error" title={explain(res.error)} />;
@@ -47,16 +55,7 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
               initialValues={{ description: p?.description ?? '', workTypes: p?.workTypes ?? [], materials: p?.materials ?? [], citiesServed: p?.citiesServed ?? [], turnaroundDays: p?.turnaroundDays ?? undefined, acceptsDigital: p?.acceptsDigital ?? true, phone: p?.phone ?? undefined, website: p?.website ?? undefined, published: p?.published ?? false }}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v: Record<string, unknown>) => {
-                const body = { ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null };
-                try {
-                  await api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body });
-                  void message.success('Fiche du laboratoire enregistrée');
-                  refresh();
-                  return true;
-                } catch (e) {
-                  void message.error(explain(e));
-                  return false;
-                }
+                return saved(edit.mutateAsync({ ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null }));
               }}
             >
               <ProFormSwitch name="published" label="Fiche publiée dans l’annuaire" tooltip="Présentation de 30 caractères et un type de travail au moins pour publier." />
@@ -87,24 +86,9 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
               <Upload
                 accept="image/jpeg,image/png,image/webp"
                 showUploadList={false}
-                customRequest={async ({ file, onSuccess, onError }) => {
-                  setUploading(true);
-                  const fd = new FormData();
-                  fd.append('photo', file as File);
-                  try {
-                    await api(`/api/lab/my-labs/${orgId}/photos`, { form: fd });
-                    onSuccess?.({});
-                    void message.success('Photo ajoutée');
-                    refresh();
-                  } catch (e) {
-                    onError?.(e as Error);
-                    void message.error(explain(e));
-                  } finally {
-                    setUploading(false);
-                  }
-                }}
+                customRequest={({ file, onSuccess, onError }) => void upload.mutateAsync(file as File).then(() => onSuccess?.({}), (e: Error) => onError?.(e))}
               >
-                <Button loading={uploading}>Ajouter une photo</Button>
+                <Button loading={upload.isPending}>Ajouter une photo</Button>
               </Upload>
               <Row gutter={[8, 8]}>
                 {res.data.photos.map((ph) => (

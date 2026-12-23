@@ -20,7 +20,7 @@ function Products() {
   const sp = useSearchParams();
   const can = useCan();
   const ref = useRef<ActionType>(null);
-  const { modal } = App.useApp();
+  const { modal, message } = App.useApp();
   const reload = () => ref.current?.reload();
   const [view, setView] = useState<'exclude' | 'only'>('exclude');
   const trashConfirm = useTrashConfirm();
@@ -43,7 +43,10 @@ function Products() {
       cancelText: 'Annuler',
       okButtonProps: { danger: true },
       onOk: async () => {
-        if (reason.trim().length < 3) throw new Error('Motif trop court');
+        if (reason.trim().length < 3) {
+          void message.error('Indiquez le motif du refus (3 caractères au moins) : il est envoyé au praticien.');
+          throw new Error('Motif trop court'); // la fenêtre reste ouverte
+        }
         await verify.mutateAsync({ id: p.id, decision: 'reject', reason: reason.trim() });
       },
     });

@@ -4,8 +4,9 @@ import { InboxOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { Alert, App, Button, Card, Space, Statistic, Table, Typography, Upload } from 'antd';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { env } from '@/lib/env';
+import { useAction } from '@/lib/hooks';
 
 type Report = { dryRun: boolean; total: number; created: number; updated: number; errors: { line: number; reference?: string; message: string }[] };
 
@@ -14,22 +15,20 @@ export default function ImportPage() {
   const { message } = App.useApp();
   const [file, setFile] = useState<File | null>(null);
   const [report, setReport] = useState<Report | null>(null);
-  const [pending, setPending] = useState(false);
-  const run = async (dryRun: boolean) => {
-    if (!file) return;
-    setPending(true);
-    try {
+  const { mutate, isPending: pending } = useAction(
+    (v: { file: File; dryRun: boolean }) => {
       const fd = new FormData();
-      fd.append('file', file);
-      const r = await api<Report>(`/api/admin/equip/import?dryRun=${dryRun}`, { form: fd });
-      setReport(r);
-      if (!dryRun) void message.success(`Import terminé : ${r.created} créés, ${r.updated} mis à jour`);
-    } catch (e) {
-      void message.error(errorMessage(e));
-    } finally {
-      setPending(false);
-    }
-  };
+      fd.append('file', v.file);
+      return api<Report>(`/api/admin/equip/import?dryRun=${v.dryRun}`, { form: fd });
+    },
+    {
+      onSuccess: (r, v) => {
+        setReport(r);
+        if (!v.dryRun) void message.success(`Import terminé : ${r.created} créés, ${r.updated} mis à jour`);
+      },
+    },
+  );
+  const run = (dryRun: boolean) => file && mutate({ file, dryRun });
   return (
     <PageContainer title="Équipement — import du catalogue">
       <Card>
@@ -60,10 +59,10 @@ export default function ImportPage() {
             <p>Glissez le fichier ici ou cliquez pour le choisir (CSV ou XLSX)</p>
           </Upload.Dragger>
           <Space>
-            <Button disabled={!file} loading={pending} onClick={() => void run(true)}>
+            <Button disabled={!file} loading={pending} onClick={() => run(true)}>
               Vérifier le fichier
             </Button>
-            <Button type="primary" disabled={!report?.dryRun || report.errors.length > 0} loading={pending} onClick={() => void run(false)}>
+            <Button type="primary" disabled={!report?.dryRun || report.errors.length > 0} loading={pending} onClick={() => run(false)}>
               Importer pour de vrai
             </Button>
           </Space>

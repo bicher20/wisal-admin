@@ -3,8 +3,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { api, ApiError, apiResponse, errorMessage, explain } from '@/lib/api';
+import { api, ApiError, apiResponse, errorMessage } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
+import { saved, useAction } from '@/lib/hooks';
 
 /** Téléchargement d'un export CSV de l'API (cookies de session, nom de fichier donné par l'API). */
 export function useCsvDownload() {
@@ -198,6 +199,7 @@ export function SelectedBar({ count, children, onClear }: { count: number; child
   );
 }
 
+type Bulk = { title: string; content?: React.ReactNode; okText: string; danger?: boolean; path: string; body: () => object; onDone: () => void };
 type BulkResult = { done: number; failed: number; results: { ok: boolean; error?: string }[] };
 
 /**
@@ -205,23 +207,21 @@ type BulkResult = { done: number; failed: number; results: { ok: boolean; error?
  */
 export function useBulk() {
   const { modal, message } = App.useApp();
-  return (o: { title: string; content?: React.ReactNode; okText: string; danger?: boolean; path: string; body: () => object; onDone: () => void }) =>
+  const run = useAction((o: Bulk) => api<BulkResult>(o.path, { body: o.body() }), {
+    onSuccess: (r, o) => {
+      if (r.failed) void message.warning(`${r.done} traité(s), ${r.failed} refusé(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
+      else void message.success(`${r.done} élément(s) traité(s)`);
+      o.onDone();
+    },
+  });
+  return (o: Bulk) =>
     modal.confirm({
       title: o.title,
       content: o.content,
       okText: o.okText,
       cancelText: 'Annuler',
       okButtonProps: { danger: o.danger },
-      onOk: async () => {
-        try {
-          const r = await api<BulkResult>(o.path, { body: o.body() });
-          if (r.failed) void message.warning(`${r.done} traité(s), ${r.failed} refusé(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
-          else void message.success(`${r.done} élément(s) traité(s)`);
-          o.onDone();
-        } catch (e) {
-          void message.error(explain(e));
-        }
-      },
+      onOk: () => saved(run.mutateAsync(o)),
     });
 }
 

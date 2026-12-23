@@ -3,7 +3,8 @@
 import { ModalForm, ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Upload, type UploadFile } from 'antd';
 import { useState } from 'react';
-import { api, errorMessage, explain } from '@/lib/api';
+import { api, explain } from '@/lib/api';
+import { saved, useAction } from '@/lib/hooks';
 import { OwnerSelect } from '@/components/content/shared';
 import { useCategories } from './use-categories';
 
@@ -17,6 +18,34 @@ export function ResaleForm({ trigger, onSaved }: { trigger: React.ReactElement; 
   const { message } = App.useApp();
   const cats = useCategories();
   const [files, setFiles] = useState<UploadFile[]>([]);
+  const create = useAction(
+    async (v: Values) => {
+      const r = await api<{ id: string }>('/api/admin/equip/resales', { body: v });
+      // La fiche existe : un refus des photos ou de l'envoi laisse un brouillon à compléter, jamais une seconde fiche
+      const pics = files.map((f) => f.originFileObj).filter(Boolean) as File[];
+      try {
+        if (pics.length) {
+          const fd = new FormData();
+          for (const f of pics) fd.append('photos', f);
+          await api(`/api/admin/equip/products/${r.id}/photos`, { form: fd });
+        }
+        if (pics.length < 2) return 'draft' as const;
+        await api(`/api/admin/equip/resales/${r.id}/submit`, { body: {} });
+        return 'submitted' as const;
+      } catch (e) {
+        void message.warning(`Revente créée en brouillon, à compléter : ${explain(e)}`, 6);
+        return 'incomplete' as const;
+      }
+    },
+    {
+      onSuccess: (r) => {
+        if (r === 'submitted') void message.success('Revente créée et envoyée en vérification');
+        if (r === 'draft') void message.success('Revente créée en brouillon : ajoutez 2 photos puis envoyez-la en vérification');
+        setFiles([]);
+        onSaved();
+      },
+    },
+  );
   return (
     <ModalForm<Values>
       title="Revente au nom d’un praticien"
@@ -24,27 +53,7 @@ export function ResaleForm({ trigger, onSaved }: { trigger: React.ReactElement; 
       width={640}
       modalProps={{ destroyOnHidden: true }}
       submitter={{ searchConfig: { submitText: 'Créer', resetText: 'Annuler' } }}
-      onFinish={async (v) => {
-        try {
-          const r = await api<{ id: string }>('/api/admin/equip/resales', { body: v });
-          const pics = files.map((f) => f.originFileObj).filter(Boolean) as File[];
-          if (pics.length) {
-            const fd = new FormData();
-            for (const f of pics) fd.append('photos', f);
-            await api(`/api/admin/equip/products/${r.id}/photos`, { form: fd }).catch((e) => void message.warning(`Revente créée, photos refusées : ${errorMessage(e)}`));
-          }
-          if (pics.length >= 2) {
-            await api(`/api/admin/equip/resales/${r.id}/submit`, { body: {} });
-            void message.success('Revente créée et envoyée en vérification');
-          } else void message.success('Revente créée en brouillon : ajoutez 2 photos puis envoyez-la en vérification');
-          setFiles([]);
-          onSaved();
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
-      }}
+      onFinish={(v) => saved(create.mutateAsync(v))}
     >
       <ProForm.Item name="ownerId" label="Praticien vendeur" rules={[{ required: true, message: 'Choisissez le compte du praticien.' }]} tooltip="Il retrouve la revente dans son espace et reçoit les demandes.">
         <OwnerSelect />

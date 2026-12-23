@@ -6,11 +6,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Pagination, Popconfirm, Space, Spin, Switch, Tabs, Tag, Typography, Upload } from 'antd';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { ACCEPT, fmtBytes, KindFilter, MediaThumb, uploadToLibrary, useMediaList, type MediaItem, type MediaKind } from '@/components/cms/media-library';
+import { ACCEPT, fmtBytes, KindFilter, MediaThumb, useMediaList, useMediaUpload, type MediaItem, type MediaKind } from '@/components/cms/media-library';
 import { StudioVisuel } from '@/components/cms/studio-visuel';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -34,13 +34,15 @@ const LIEUX: Record<Lieu, { label: string; color: string; title: string }> = {
  */
 export default function Mediatheque() {
   const { message } = App.useApp();
-  const qc = useQueryClient();
   const [kind, setKind] = useState<MediaKind | 'all'>('all');
   const [q, setQ] = useState('');
   const [unused, setUnused] = useState(false);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const upload = useMediaUpload(
+    (m) => setOpen(m.id),
+    (m) => (m.kind === 'video' ? 'Vidéo compressée et ajoutée' : 'Image ajoutée : complétez son texte alternatif'),
+  );
   const [cleanup, setCleanup] = useState<{ count: number; bytes: number } | null>(null);
   const [tab, setTab] = useState<'bibliotheque' | 'studio'>('bibliotheque');
   const list = useMediaList({ q, kind: kind === 'all' ? undefined : kind, unused: unused || undefined, page, perPage: 36 });
@@ -94,22 +96,12 @@ export default function Mediatheque() {
           key="up"
           accept={`${ACCEPT.image},${ACCEPT.video}`}
           showUploadList={false}
-          beforeUpload={async (file) => {
-            setUploading(true);
-            try {
-              const m = await uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') });
-              void qc.invalidateQueries({ queryKey: ['mediatheque'] });
-              void message.success(m.kind === 'video' ? 'Vidéo compressée et ajoutée' : 'Image ajoutée : complétez son texte alternatif');
-              setOpen(m.id);
-            } catch (e) {
-              void message.error(errorMessage(e));
-            } finally {
-              setUploading(false);
-            }
+          beforeUpload={(file) => {
+            upload.mutate(file);
             return false;
           }}
         >
-          <Button type="primary" icon={<UploadOutlined />} loading={uploading}>
+          <Button type="primary" icon={<UploadOutlined />} loading={upload.isPending}>
             Envoyer une image ou une vidéo
           </Button>
         </Upload>,
@@ -179,8 +171,14 @@ function FocalPicker({ m, value, onChange }: { m: Pick<MediaItem, 'large' | 'pos
  * activée par défaut). Un nouvel envoi remplace le fichier sur toutes les pages qui utilisent la vidéo.
  */
 function CaptionsField({ id, m, usages, onDone }: { id: string; m: Pick<MediaItem, 'captions'>; usages: number; onDone: () => void }) {
-  const { message } = App.useApp();
-  const [sending, setSending] = useState(false);
+  const send = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
+    },
+    { success: usages ? `Sous-titres enregistrés dans ${usages} endroit(s)` : 'Sous-titres enregistrés', onSuccess: onDone },
+  );
   const remove = useAction(() => api(`/api/admin/mediatheque/${id}/captions`, { method: 'DELETE' }), { success: 'Sous-titres retirés', onSuccess: onDone });
   return (
     <div>
@@ -199,23 +197,12 @@ function CaptionsField({ id, m, usages, onDone }: { id: string; m: Pick<MediaIte
         <Upload
           accept=".vtt,text/vtt"
           showUploadList={false}
-          beforeUpload={async (file) => {
-            setSending(true);
-            try {
-              const fd = new FormData();
-              fd.append('file', file);
-              await api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
-              onDone();
-              void message.success(usages ? `Sous-titres enregistrés dans ${usages} endroit(s)` : 'Sous-titres enregistrés');
-            } catch (e) {
-              void message.error(errorMessage(e));
-            } finally {
-              setSending(false);
-            }
+          beforeUpload={(file) => {
+            send.mutate(file);
             return false;
           }}
         >
-          <Button icon={<UploadOutlined />} loading={sending}>
+          <Button icon={<UploadOutlined />} loading={send.isPending}>
             {m.captions ? 'Remplacer les sous-titres' : 'Ajouter des sous-titres'}
           </Button>
         </Upload>
@@ -230,11 +217,9 @@ function CaptionsField({ id, m, usages, onDone }: { id: string; m: Pick<MediaIte
 }
 
 function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { message } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm<{ title: string; alt: string }>();
   const [focalEdit, setFocal] = useState<{ x: number; y: number } | null>(null);
-  const [replacing, setReplacing] = useState(false);
   const q = useQuery({ queryKey: ['mediatheque-item', id], queryFn: () => api<Detail>(`/api/admin/mediatheque/${id}`) });
   const m = q.data;
   // Point focal : valeur enregistrée tant que l'éditeur n'a pas cliqué sur l'image
@@ -244,6 +229,14 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   }, [m, form]);
   const inv = [['mediatheque'], ['mediatheque-item', id], ['mediatheque-key']];
   const save = useAction((v: { title: string; alt: string }) => api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
+  const replace = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api(`/api/admin/mediatheque/${id}/replace`, { form: fd });
+    },
+    { success: `Fichier remplacé dans ${m?.usages.count ?? 0} endroit(s)`, invalidate: inv },
+  );
   const remove = useAction(() => api(`/api/admin/mediatheque/${id}`, { method: 'DELETE' }), { success: 'Média supprimé', invalidate: [['mediatheque']], onSuccess: onClose });
   return (
     <Drawer
@@ -269,7 +262,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     >
       <QueryState isPending={q.isPending} error={q.error}>
         {m && (
-          <Spin spinning={replacing} tip={m.kind === 'video' ? 'Compression de la vidéo…' : 'Envoi…'}>
+          <Spin spinning={replace.isPending} tip={m.kind === 'video' ? 'Compression de la vidéo…' : 'Envoi…'}>
             <Space orientation="vertical" style={{ width: '100%' }} size="middle">
               {m.kind === 'video' ? (
                 <>
@@ -308,19 +301,8 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <Upload
                 accept={ACCEPT[m.kind]}
                 showUploadList={false}
-                beforeUpload={async (file) => {
-                  setReplacing(true);
-                  try {
-                    const fd = new FormData();
-                    fd.append('file', file);
-                    await api(`/api/admin/mediatheque/${id}/replace`, { form: fd });
-                    inv.forEach((k) => void qc.invalidateQueries({ queryKey: k }));
-                    void message.success(`Fichier remplacé dans ${m.usages.count} endroit(s)`);
-                  } catch (e) {
-                    void message.error(errorMessage(e));
-                  } finally {
-                    setReplacing(false);
-                  }
+                beforeUpload={(file) => {
+                  replace.mutate(file);
                   return false;
                 }}
               >

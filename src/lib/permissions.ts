@@ -72,7 +72,13 @@ export function canAny(perms: Set<string> | undefined, any: string[]): boolean {
 
 /** Onglets d'un écran que la personne peut vraiment utiliser : `droits` = relations exigées par l'API, l'une suffit ; sans `droits` : tous. */
 export function allowedTabs<T extends { key: string; droits?: string[] }>(tabs: T[], can: (...any: string[]) => boolean): Omit<T, 'droits'>[] {
-  return tabs.filter((t) => !t.droits || can(...t.droits)).map(({ droits: _droits, ...t }) => t);
+  return tabs
+    .filter((t) => !t.droits || can(...t.droits))
+    .map((t) => {
+      const tab = { ...t };
+      delete tab.droits;
+      return tab;
+    });
 }
 
 type MenuRoute = { path?: string; key?: string; name?: string; routes?: MenuRoute[]; [k: string]: unknown };

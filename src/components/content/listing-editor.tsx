@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { api, explain } from '@/lib/api';
 import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
 import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
@@ -197,24 +197,14 @@ function initialValues(l: Detail) {
 /** Création d'une annonce au nom d'un utilisateur (étape 1 : compte et fiche ; les photos viennent ensuite). */
 export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; onCreated: (id: string) => void }) {
   const spec = RUBRIC_SPECS[rubric];
-  const { message } = App.useApp();
+  const create = useAction((body: object) => api<{ id: string }>('/api/admin/content/listings', { body }), { success: 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
   const [owner, setOwner] = useState<Owner | null>(null);
   return (
     <ProForm
       dateFormatter={(d) => d.format('YYYY-MM-DD')}
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
-      onFinish={async (v) => {
-        try {
-          const r = await api<{ id: string }>('/api/admin/content/listings', { body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) } });
-          void message.success('Annonce créée en brouillon : ajoutez les photos puis publiez-la.');
-          onCreated(r.id);
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
-      }}
+      onFinish={(v) => saved(create.mutateAsync({ rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }))}
     >
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
@@ -229,8 +219,15 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
 }
 
 function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
-  const { message, modal } = App.useApp();
-  const [uploading, setUploading] = useState(false);
+  const { modal } = App.useApp();
+  const upload = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('photos', file);
+      return api(`/api/admin/content/listings/${l.id}/photos`, { form: fd });
+    },
+    { success: 'Photo ajoutée', onSuccess: onChange },
+  );
   const del = useAction((photoId: string) => api(`/api/admin/content/listings/${l.id}/photos/${photoId}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: onChange });
   const order = useAction((ids: string[]) => api(`/api/admin/content/listings/${l.id}/photos/order`, { body: { ids } }), { success: 'Ordre enregistré', onSuccess: onChange });
   const move = (i: number, d: -1 | 1) => {
@@ -245,24 +242,9 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
         multiple
         accept="image/jpeg,image/png,image/webp"
         showUploadList={false}
-        customRequest={async ({ file, onSuccess, onError }) => {
-          setUploading(true);
-          const fd = new FormData();
-          fd.append('photos', file as File);
-          try {
-            await api(`/api/admin/content/listings/${l.id}/photos`, { form: fd });
-            onSuccess?.({});
-            void message.success('Photo ajoutée');
-            onChange();
-          } catch (e) {
-            onError?.(e as Error);
-            void message.error(explain(e));
-          } finally {
-            setUploading(false);
-          }
-        }}
+        customRequest={({ file, onSuccess, onError }) => void upload.mutateAsync(file as File).then(() => onSuccess?.({}), (e: Error) => onError?.(e))}
       >
-        <Button loading={uploading} data-testid="photo-upload">
+        <Button loading={upload.isPending} data-testid="photo-upload">
           Ajouter des photos
         </Button>
       </Upload>
@@ -364,13 +346,13 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
 /** Fiche d'une annonce pour l'équipe : contenu, photos, publication et corbeille, historique. */
 export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message } = App.useApp();
   const res = useQuery({ queryKey: ['content-listing', id], queryFn: () => api<Detail>(`/api/admin/content/listings/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['content-listing', id] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'listing', id] });
     onChanged();
   };
+  const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } }), { success: 'Annonce enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   if (res.isError) return <Alert type="error" title={explain(res.error)} />;
   const l = res.data;
@@ -401,15 +383,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                     delete data.placeId;
                     delete data.locationConfirmed;
                   }
-                  try {
-                    await api(`/api/admin/content/listings/${l.id}`, { method: 'PATCH', body: { data } });
-                    void message.success('Annonce enregistrée');
-                    refresh();
-                    return true;
-                  } catch (e) {
-                    void message.error(explain(e));
-                    return false;
-                  }
+                  return saved(edit.mutateAsync(data));
                 }}
               >
                 <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} />

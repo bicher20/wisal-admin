@@ -385,21 +385,18 @@ function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; 
 }
 
 function Inspirations() {
-  const { modal, message } = App.useApp();
+  const { modal } = App.useApp();
   const ref = useRef<ActionType>(null);
   const reload = () => ref.current?.reload();
   const del = useAction((id: string) => api(`/api/admin/designbuild/inspirations/${id}`, { method: 'DELETE' }), { success: 'Inspiration supprimée', onSuccess: reload });
-  const upload = async (id: string, file: File) => {
-    const form = new FormData();
-    form.append('image', file);
-    try {
-      await api(`/api/admin/designbuild/inspirations/${id}/image`, { form });
-      void message.success('Photo enregistrée');
-      reload();
-    } catch (e) {
-      void message.error(e instanceof Error ? e.message : 'Envoi impossible');
-    }
-  };
+  const upload = useAction(
+    (v: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append('image', v.file);
+      return api(`/api/admin/designbuild/inspirations/${v.id}/image`, { form });
+    },
+    { success: 'Photo enregistrée', onSuccess: reload },
+  );
   return (
     <ProTable<Inspiration>
       actionRef={ref}
@@ -423,7 +420,7 @@ function Inspirations() {
           width: 230,
           render: (_, i) => [
             <InspirationForm key="e" initial={i} trigger={<a>Modifier</a>} onDone={reload} />,
-            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { void upload(i.id, f); return false; }}>
+            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { upload.mutate({ id: i.id, file: f }); return false; }}>
               <a>{i.image ? 'Changer la photo' : 'Ajouter la photo'}</a>
             </Upload>,
             <a key="d" onClick={() => modal.confirm({ title: `Supprimer « ${i.title} » ?`, okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(i.id) })}>

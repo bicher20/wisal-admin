@@ -1,9 +1,9 @@
 'use client';
 
 import { ProForm, ProFormDigit, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Card, Col, Row, Typography } from 'antd';
-import { api, errorMessage } from '@/lib/api';
+import { Alert, Card, Col, Row, Typography } from 'antd';
+import { api } from '@/lib/api';
+import { saved, useAction } from '@/lib/hooks';
 
 type Settings = Record<string, unknown>;
 type Bi = { fr: string; ar: string };
@@ -23,19 +23,8 @@ const PATHS = { pattern: /^(\s*\/[a-z0-9\-/]{0,80}\s*)*$/, message: 'Une adresse
 const submitter = { searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false as const };
 
 function useSave() {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
-  return async (key: string, value: unknown) => {
-    try {
-      await api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } });
-      void message.success('Paramètres enregistrés : le site est mis à jour.');
-      await qc.invalidateQueries({ queryKey: ['settings'] });
-      return true;
-    } catch (e) {
-      void message.error(errorMessage(e));
-      return false;
-    }
-  };
+  const save = useAction((v: { key: string; value: unknown }) => api(`/api/admin/settings/${v.key}`, { method: 'PUT', body: { value: v.value } }), { success: 'Paramètres enregistrés : le site est mis à jour.', invalidate: [['settings']] });
+  return (key: string, value: unknown) => saved(save.mutateAsync({ key, value }));
 }
 
 /** Deux champs côte à côte : français et arabe (pages légales arabes). */

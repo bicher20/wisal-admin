@@ -2,12 +2,13 @@
 
 import { ProForm, ProFormDigit, ProFormSwitch } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Col, Descriptions, Row, Statistic, Table, Typography } from 'antd';
+import { Button, Card, Col, Descriptions, Row, Statistic, Table, Typography } from 'antd';
 import Link from 'next/link';
 import { fmtBytes } from '@/components/cms/media-library';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
+import { saved, useAction } from '@/lib/hooks';
 
 type Settings = Record<string, unknown>;
 type Usage = {
@@ -37,19 +38,8 @@ const FOLDERS: Record<string, string> = {
 const ZONES: Record<string, string> = { public: 'Public', private: 'Privé', quarantaine: 'Quarantaine' };
 
 function useSave() {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
-  return async (key: string, value: unknown) => {
-    try {
-      await api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } });
-      void message.success('Paramètres enregistrés');
-      await qc.invalidateQueries({ queryKey: ['settings'] });
-      return true;
-    } catch (e) {
-      void message.error(errorMessage(e));
-      return false;
-    }
-  };
+  const save = useAction((v: { key: string; value: unknown }) => api(`/api/admin/settings/${v.key}`, { method: 'PUT', body: { value: v.value } }), { success: 'Paramètres enregistrés', invalidate: [['settings']] });
+  return (key: string, value: unknown) => saved(save.mutateAsync({ key, value }));
 }
 
 const submitter = { searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false as const };
@@ -57,14 +47,11 @@ const submitter = { searchConfig: { submitText: 'Enregistrer' }, resetButtonProp
 function UsageCard() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['stockage-usage'], queryFn: () => api<Usage>('/api/admin/stockage/usage') });
-  const refresh = async () => {
-    const fresh = await api<Usage>('/api/admin/stockage/usage?refresh=1');
-    qc.setQueryData(['stockage-usage'], fresh);
-  };
+  const refresh = useAction(() => api<Usage>('/api/admin/stockage/usage?refresh=1'), { success: 'Espace mesuré', onSuccess: (fresh) => void qc.setQueryData(['stockage-usage'], fresh) });
   const u = q.data;
   const saved = u ? u.documents.originalBytes - u.documents.storedBytes : 0;
   return (
-    <Card title="Espace occupé" extra={<Button onClick={refresh} data-testid="stockage-mesurer">Mesurer maintenant</Button>} style={{ marginBottom: 16 }}>
+    <Card title="Espace occupé" extra={<Button loading={refresh.isPending} onClick={() => refresh.mutate(undefined)} data-testid="stockage-mesurer">Mesurer maintenant</Button>} style={{ marginBottom: 16 }}>
       <QueryState isPending={q.isPending} error={q.error}>
         {u && (
           <>

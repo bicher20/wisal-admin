@@ -1,10 +1,11 @@
 'use client';
 
 import { UploadOutlined } from '@ant-design/icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Empty, Input, Modal, Pagination, Segmented, Space, Spin, Tag, Typography, Upload } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Card, Empty, Input, Modal, Pagination, Segmented, Space, Spin, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
+import { useAction } from '@/lib/hooks';
 
 export type MediaKind = 'image' | 'video';
 export type MediaItem = {
@@ -45,6 +46,11 @@ export async function uploadToLibrary(file: File, meta: { title?: string; alt?: 
   return api<MediaItem>('/api/admin/mediatheque', { form: fd });
 }
 
+/** Envoi d'un fichier choisi, avec retour visuel ; l'erreur d'un envoi refusé est affichée par useAction. */
+export function useMediaUpload(onUploaded: (m: MediaItem) => void, success?: (m: MediaItem) => string) {
+  return useAction((file: File) => uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') }), { success, invalidate: [['mediatheque']], onSuccess: onUploaded });
+}
+
 export function useMediaList(f: { q?: string; kind?: MediaKind; unused?: boolean; page: number; perPage: number }) {
   return useQuery({
     queryKey: ['mediatheque', f],
@@ -73,11 +79,10 @@ export function MediaThumb({ m, size = 120 }: { m: MediaItem; size?: number }) {
 
 /** Choix d'un média existant (réutilisation) ou envoi d'un nouveau fichier, dans une fenêtre. */
 export function MediaPicker({ open, kind, onClose, onPick }: { open: boolean; kind: MediaKind; onClose: () => void; onPick: (m: MediaItem) => void }) {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [uploading, setUploading] = useState(false);
+  const upload = useMediaUpload(onPick);
+  const uploading = upload.isPending;
   const list = useMediaList({ q, kind, page, perPage: 24 });
   return (
     <Modal open={open} onCancel={onClose} footer={null} width={960} title={kind === 'image' ? 'Choisir une image' : 'Choisir une vidéo'} destroyOnHidden>
@@ -87,17 +92,8 @@ export function MediaPicker({ open, kind, onClose, onPick }: { open: boolean; ki
           <Upload
             accept={ACCEPT[kind]}
             showUploadList={false}
-            beforeUpload={async (file) => {
-              setUploading(true);
-              try {
-                const m = await uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') });
-                void qc.invalidateQueries({ queryKey: ['mediatheque'] });
-                onPick(m);
-              } catch (e) {
-                void message.error(errorMessage(e));
-              } finally {
-                setUploading(false);
-              }
+            beforeUpload={(file) => {
+              upload.mutate(file);
               return false;
             }}
           >
