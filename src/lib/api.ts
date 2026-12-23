@@ -76,12 +76,13 @@ export function explain(e: unknown): string {
  * Appel avec des champs que l'API en place ne connaît peut-être pas encore (admin livré avant elle) : ses schémas stricts
  * refusent alors tout le corps, avant tout traitement. La requête est renvoyée une fois sans ces champs, comme avant.
  */
-export async function apiWithNewFields<T>(path: string, init: { method?: string; body: Record<string, unknown> }, fields: string[]): Promise<T> {
+export async function apiWithNewFields<T>(path: string, init: { method?: string; body: Record<string, unknown> }, fields: string[], onOldApi?: () => void): Promise<T> {
   try {
     return await api<T>(path, init);
   } catch (e) {
     const unknown = e instanceof ApiError && e.status === 400 && Array.isArray(e.details) && (e.details as { code?: string; path?: unknown[] }[]).some((i) => i.code === 'unrecognized_keys' && !i.path?.length);
     if (!unknown) throw e;
+    onOldApi?.();
     return api<T>(path, { ...init, body: Object.fromEntries(Object.entries(init.body).filter(([k]) => !fields.includes(k))) });
   }
 }
