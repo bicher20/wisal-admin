@@ -6,7 +6,7 @@ import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { allProducts, type Product } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
-import { ChangedElsewhere, mergeChanges, stillThere } from '@/lib/changes';
+import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -34,12 +34,14 @@ const promoFields = (p: Promo) => ({ code: p.code, remise: { kind: p.kind, value
 type PromoFields = ReturnType<typeof promoFields>;
 const promoBody = ({ remise, ...rest }: PromoFields) => ({ ...rest, ...remise });
 const PROMO_LABELS = { code: 'Code', remise: 'Remise', minSubtotalCents: 'Panier minimum', maxUses: 'Utilisations max.', oncePerCustomer: 'Une fois par client', startsAt: 'Début', expiresAt: 'Fin', active: 'Actif' };
-const flashFields = (f: Flash) => ({ name: f.name, discountPercent: f.discountPercent, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt), active: f.active, productIds: f.productIds });
+/** Produits triés : l'API les rend sans ordre garanti, et l'ordre ne compte pas. */
+const flashFields = (f: Flash) => ({ name: f.name, discountPercent: f.discountPercent, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt), active: f.active, productIds: [...f.productIds].sort() });
 type FlashFields = ReturnType<typeof flashFields>;
 const FLASH_LABELS = { name: 'Nom', discountPercent: 'Remise', startsAt: 'Début', endsAt: 'Fin', active: 'Active', productIds: 'Produits' };
 
 function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: React.ReactElement; onDone: () => void }) {
   const [opened, setOpened] = useState(initial && promoFields(initial));
+  const outdated = useOutdatedList(onDone);
   const save = useAction(
     async (v: PromoForm) => {
       const after: PromoFields = {
@@ -58,13 +60,16 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
       const diff = mergeChanges(opened, promoFields(now), after, PROMO_LABELS);
       return diff && api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body: promoBody(diff.merged) });
     },
-    { success: (r) => (r === null ? NOTHING : 'Code promo enregistré'), onSuccess: onDone, onError: (e) => void (e instanceof ChangedElsewhere && setOpened(e.seen as PromoFields)) },
+    { success: (r) => (r === null ? NOTHING : 'Code promo enregistré'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setOpened(e.seen as PromoFields); } },
   );
   return (
     <ModalForm<PromoForm>
       title={initial ? `Code ${initial.code}` : 'Nouveau code promo'}
       trigger={trigger}
-      onOpenChange={(open) => open && setOpened(initial && promoFields(initial))}
+      onOpenChange={(open) => {
+        if (open) setOpened(initial && promoFields(initial));
+        else outdated.closed();
+      }}
       dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
@@ -149,16 +154,17 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
       return { value, label: name ? `${name} (absent du catalogue)` : 'Produit introuvable' };
     }),
   ];
+  const outdated = useOutdatedList(onDone);
   const [seen, setSeen] = useState(initial && flashFields(initial));
   const save = useAction(
     async (v: FlashForm) => {
-      const after: FlashFields = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: v.productIds };
+      const after: FlashFields = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: [...v.productIds].sort() };
       if (!initial || !seen) return api('/api/admin/supply/flash-sales', { body: after });
       const now = stillThere((await api<{ items: Flash[] }>('/api/admin/supply/flash-sales')).items, initial.id);
       const diff = mergeChanges(seen, flashFields(now), after, FLASH_LABELS);
       return diff && api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body: diff.merged });
     },
-    { success: (r) => (r === null ? NOTHING : 'Vente flash enregistrée'), onSuccess: onDone, onError: (e) => void (e instanceof ChangedElsewhere && setSeen(e.seen as FlashFields)) },
+    { success: (r) => (r === null ? NOTHING : 'Vente flash enregistrée'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setSeen(e.seen as FlashFields); } },
   );
   return (
     <ModalForm<FlashForm>
@@ -167,6 +173,7 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
       onOpenChange={(o) => {
         setOpen(o);
         if (o) setSeen(initial && flashFields(initial));
+        else outdated.closed();
       }}
       dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

@@ -68,6 +68,16 @@ describe('événement Campus', { timeout: 120_000 }, () => {
     await waitFor(() => expect(patch()).toEqual({ externalUrl: null }), { timeout: 20_000 });
   });
 
+  it('conflit puis « Annuler » : la liste est relue et montre la version du collègue (E12)', async () => {
+    const d = await ouvrir();
+    Object.assign(evenement, { externalUrl: 'https://nouveau.ma', title: 'Titre du collègue' });
+    viderLeLien(d);
+    await screen.findByText(/a modifié « Lien/, {}, { timeout: 20_000 });
+    expect(screen.queryByText('Titre du collègue')).toBeNull();
+    fireEvent.click(within(d).getByRole('button', { name: /Annuler/ }));
+    expect(await screen.findByText('Titre du collègue', {}, { timeout: 20_000 })).toBeTruthy();
+  });
+
   it('date saisie au format français : le jour et le mois ne sont pas inversés', async () => {
     const d = await ouvrir();
     const debut = await waitFor(() => {

@@ -1,3 +1,6 @@
+'use client';
+
+import { useRef } from 'react';
 import { ApiError } from './api';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -35,4 +38,21 @@ export function stillThere<T extends { id: string }>(items: T[], id: string): T 
   const found = items.find((x) => x.id === id);
   if (!found) throw new ApiError(404, 'NOT_FOUND', 'Rien n’a été enregistré : cet élément a été supprimé entre-temps.');
   return found;
+}
+
+/**
+ * Liste derrière une fenêtre de modification : après un conflit (ou un élément supprimé entre-temps), elle montre un état
+ * dépassé. Elle est relue à la fermeture, pas avant : la fenêtre et la saisie restent en place.
+ */
+export function useOutdatedList(reload: () => void) {
+  const outdated = useRef(false);
+  return {
+    note: (e: unknown) => {
+      if (e instanceof ApiError && (e.code === 'CHANGED_ELSEWHERE' || e.code === 'NOT_FOUND')) outdated.current = true;
+    },
+    closed: () => {
+      if (outdated.current) reload();
+      outdated.current = false;
+    },
+  };
 }

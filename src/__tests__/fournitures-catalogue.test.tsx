@@ -216,6 +216,50 @@ describe('codes promo et ventes flash : seuls les champs changés l’emportent'
     await waitFor(() => expect(put()).toEqual([{ ...reste, name: 'Soldes d’hiver', productIds: ['p1', 'p2'] }]), { timeout: 20_000 });
   });
 
+  it('vente flash : mêmes produits rendus dans un autre ordre, aucun faux conflit (E11)', async () => {
+    ventes = [{ ...vente(), productIds: ['p1', 'p2'] }];
+    const el = await ouvrir('Ventes flash', 'name');
+    ventes[0]!.productIds = ['p2', 'p1'];
+    enregistrer();
+    expect(await screen.findByText('Aucune modification à enregistrer', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(el).toBeTruthy();
+    expect(put()).toEqual([]);
+  });
+
+  it('vente flash : produit retiré ici, ordre différent là-bas : enregistré sans faux conflit (E11)', async () => {
+    ventes = [{ ...vente(), productIds: ['p1', 'p2'] }];
+    await ouvrir('Ventes flash', 'name');
+    ventes[0]!.productIds = ['p2', 'p1'];
+    const retirer = await waitFor(
+      () => {
+        const b = document.querySelector('.ant-modal .ant-select-selection-item-remove');
+        if (!b) throw new Error('produits pas encore affichés');
+        return b;
+      },
+      { timeout: 40_000 },
+    );
+    fireEvent.click(retirer);
+    enregistrer();
+    await waitFor(() => expect((put()[0] as { productIds: string[] } | undefined)?.productIds).toEqual(['p2']), { timeout: 20_000 });
+  });
+
+  it.each([
+    ['code promo', null, 'percent', '20'],
+    ['vente flash', 'Ventes flash', 'discountPercent', '20'],
+  ])('%s : après un conflit puis « Annuler », la liste est relue (E12)', async (_n, onglet, id, valeur) => {
+    promos = [promo()];
+    ventes = [vente()];
+    const el = await ouvrir(onglet, id);
+    promos[0]!.value = 30;
+    ventes[0]!.discountPercent = 30;
+    fireEvent.change(el, { target: { value: valeur } });
+    enregistrer();
+    await screen.findByText(/a modifié « Remise »/, {}, { timeout: 20_000 });
+    expect(screen.queryByText('30 %')).toBeNull();
+    fireEvent.click(within(document.querySelector('.ant-modal') as HTMLElement).getByRole('button', { name: /Annuler/ }));
+    expect(await screen.findByText('30 %', {}, { timeout: 20_000 })).toBeTruthy();
+  });
+
   it('rien de changé : aucune écriture', async () => {
     ventes = [vente()];
     await ouvrir('Ventes flash', 'name');

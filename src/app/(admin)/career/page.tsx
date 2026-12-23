@@ -9,7 +9,7 @@ import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/conte
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api, ApiError } from '@/lib/api';
-import { ChangedElsewhere, mergeChanges, stillThere } from '@/lib/changes';
+import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { allowedTabs } from '@/lib/permissions';
@@ -43,6 +43,7 @@ const cannotClear = (e: unknown) => e instanceof ApiError && e.code === 'VALIDAT
 function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; trigger: React.ReactElement; onDone: () => void }) {
   const { message } = App.useApp();
   const [opened, setOpened] = useState(initial && fields(initial));
+  const outdated = useOutdatedList(onDone);
   /** Modification : seuls les champs changés partent, pour ne pas effacer ceux qu'un collègue a changés depuis l'ouverture. */
   const update = async (id: string, seen: object, v: EventForm) => {
     const now = stillThere((await api<{ items: CampusEvent[] }>('/api/admin/campus/events')).items, id);
@@ -53,6 +54,7 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
     success: (r) => (r === null ? 'Aucune modification à enregistrer' : 'Événement enregistré'),
     onSuccess: onDone,
     onError: (e) => {
+      outdated.note(e);
       if (e instanceof ChangedElsewhere) setOpened(e.seen as typeof opened);
       if (!initial || !cannotClear(e)) return false;
       void message.error('Rien n’a été enregistré : ce champ ne peut pas encore être vidé (le serveur doit d’abord être mis à jour).', 6);
@@ -63,7 +65,10 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
     <ModalForm<EventForm>
       title={initial ? `Modifier « ${initial.title} »` : 'Nouvel événement Campus'}
       trigger={trigger}
-      onOpenChange={(open) => open && setOpened(initial && fields(initial))}
+      onOpenChange={(open) => {
+        if (open) setOpened(initial && fields(initial));
+        else outdated.closed();
+      }}
       // Sans cela, l'affichage JJ/MM/AAAA devient la valeur : 05/12 serait enregistré le 12 mai
       dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
