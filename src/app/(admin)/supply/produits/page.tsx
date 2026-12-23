@@ -102,14 +102,14 @@ function VariantModal({ productId, initial, trigger, onDone }: { productId: stri
   const save = useAction(
     async (v: VariantForm) => {
       if (!opened) return api(`/api/admin/supply/products/${productId}/variants`, { body: variantBody(v) });
-      const changes = variantChanges(opened, v);
+      const changes = variantChanges(opened, v, seenStock);
       if (!Object.keys(changes).length) return null;
       if (changes.stock !== undefined) {
         // Le stock s'écrit en valeur absolue : relu juste avant, pour ne pas effacer une commande passée entre-temps
         const now = (await api<Product>(`/api/admin/supply/products/${productId}`)).variants.find((x) => x.id === opened.id)?.stock;
         if (now !== undefined && now !== seenStock) {
           setSeenStock(now);
-          throw new ApiError(409, 'STOCK_CHANGED', `Rien n’a été enregistré : le stock est passé de ${seenStock} à ${now} depuis l’ouverture (commandes ou retours). Vérifiez la quantité saisie, puis enregistrez de nouveau.`);
+          throw new ApiError(409, 'STOCK_CHANGED', `Rien n’a été enregistré : le stock est passé de ${seenStock} à ${now} depuis l’ouverture (commandes ou retours). Vérifiez la quantité, puis enregistrez de nouveau ; pour ne pas y toucher, saisissez ${now}.`);
         }
       }
       return api(`/api/admin/supply/variants/${opened.id}`, { method: 'PATCH', body: changes });

@@ -2,7 +2,7 @@
 
 import { App } from 'antd';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { explain } from './api';
+import { ApiError, explain } from './api';
 
 /**
  * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
@@ -22,6 +22,34 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       if (!opts.onError?.(e, v)) void message.error(explain(e));
     },
   });
+}
+
+/** Donnée indispensable à un envoi : sans elle, rien ne part (un formulaire vide effacerait le contenu enregistré). */
+export function loaded<T>(data: T | null | undefined): T {
+  if (data === undefined || data === null) throw new ApiError(0, 'NOT_LOADED', 'Rien n’a été envoyé : le contenu n’est pas chargé. Rechargez la page.');
+  return data;
+}
+
+/** Écritures successives : si l'une échoue après d'autres, le message dit ce qui est enregistré, jamais « échec » tout court. */
+export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> {
+  for (const [done, step] of steps.entries()) {
+    try {
+      await step();
+    } catch (e) {
+      if (!done) throw e;
+      throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s), les suivantes non. ${explain(e)}`);
+    }
+  }
+}
+
+/** Seconde étape d'une action dont la première est déjà enregistrée : `saved` dit ce qui l'est. Un conflit garde son code. */
+export async function thenStep<T>(savedText: string, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw e;
+    throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${savedText} ${explain(e)}`);
+  }
 }
 
 /** Résultat attendu par `onFinish` d'un formulaire : vrai (fermé) si l'écriture a réussi, faux (saisie gardée) si elle est refusée. */

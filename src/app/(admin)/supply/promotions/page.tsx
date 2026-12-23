@@ -4,7 +4,7 @@ import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePi
 import { useQuery } from '@tanstack/react-query';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { allProducts } from '@/components/supply/api';
+import { allProducts, type Product } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -116,12 +116,22 @@ function Promos() {
 
 function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: React.ReactElement; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  // Lu à l'ouverture seulement ; un produit déjà choisi puis mis à la corbeille garde un libellé lisible
+  // Lu à l'ouverture seulement
   const products = useQuery({ queryKey: ['supply-products-all'], enabled: open, queryFn: allProducts });
   const known = new Set(products.data?.map((p) => p.id));
+  const missing = products.data ? (initial?.productIds ?? []).filter((id) => !known.has(id)) : [];
+  // Déjà dans la vente mais absent de la liste (corbeille…) : son nom est lu un par un, il reste dans la vente
+  const others = useQuery({
+    queryKey: ['supply-products-missing', missing],
+    enabled: open && missing.length > 0,
+    queryFn: () => Promise.all(missing.map((id) => api<Product>(`/api/admin/supply/products/${id}`).then((p) => ({ id, name: p.name }), () => ({ id, name: null })))),
+  });
   const options = [
     ...(products.data ?? []).map((p) => ({ value: p.id, label: p.brand ? `${p.name} · ${p.brand}` : p.name })),
-    ...(products.data ? (initial?.productIds ?? []).filter((id) => !known.has(id)).map((value) => ({ value, label: 'Produit à la corbeille' })) : []),
+    ...missing.map((value) => {
+      const name = others.data?.find((o) => o.id === value)?.name;
+      return { value, label: name ? `${name} (absent du catalogue)` : 'Produit introuvable' };
+    }),
   ];
   const save = useAction(
     (v: FlashForm) => {

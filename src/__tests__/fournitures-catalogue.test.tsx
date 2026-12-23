@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { ApiError } from '@/lib/api';
+import { allProducts } from '@/components/supply/api';
+import { inOrder } from '@/lib/hooks';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ecran';
 
@@ -7,6 +10,8 @@ import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ec
 const variante = (stock: number) => ({ id: 'v1', productId: 'p1', sku: 'GANT-M', label: 'Boîte de 100', priceCents: 10_000, compareAtCents: null, stock, active: true, position: 0, tiers: [{ minQty: 10, unitPriceCents: 9_000 }] });
 const produit = (id: string, name: string, stock = 5) => ({ id, slug: id, name, brand: null, description: 'Texte', categoryId: null, status: 'active', featured: false, vatRateBp: 2000, updatedAt: '2026-12-01T10:00:00Z', variants: [variante(stock)], images: [] });
 let stock = 5;
+/** Catalogue mouvant : liste triée par modification, comme l'API. */
+let mouvant: ReturnType<typeof produit>[] | null = null;
 const appels: Appel[] = [];
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/' }));
 vi.mock('@/lib/api', async (orig) => ({
@@ -15,6 +20,12 @@ vi.mock('@/lib/api', async (orig) => ({
     appels.push({ path, method: init?.method ?? 'GET', body: init?.body, query: init?.query });
     if (path === '/api/admin/supply/products') {
       const page = Number(init?.query?.page);
+      if (mouvant) {
+        const items = mouvant.slice((page - 1) * 50, page * 50);
+        // Après la lecture de la première page, le dernier produit est modifié : il passe en tête
+        if (page === 1 && appels.length === 1) mouvant = [{ ...mouvant.at(-1)!, updatedAt: '2026-12-23T12:00:00Z' }, ...mouvant.slice(0, -1)];
+        return { items };
+      }
       // 51 produits : le plus ancien est seul sur la deuxième page
       return { items: page === 1 ? Array.from({ length: 50 }, (_, i) => produit(`p${i + 1}`, `Produit ${i + 1}`)) : page === 2 ? [produit('vieux', 'Produit le plus ancien')] : [] };
     }
@@ -29,6 +40,7 @@ beforeAll(installerNavigateur);
 beforeEach(() => {
   appels.length = 0;
   stock = 5;
+  mouvant = null;
 });
 afterEach(cleanup);
 const ecritures = () => appels.filter((a) => a.method === 'PATCH').map((a) => a.body);
@@ -64,6 +76,18 @@ describe('variante : seuls les champs modifiés sont envoyés (A02-7)', { timeou
     await waitFor(() => expect(ecritures()).toEqual([{ stock: 8 }]), { timeout: 20_000 });
   });
 
+  it('stock refusé puis ramené à la valeur d’ouverture : il est bien envoyé (E4)', async () => {
+    const d = await ouvrir();
+    stock = 2;
+    await waitFor(() => expect(within(d).getAllByLabelText(/^Stock/).length).toBeGreaterThan(0), { timeout: 20_000 });
+    saisir(d, /^Stock/, '8');
+    enregistrer(d);
+    await screen.findByText(/le stock est passé de 5 à 2/, {}, { timeout: 20_000 });
+    saisir(d, /^Stock/, '5');
+    enregistrer(d);
+    await waitFor(() => expect(ecritures()).toEqual([{ stock: 5 }]), { timeout: 20_000 });
+  });
+
   it('rien de changé : aucune écriture, et c’est dit', async () => {
     const d = await ouvrir();
     await waitFor(() => expect(within(d).getAllByLabelText(/^Stock/).length).toBeGreaterThan(0), { timeout: 20_000 });
@@ -80,7 +104,7 @@ describe('vente flash (A02-10)', { timeout: 120_000 }, () => {
     fireEvent.click(await screen.findByText('Nouvelle vente flash', {}, { timeout: 40_000 }));
     const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
     const champ = await within(d).findByLabelText('Produits', {}, { timeout: 40_000 });
-    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2]), { timeout: 20_000 });
+    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2, 1]), { timeout: 20_000 }); // tête relue à la fin (E6)
     fireEvent.mouseDown(champ);
     fireEvent.change(champ, { target: { value: 'ancien' } });
     expect((await screen.findAllByText('Produit le plus ancien', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
@@ -108,5 +132,21 @@ describe('code promo : dates', { timeout: 120_000 }, () => {
     await waitFor(() => expect(envoi()).toBeTruthy(), { timeout: 20_000 });
     const d = new Date(envoi()!.startsAt);
     expect([d.getDate(), d.getMonth() + 1, d.getHours()]).toEqual([5, 12, 10]);
+  });
+});
+
+describe('lecture du catalogue et enregistrements successifs', () => {
+  it('produit modifié pendant la lecture : il n’est pas oublié (E6)', async () => {
+    mouvant = Array.from({ length: 60 }, (_, i) => ({ ...produit(`q${i}`, `Produit ${i}`), updatedAt: new Date(Date.parse('2026-12-01T00:00:00Z') - i * 60_000).toISOString() }));
+    expect((await allProducts()).map((p) => p.id)).toContain('q59');
+  });
+
+  it('panne au milieu : dit ce qui est enregistré ; panne dès le début : l’erreur seule (E4)', async () => {
+    const ok = async () => undefined;
+    const ko = async () => {
+      throw new ApiError(500, 'ERROR', 'Panne momentanée.');
+    };
+    await expect(inOrder([ok, ko, ok])).rejects.toMatchObject({ code: 'PARTIAL', message: 'Enregistrement partiel : 1 modification(s) sur 3 enregistrée(s), les suivantes non. Panne momentanée.' });
+    await expect(inOrder([ko, ok])).rejects.toMatchObject({ code: 'ERROR', message: 'Panne momentanée.' });
   });
 });

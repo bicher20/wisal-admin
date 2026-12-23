@@ -66,22 +66,36 @@ export function changedFields<T extends object>(before: T, after: T): Partial<T>
 
 /**
  * Modification d'une variante (A02-7) : changer un prix ne renvoie pas le stock lu à l'ouverture, sinon il effacerait les
- * commandes passées depuis. Les paliers accompagnent un nouveau prix : l'API vérifie qu'ils restent inférieurs.
+ * commandes passées depuis. Le stock se compare au dernier que la personne a vu (`seenStock`), pas à celui de l'ouverture :
+ * après « le stock a changé », revenir à l'ancienne valeur est une vraie modification. Les paliers accompagnent un nouveau prix : l'API vérifie qu'ils restent inférieurs.
  */
-export function variantChanges(opened: Variant, v: VariantForm) {
+export function variantChanges(opened: Variant, v: VariantForm, seenStock = opened.stock) {
   const after = variantBody(v);
-  const out = changedFields(variantBody(variantInitial(opened)), after);
+  const out = changedFields(variantBody(variantInitial({ ...opened, stock: seenStock })), after);
   if (out.priceCents !== undefined && after.tiers.length) out.tiers = after.tiers;
   return out;
 }
 
-/** Tout le catalogue hors corbeille (l'API renvoie 50 produits par page, sans recherche) : page après page jusqu'à la dernière. */
+/**
+ * Tout le catalogue hors corbeille (l'API renvoie 50 produits par page, sans recherche) : page après page jusqu'à la dernière.
+ * La liste est triée par modification : un produit modifié pendant la lecture remonte en tête, avant les pages restantes.
+ * La tête est donc relue ensuite, jusqu'à retrouver un produit plus ancien que le début de la lecture.
+ */
 export async function allProducts(): Promise<Product[]> {
   const out = new Map<string, Product>();
-  for (let page = 1; page <= 1000; page++) {
+  const read = async (page: number) => {
     const { items } = await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page } });
     for (const p of items) out.set(p.id, p);
-    if (items.length < 50) break;
+    return items;
+  };
+  const first = await read(1);
+  for (let page = 2, last = first; last.length === 50 && page <= 1000; page++) last = await read(page);
+  const start = first[0]?.updatedAt;
+  if (first.length === 50 && start) {
+    for (let page = 1; page <= 20; page++) {
+      const items = await read(page);
+      if (items.length < 50 || items.some((p) => p.updatedAt <= start)) break;
+    }
   }
   return [...out.values()];
 }
