@@ -13,7 +13,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { BRAND } from '@/lib/brand';
 
 type Lieu = 'en_ligne' | 'brouillon' | 'version';
@@ -228,7 +228,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     if (m) form.setFieldsValue({ title: m.title, alt: m.alt });
   }, [m, form]);
   const inv = [['mediatheque'], ['mediatheque-item', id], ['mediatheque-key']];
-  const save = useAction((v: { title: string; alt: string }) => api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
+  const save = useAction((v: { title: string; alt: string }) => loaded(m) && api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
   const replace = useAction(
     (file: File) => {
       const fd = new FormData();
@@ -253,7 +253,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </Popconfirm>
           <Space>
             <Button onClick={onClose}>Annuler</Button>
-            <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
+            <Button type="primary" disabled={!m} loading={save.isPending} onClick={() => form.submit()}>
               Enregistrer
             </Button>
           </Space>

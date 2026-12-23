@@ -38,7 +38,8 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
   );
   const del = useAction((id: string) => api(`/api/lab/my-labs/${orgId}/photos/${id}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const p = res.data.profile;
   const m = meta.data;
   const workOptions = m

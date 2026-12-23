@@ -284,7 +284,8 @@ function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   };
   const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }), { success: 'Fiche enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const p = res.data;
   return (
     <Tabs

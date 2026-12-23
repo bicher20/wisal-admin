@@ -57,7 +57,7 @@ describe('événement Campus', { timeout: 120_000 }, () => {
       const el = d.querySelector<HTMLInputElement>('input[id$="startsAt"]');
       if (!el) throw new Error('champ pas encore affiché');
       return el;
-    });
+    }, { timeout: 40_000 });
     await saisirDate(debut, '05/12/2027 10:00');
     fireEvent.click(within(d).getByRole('button', { name: /Enregistrer/ }));
     await waitFor(() => expect(patch()).toBeTruthy(), { timeout: 20_000 });

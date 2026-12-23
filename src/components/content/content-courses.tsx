@@ -289,7 +289,8 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
   };
   const edit = useAction((body: Record<string, unknown>) => api(`/api/admin/content/courses/${id}`, { method: 'PATCH', body }), { success: 'Formation enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const c = res.data;
   return (
     <Tabs

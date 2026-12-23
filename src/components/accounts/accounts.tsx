@@ -92,7 +92,8 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
   const invite = useAction(() => api(`/api/admin/accounts/users/${id}/invite`, { body: {} }), { success: 'Invitation renvoyée', onSuccess: refresh });
   const erase = useAction((v: { confirmEmail: string; reason: string }) => api(`/api/admin/accounts/users/${id}/erase`, { body: v }), { success: 'Données du compte effacées', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const u = res.data;
   const erased = !!u.deletionRequestedAt;
   const askDisable = () => {
@@ -313,7 +314,8 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const setRoleOf = useAction((v: { userId: string; role: string }) => api(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: 'Membres mis à jour', onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const o = res.data;
   return (
     <Tabs

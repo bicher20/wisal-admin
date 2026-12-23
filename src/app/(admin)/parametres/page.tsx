@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, Col, Row, Tabs, Typography } from 'antd';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
-import { saved, useAction } from '@/lib/hooks';
+import { inOrder, saved, useAction } from '@/lib/hooks';
 import { LEAD_RUBRICS } from '@/lib/labels';
 import { StockageTab } from '@/components/ops/stockage-tab';
 import { SocieteTab } from '@/components/settings/societe-tab';
@@ -16,9 +16,7 @@ const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercred
 /** Enregistre plusieurs paramètres (une requête par clé : chaque valeur est validée et journalisée par l'API). */
 function useSave() {
   const save = useAction(
-    async (entries: Record<string, unknown>) => {
-      for (const [key, value] of Object.entries(entries)) await api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } });
-    },
+    (entries: Record<string, unknown>) => inOrder(Object.entries(entries).map(([key, value]) => () => api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } }))),
     { success: 'Paramètres enregistrés', invalidate: [['settings']] },
   );
   return (entries: Record<string, unknown>) => saved(save.mutateAsync(entries));

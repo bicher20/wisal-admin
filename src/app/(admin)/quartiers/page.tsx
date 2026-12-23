@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, App, AutoComplete, Button, Col, Drawer, Form, Input, Row, Select, Space, Tag, Typography, Upload } from 'antd';
 import { useMemo, useRef, useState } from 'react';
 import { AreaPreview } from '@/components/rubrics/area-preview';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { parseArea, vertexCount, type AreaGeometry } from '@/lib/rubrics';
@@ -34,7 +34,7 @@ function Editor({ id, city, cities, others, onDone }: { id: string | null; city?
   );
   const del = useAction(() => api(`/api/admin/geo/neighborhoods/${id}`, { method: 'DELETE' }), { success: 'Quartier supprimé', onSuccess: onDone });
   const d = detail.data;
-  if (id && !d) return null;
+  if (id && !d) return detail.error ? <Alert type="error" showIcon title="Chargement impossible" description={errorMessage(detail.error)} /> : null;
   return (
     <Row gutter={24}>
       <Col xs={24} lg={11}>

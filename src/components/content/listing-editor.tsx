@@ -354,7 +354,8 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
   };
   const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } }), { success: 'Annonce enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const l = res.data;
   const spec = RUBRIC_SPECS[l.rubric];
   return (
