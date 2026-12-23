@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { afficher, installerNavigateur, type Appel } from './aide/ecran';
+import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ecran';
 
 // Fournitures : le stock n'est plus renvoyé à chaque enregistrement (A02-7) ; tout le catalogue en vente flash (A02-10)
 const variante = (stock: number) => ({ id: 'v1', productId: 'p1', sku: 'GANT-M', label: 'Boîte de 100', priceCents: 10_000, compareAtCents: null, stock, active: true, position: 0, tiers: [{ minQty: 10, unitPriceCents: 9_000 }] });
@@ -84,5 +84,29 @@ describe('vente flash (A02-10)', { timeout: 120_000 }, () => {
     fireEvent.mouseDown(champ);
     fireEvent.change(champ, { target: { value: 'ancien' } });
     expect((await screen.findAllByText('Produit le plus ancien', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('code promo : dates', { timeout: 120_000 }, () => {
+  it('05/12 saisi au format français part comme le 5 décembre, pas le 12 mai', async () => {
+    afficher(<Promotions />);
+    fireEvent.click(await screen.findByText('Nouveau code', {}, { timeout: 40_000 }));
+    const champ = (id: string) =>
+      waitFor(
+        () => {
+          const el = document.querySelector<HTMLInputElement>(`.ant-modal input[id$="${id}"]`);
+          if (!el) throw new Error('champ pas encore affiché');
+          return el;
+        },
+        { timeout: 40_000 },
+      );
+    fireEvent.change(await champ('code'), { target: { value: 'NOEL27' } });
+    fireEvent.change(await champ('percent'), { target: { value: '10' } });
+    await saisirDate(await champ('startsAt'), '05/12/2027 10:00');
+    fireEvent.click(within(document.querySelector('.ant-modal') as HTMLElement).getByRole('button', { name: /Enregistrer/ }));
+    const envoi = () => appels.find((a) => a.path === '/api/admin/supply/promos' && a.body)?.body as { startsAt: string } | undefined;
+    await waitFor(() => expect(envoi()).toBeTruthy(), { timeout: 20_000 });
+    const d = new Date(envoi()!.startsAt);
+    expect([d.getDate(), d.getMonth() + 1, d.getHours()]).toEqual([5, 12, 10]);
   });
 });
