@@ -3,8 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { api, ApiError, errorMessage, fieldErrors, withQuery } from '@/lib/api';
-import { env } from '@/lib/env';
+import { api, ApiError, apiResponse, errorMessage, fieldErrors } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 
 /** Message d'erreur de l'API complété par la première erreur de champ (validation Zod). */
@@ -20,7 +19,7 @@ export function useCsvDownload() {
   const download = async (path: string, query: Record<string, unknown>, fallbackName: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`${env.NEXT_PUBLIC_API_URL}${withQuery(path, query)}`, { credentials: 'include' });
+      const res = await apiResponse(path, { query });
       if (!res.ok) throw new ApiError(res.status, 'EXPORT', res.status === 403 ? 'Accès refusé.' : 'Export impossible.');
       const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
       const url = URL.createObjectURL(await res.blob());

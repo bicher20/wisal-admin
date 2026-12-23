@@ -1,4 +1,7 @@
 import { env } from './env';
+import { fetchWithSession } from './session-refresh';
+
+export { resetCsrf } from './session-refresh';
 
 /** Erreur renvoyée par l'API Wisal : toujours { code, message, details? }, message en français. */
 export class ApiError extends Error {
@@ -19,20 +22,6 @@ export async function parse<T>(res: Response): Promise<T> {
   return body as T;
 }
 
-let csrfToken: string | undefined;
-
-async function csrf(): Promise<string> {
-  if (csrfToken) return csrfToken;
-  const res = await parse<{ csrfToken: string }>(await fetch(`${env.NEXT_PUBLIC_API_URL}/api/auth/csrf`, { credentials: 'include' }));
-  csrfToken = res.csrfToken;
-  return csrfToken;
-}
-
-/** Oublie le jeton CSRF (après déconnexion, ou si l'API le refuse). */
-export function resetCsrf() {
-  csrfToken = undefined;
-}
-
 type Query = Record<string, unknown>;
 
 export function withQuery(path: string, query?: Query): string {
@@ -43,32 +32,32 @@ export function withQuery(path: string, query?: Query): string {
   return s ? `${path}?${s}` : path;
 }
 
+/** Étapes de connexion : un 401 y dit « mauvais mot de passe » ou « code expiré », pas « session à renouveler ». */
+const SIGN_IN = /^\/api\/auth\/(refresh|login|forgot-password|reset-password)(\/|$)/;
+
 /**
- * Appel à l'API depuis le navigateur : cookies httpOnly, jeton CSRF sur toute écriture,
- * renouvellement automatique de la session (jeton d'accès de 15 min) puis nouvel essai.
+ * Appel à l'API depuis le navigateur : cookies httpOnly, jeton CSRF sur toute écriture, renouvellement automatique de la
+ * session (jeton d'accès de 15 min), partagé entre requêtes et onglets, puis nouvel essai.
  */
-export async function api<T>(path: string, init: { method?: string; body?: unknown; form?: FormData; query?: Query } = {}): Promise<T> {
+export async function apiResponse(path: string, init: { method?: string; body?: unknown; form?: FormData; query?: Query } = {}): Promise<Response> {
   const method = init.method ?? (init.body !== undefined || init.form ? 'POST' : 'GET');
-  const url = `${env.NEXT_PUBLIC_API_URL}${withQuery(path, init.query)}`;
-  const run = async () => {
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (method !== 'GET') headers['X-CSRF-Token'] = await csrf();
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-    return fetch(url, { method, credentials: 'include', headers, body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined) });
-  };
-  let res = await run();
-  if (res.status === 403 && method !== 'GET') {
-    const peek = await res.clone().json().catch(() => null);
-    if (peek?.code === 'CSRF_INVALID') {
-      resetCsrf();
-      res = await run();
-    }
-  }
-  if (res.status === 401 && !path.startsWith('/api/auth/')) {
-    const refreshed = await fetch(`${env.NEXT_PUBLIC_API_URL}/api/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'X-CSRF-Token': await csrf() } });
-    if (refreshed.ok) res = await run();
-  }
-  return parse<T>(res);
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetchWithSession(
+    method,
+    (csrf) =>
+      fetch(`${env.NEXT_PUBLIC_API_URL}${withQuery(path, init.query)}`, {
+        method,
+        credentials: 'include',
+        headers: csrf ? { ...headers, 'X-CSRF-Token': csrf } : headers,
+        body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+      }),
+    { renew: !SIGN_IN.test(path) },
+  );
+}
+
+export async function api<T>(path: string, init: Parameters<typeof apiResponse>[1] = {}): Promise<T> {
+  return parse<T>(await apiResponse(path, init));
 }
 
 /** Message lisible pour l'utilisateur à partir de n'importe quelle erreur. */
