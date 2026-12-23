@@ -15,6 +15,7 @@ const KIND: Record<string, string> = { open: 'En cours', won: 'Gagnée', lost: '
 const keyRule = { pattern: /^[a-z_]{2,40}$/, message: 'Minuscules et « _ » uniquement (2 à 40 caractères).' };
 
 function StageForm({ initial, trigger }: { initial?: Stage; trigger: React.ReactElement }) {
+  const locked = !!initial?.active && (initial.isSystem ?? initial.key === 'new');
   const save = useAction((v: Omit<Stage, 'id'>) => api('/api/admin/crm/config/stages', { body: v }), { success: 'Étape enregistrée', invalidate: [['crm-stages']] });
   return (
     <ModalForm<Omit<Stage, 'id'>>
@@ -33,7 +34,8 @@ function StageForm({ initial, trigger }: { initial?: Stage; trigger: React.React
       <ProFormDigit name="position" label="Ordre d’affichage" min={0} max={1000} rules={[{ required: true }]} />
       <ProFormSelect name="kind" label="Type" disabled={!!initial} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} tooltip="Le type d’une étape existante ne change pas." />
       <ProFormSwitch name="countsAsContact" label="Compte comme premier contact (arrête le délai de rappel)" />
-      <ProFormSwitch name="active" label="Active" />
+      {/* A10-1 : sans « Nouveau », plus aucune demande du site ne peut être enregistrée */}
+      <ProFormSwitch name="active" label="Active" disabled={locked} extra={locked ? 'Étape indispensable au fonctionnement du site : elle ne peut pas être masquée.' : undefined} />
     </ModalForm>
   );
 }
