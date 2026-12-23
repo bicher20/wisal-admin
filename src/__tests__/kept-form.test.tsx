@@ -105,16 +105,14 @@ describe('Référencement : une rubrique ne reçoit jamais le texte d’une autr
 
 /** Banc d'essai du composant : fiche `id`, version enregistrée `v`. */
 let kept: ReturnType<typeof useKeptForm>;
-let nouveau = true; // `notice` est une fonction depuis E13 ; un élément auparavant
 function Banc({ id = 'a', v, names }: { id?: string; v: object; names?: Record<string, Record<string, string>> }) {
   const [form] = Form.useForm();
   const k = useKeptForm(form, id, v);
   // eslint-disable-next-line react-hooks/globals -- poignée du test
   kept = k;
-  nouveau = typeof k.notice === 'function';
   return (
     <Form form={form}>
-      {nouveau ? k.notice(names) : (k.notice as unknown as React.ReactNode)}
+      {k.notice(names)}
       <Form.Item name="titre" label="Titre"><Input /></Form.Item>
       <Form.Item name="ville" label="Ville"><Input /></Form.Item>
       <Form.Item name="debut" label="Début"><Input /></Form.Item>
@@ -129,9 +127,7 @@ describe('réponse tardive d’une action qui remplace la saisie (E8)', () => {
   it.each(['aboutie', 'refusée'])('action de la fiche A %s alors que B est affichée : la saisie de B reste', async (issue) => {
     const { rerender } = render(<Banc id="a" v={{ titre: 'A' }} />);
     const d = differe();
-    // Ancien écran : la saisie était remplacée à la réponse, sur la fiche alors affichée
-    const agir = kept.replacing ? kept.replacing(() => d.p) : d.p.then(() => kept.replace());
-    const fini = agir.catch(() => undefined);
+    const fini = kept.replacing(() => d.p).catch(() => undefined);
     rerender(<Banc id="b" v={{ titre: 'B' }} />);
     saisir('titre', 'saisie de B');
     await act(async () => {
@@ -148,7 +144,7 @@ describe('texte d’origine rétabli sur une partie de la fiche (E13)', () => {
     render(<Banc v={{ titre: 'A', ville: 'Fès' }} />);
     saisir('titre', 'MOI');
     saisir('ville', 'Rabat');
-    await act(async () => void (await (kept.replacing ? kept.replacing(async () => undefined, ['ville']) : kept.replace())));
+    await act(() => kept.replacing(async () => undefined, ['ville']));
     expect([val('titre'), val('ville')]).toEqual(['MOI', 'Fès']);
   });
 });
