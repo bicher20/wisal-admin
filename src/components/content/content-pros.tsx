@@ -4,11 +4,11 @@ import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, Pro
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { env } from '@/lib/env';
-import { ExportButton, explain, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, useTrashDays } from './shared';
+import { ExportButton, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, useTrashDays } from './shared';
 
 type Meta = { designServices: Record<string, string>; buildTrades: Record<string, string>; priceUnits: Record<string, string> };
 type Pro = {
@@ -108,7 +108,7 @@ function toData(v: Record<string, unknown>, forUpdate: boolean) {
 }
 
 function ProCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const { message } = App.useApp();
+  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/pros', { body }), { success: 'Fiche créée en brouillon : ajoutez des photos puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [q, setQ] = useState('');
   const orgs = useQuery({ queryKey: ['pro-orgs', q], enabled: mode === 'existing', queryFn: () => api<{ items: { id: string; name: string; type: string; city: string | null }[] }>('/api/admin/content/organizations', { query: { q: q || undefined, limit: 50 } }) });
@@ -118,15 +118,7 @@ function ProCreate({ onCreated }: { onCreated: (id: string) => void }) {
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       onFinish={async (v: Record<string, unknown>) => {
         const body = mode === 'new' ? { ownerId: v.ownerId, organizationName: v.organizationName, data: toData(v, false) } : { organizationId: v.organizationId, data: toData(v, false) };
-        try {
-          const r = await api<{ id: string }>('/api/admin/content/pros', { body });
-          void message.success('Fiche créée en brouillon : ajoutez des photos puis publiez-la.');
-          onCreated(r.id);
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
+        return saved(create.mutateAsync(body));
       }}
     >
       <Radio.Group value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} style={{ marginBottom: 16 }} optionType="button" options={[{ value: 'new', label: 'Nouvelle structure pour un compte' }, { value: 'existing', label: 'Structure existante' }]} />
@@ -152,9 +144,23 @@ function ProCreate({ onCreated }: { onCreated: (id: string) => void }) {
 }
 
 function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
-  const { message, modal } = App.useApp();
-  const [uploading, setUploading] = useState(false);
+  const { modal } = App.useApp();
   const [caption, setCaption] = useState('');
+  const upload = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('photos', file);
+      if (caption.trim()) fd.append('captions', caption.trim());
+      return api(`/api/admin/content/pros/${p.id}/photos`, { form: fd });
+    },
+    {
+      success: 'Photo ajoutée',
+      onSuccess: () => {
+        setCaption('');
+        onChange();
+      },
+    },
+  );
   const del = useAction((photoId: string) => api(`/api/admin/content/pros/${p.id}/photos/${photoId}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: onChange });
   const order = useAction((ids: string[]) => api(`/api/admin/content/pros/${p.id}/photos/order`, { body: { ids } }), { success: 'Ordre enregistré', onSuccess: onChange });
   const move = (i: number, d: -1 | 1) => {
@@ -170,26 +176,9 @@ function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
         <Upload
           accept="image/jpeg,image/png,image/webp"
           showUploadList={false}
-          customRequest={async ({ file, onSuccess, onError }) => {
-            setUploading(true);
-            const fd = new FormData();
-            fd.append('photos', file as File);
-            if (caption.trim()) fd.append('captions', caption.trim());
-            try {
-              await api(`/api/admin/content/pros/${p.id}/photos`, { form: fd });
-              onSuccess?.({});
-              setCaption('');
-              void message.success('Photo ajoutée');
-              onChange();
-            } catch (e) {
-              onError?.(e as Error);
-              void message.error(explain(e));
-            } finally {
-              setUploading(false);
-            }
-          }}
+          customRequest={({ file, onSuccess, onError }) => void upload.mutateAsync(file as File).then(() => onSuccess?.({}), (e: Error) => onError?.(e))}
         >
-          <Button loading={uploading} data-testid="pro-photo-upload">
+          <Button loading={upload.isPending} data-testid="pro-photo-upload">
             Ajouter une photo
           </Button>
         </Upload>
@@ -287,15 +276,16 @@ function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
 
 function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message } = App.useApp();
   const res = useQuery({ queryKey: ['content-pro', id], queryFn: () => api<ProDetail>(`/api/admin/content/pros/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['content-pro', id] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'pro_profile', id] });
     onChanged();
   };
+  const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }), { success: 'Fiche enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const p = res.data;
   return (
     <Tabs
@@ -312,17 +302,7 @@ function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
                 key={p.updatedAt}
                 initialValues={{ ...p, priceMinMad: p.priceMinMad ?? undefined, priceMaxMad: p.priceMaxMad ?? undefined, priceUnit: p.priceUnit ?? undefined, yearsExperience: p.yearsExperience ?? undefined, dentalProjectsCount: p.dentalProjectsCount ?? undefined, website: p.website ?? undefined }}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={async (v: Record<string, unknown>) => {
-                  try {
-                    await api(`/api/admin/content/pros/${p.id}`, { method: 'PATCH', body: { data: toData(v, true) } });
-                    void message.success('Fiche enregistrée');
-                    refresh();
-                    return true;
-                  } catch (e) {
-                    void message.error(explain(e));
-                    return false;
-                  }
-                }}
+                onFinish={(v: Record<string, unknown>) => saved(edit.mutateAsync(toData(v, true)))}
               >
                 <ProFields />
               </ProForm>

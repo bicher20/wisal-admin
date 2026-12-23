@@ -10,9 +10,13 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtNumber } from '@/lib/format';
 import { LEAD_RUBRICS } from '@/lib/labels';
+import { canOpen, permissionsOf } from '@/lib/permissions';
+import { useMe } from '@/lib/session';
 import type { LeadStats, Overview } from '@/lib/types';
 
 export default function Dashboard() {
+  const { data: me } = useMe();
+  const perms = permissionsOf(me);
   const overview = useQuery({ queryKey: ['overview'], refetchInterval: 60_000, queryFn: () => api<Overview>('/api/admin/overview') });
   const stats = useQuery({ queryKey: ['crm-stats'], retry: false, queryFn: () => api<LeadStats>('/api/admin/crm/stats') });
   const o = overview.data;
@@ -69,7 +73,7 @@ export default function Dashboard() {
                     dataSource={review}
                     renderItem={(r) => (
                       <List.Item extra={<Tag color={r.n ? 'blue' : 'default'}>{r.n}</Tag>}>
-                        <Link href={r.href}>{r.label}</Link>
+                        {canOpen(r.href.split('?')[0]!, perms) ? <Link href={r.href}>{r.label}</Link> : r.label}
                       </List.Item>
                     )}
                   />

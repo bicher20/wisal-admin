@@ -4,12 +4,12 @@ import { ModalForm, ProForm, ProFormDateTimePicker, ProFormDigit, ProFormSelect,
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Input, Row, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { publicUrl } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
-import { explain, History, SelectedBar, trashDuration, useCsvDownload, useTrashConfirm, useTrashDays } from './shared';
+import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, useTrashDays } from './shared';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
@@ -128,7 +128,7 @@ function courseBody(v: Record<string, unknown>, forUpdate: boolean) {
 }
 
 function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string; initial?: Session; trigger: React.ReactElement; onDone: () => void }) {
-  const { message } = App.useApp();
+  const save = useAction((body: Record<string, unknown>) => (initial ? api(`/api/admin/content/sessions/${initial.id}`, { method: 'PATCH', body }) : api(`/api/admin/content/courses/${courseId}/sessions`, { body })), { success: 'Session enregistrée', onSuccess: onDone });
   return (
     <ModalForm
       title={initial ? 'Modifier la session' : 'Nouvelle session'}
@@ -145,16 +145,7 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
             if (initial && ['city', 'venue', 'onlineUrl', 'capacity', 'registrationDeadline'].includes(k)) body[k] = null;
           } else body[k] = x;
         }
-        try {
-          if (initial) await api(`/api/admin/content/sessions/${initial.id}`, { method: 'PATCH', body });
-          else await api(`/api/admin/content/courses/${courseId}/sessions`, { body });
-          void message.success('Session enregistrée');
-          onDone();
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
+        return saved(save.mutateAsync(body));
       }}
     >
       <Row gutter={12}>
@@ -290,15 +281,16 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
 
 function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message } = App.useApp();
   const res = useQuery({ queryKey: ['content-course', id], queryFn: () => api<CourseDetail>(`/api/admin/content/courses/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['content-course', id] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'academy_course', id] });
     onChanged();
   };
+  const edit = useAction((body: Record<string, unknown>) => api(`/api/admin/content/courses/${id}`, { method: 'PATCH', body }), { success: 'Formation enregistrée', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const c = res.data;
   return (
     <Tabs
@@ -314,15 +306,7 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
               onFinish={async (v) => {
                 const pick = ['organizationId', 'tags', 'title', 'summary', 'description', 'objectives', 'theme', 'audiences', 'level', 'format', 'language', 'durationHours', 'trainers', 'accreditation', 'elearningPrice', 'elearningUrl'];
                 const body = courseBody(Object.fromEntries(pick.map((k) => [k, (v as Record<string, unknown>)[k]])), true);
-                try {
-                  await api(`/api/admin/content/courses/${c.id}`, { method: 'PATCH', body });
-                  void message.success('Formation enregistrée');
-                  refresh();
-                  return true;
-                } catch (e) {
-                  void message.error(explain(e));
-                  return false;
-                }
+                return saved(edit.mutateAsync(body));
               }}
             >
               <CourseFields current={c.organizationId ? { id: c.organizationId, name: c.organizationName } : null} knownTags={c.tags} />
@@ -338,22 +322,12 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
 }
 
 function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const { message } = App.useApp();
+  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/courses', { body }), { success: 'Formation créée : ajoutez une session puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
   return (
     <ProForm
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={{ level: 'all', language: 'fr', format: 'in_person' }}
-      onFinish={async (v) => {
-        try {
-          const r = await api<{ id: string }>('/api/admin/content/courses', { body: courseBody(v as Record<string, unknown>, false) });
-          void message.success('Formation créée : ajoutez une session puis publiez-la.');
-          onCreated(r.id);
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
-      }}
+      onFinish={(v) => saved(create.mutateAsync(courseBody(v as Record<string, unknown>, false)))}
     >
       <CourseFields />
     </ProForm>
@@ -362,7 +336,7 @@ function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
 
 /** Formations : toutes, avec création au nom d'un organisme, fiche, sessions, publication, corbeille, export, actions groupées. */
 export function ContentCourses() {
-  const { modal, message } = App.useApp();
+  const runBulk = useBulk();
   const meta = useMeta();
   const ref = useRef<ActionType>(null);
   const csv = useCsvDownload();
@@ -375,21 +349,15 @@ export function ContentCourses() {
   const filters = { status, format, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
   const bulk = (action: 'publish' | 'unpublish' | 'archive' | 'trash' | 'restore', label: string) =>
-    modal.confirm({
+    runBulk({
       title: `${label} ${selected.length} formation(s) ?`,
       okText: label,
-      cancelText: 'Annuler',
-      okButtonProps: { danger: action === 'trash' },
-      onOk: async () => {
-        try {
-          const r = await api<{ done: number; failed: number; results: { ok: boolean; error?: string }[] }>('/api/admin/content/courses/bulk', { body: { ids: selected, action } });
-          if (r.failed) void message.warning(`${r.done} traitée(s), ${r.failed} refusée(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
-          else void message.success(`${r.done} formation(s) traitée(s)`);
-          setSelected([]);
-          reload();
-        } catch (e) {
-          void message.error(explain(e));
-        }
+      danger: action === 'trash',
+      path: '/api/admin/content/courses/bulk',
+      body: () => ({ ids: selected, action }),
+      onDone: () => {
+        setSelected([]);
+        reload();
       },
     });
   return (

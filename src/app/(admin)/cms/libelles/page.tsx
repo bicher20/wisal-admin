@@ -149,7 +149,8 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
   const restore = useAction((v: number) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
   const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
-    if (!e) return;
+    // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
+    if (!e || (e.kind === 'list' && !v.items)) return;
     const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
     if (e.kind === 'text') save.mutate(loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' });
     else

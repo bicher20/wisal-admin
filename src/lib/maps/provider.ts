@@ -25,8 +25,10 @@ export function resolveMapKind(c: ProviderConfig): 'google' | 'selfhosted' {
   return c.map === 'google' && c.google?.browserKey ? 'google' : 'selfhosted';
 }
 
+/** Dossier des tuiles : l'adresse configurée peut désigner le fichier `….pmtiles` lui-même, les adresses des styles en partent. */
 export function tilesBase(c: ProviderConfig): string | null {
-  return env.NEXT_PUBLIC_TILES_URL ?? c.selfhosted.tilesUrl ?? null;
+  const url = env.NEXT_PUBLIC_TILES_URL ?? c.selfhosted.tilesUrl ?? null;
+  return url?.replace(/\/[^/]*\.pmtiles$/, '') ?? null;
 }
 
 /** Compteur du quota gratuit Google « Dynamic Maps » (sans effet sur l'affichage). */

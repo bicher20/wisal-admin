@@ -2,16 +2,18 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
+import Link from 'next/link';
+import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { ExportButton, useBulk } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { fmtCents, ORDER_STATUS, ORDER_TRANSITIONS } from '@/lib/rubrics';
+import { useCan } from '@/lib/session';
+import { fmtCents, nextOrderStatuses, ORDER_STATUS, orderPayment, refundDue } from '@/lib/rubrics';
 
-type OrderRow = { id: string; code: string; status: string; paymentMethod: 'cod' | 'cmi'; paymentState: string; firstName: string; lastName: string; city: string; phone: string; totalCents: number; createdAt: string };
+type OrderRow = { id: string; code: string; status: string; paymentMethod: 'cod' | 'cmi'; paymentState: string; firstName: string; lastName: string; city: string; phone: string; totalCents: number; createdAt: string; stockReleased?: boolean };
 type OrderDetail = {
   code: string;
   status: string;
@@ -28,20 +30,17 @@ type OrderDetail = {
   promoCode: string | null;
   cancelReason: string | null;
   note: string | null;
+  /** Articles déjà rendus au stock ; remise en stock possible après un retour (absents d'une API plus ancienne). */
+  stockReleased?: boolean;
+  canRestock?: boolean;
   history: { status: string; note: string | null; at: string }[];
 };
 
-const PAYMENT_STATE: Record<string, { label: string; color: string }> = {
-  unpaid: { label: 'À encaisser', color: 'gold' },
-  pending: { label: 'Paiement en cours', color: 'gold' },
-  paid: { label: 'Payée', color: 'success' },
-  failed: { label: 'Paiement refusé', color: 'error' },
-  refunded: { label: 'Remboursée', color: 'purple' },
-};
 const ACTION_LABEL: Record<string, string> = { confirmed: 'Confirmer la commande', shipped: 'Marquer expédiée', delivered: 'Marquer livrée', cancelled: 'Annuler la commande' };
 
 function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }) {
   const { modal } = App.useApp();
+  const can = useCan();
   const q = useQuery({ queryKey: ['supply-order', code], queryFn: () => api<OrderDetail>(`/api/admin/supply/orders/${code}`) });
   const [note, setNote] = useState('');
   const [tracking, setTracking] = useState('');
@@ -53,11 +52,21 @@ function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }
       onChanged();
     },
   });
+  const restock = useAction(() => api(`/api/admin/supply/orders/${code}/restock`, { body: note.trim() ? { note: note.trim() } : {} }), {
+    success: 'Articles remis en stock',
+    invalidate: [['supply-order', code], ['supply-product']],
+    onSuccess: () => {
+      setNote('');
+      onChanged();
+    },
+    // Déjà fait par un collègue : le message de l'API s'affiche et la fiche se met à jour
+    onError: () => void q.refetch(),
+  });
   const o = q.data;
-  const next = o ? (ORDER_TRANSITIONS[o.status] ?? []) : [];
+  const next = o ? nextOrderStatuses(o) : [];
   const run = (s: string) =>
     s === 'cancelled'
-      ? modal.confirm({ title: 'Annuler cette commande ?', content: 'Le stock et le code promo sont rendus ; le client est prévenu par email.', okText: 'Annuler la commande', cancelText: 'Retour', okButtonProps: { danger: true }, onOk: () => setStatus.mutateAsync(s) })
+      ? modal.confirm({ title: 'Annuler cette commande ?', content: `Le stock et le code promo sont rendus ; le client est prévenu par email.${o?.paymentState === 'paid' ? ' La commande est payée : le remboursement restera à faire dans l’espace CMI.' : ''}`, okText: 'Annuler la commande', cancelText: 'Retour', okButtonProps: { danger: true }, onOk: () => setStatus.mutateAsync(s) })
       : setStatus.mutate(s);
   return (
     <QueryState isPending={q.isPending} error={q.error}>
@@ -69,16 +78,27 @@ function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }
             column={2}
             items={[
               { key: 's', label: 'Statut', children: <Tag color={ORDER_STATUS[o.status]?.color}>{ORDER_STATUS[o.status]?.label ?? o.status}</Tag> },
-              { key: 'p', label: 'Paiement', children: <Space>{o.paymentMethod === 'cod' ? 'À la livraison' : 'Carte (CMI)'}<Tag color={PAYMENT_STATE[o.paymentState]?.color}>{PAYMENT_STATE[o.paymentState]?.label ?? o.paymentState}</Tag></Space> },
+              { key: 'p', label: 'Paiement', children: <Space>{o.paymentMethod === 'cod' ? 'À la livraison' : 'Carte (CMI)'}<Tag color={orderPayment(o).color}>{orderPayment(o).label}</Tag></Space> },
               { key: 'c', label: 'Client', children: `${o.contact.firstName} ${o.contact.lastName}` },
               { key: 't', label: 'Téléphone', children: <a href={`tel:${o.contact.phone}`}>{o.contact.phone}</a> },
               { key: 'e', label: 'Email', children: o.contact.email, span: 2 },
               { key: 'a', label: 'Livraison', children: [o.shipping.address, o.shipping.postalCode, o.shipping.city].filter(Boolean).join(', '), span: 2 },
               ...(o.shipping.trackingNumber ? [{ key: 'tr', label: 'Suivi', children: o.shipping.trackingNumber, span: 2 }] : []),
               ...(o.note ? [{ key: 'n', label: 'Note du client', children: o.note, span: 2 }] : []),
+              ...(o.stockReleased ? [{ key: 'st', label: 'Stock', children: 'Articles remis en stock', span: 2 }] : []),
               ...(o.cancelReason ? [{ key: 'x', label: 'Motif d’annulation', children: o.cancelReason, span: 2 }] : []),
             ]}
           />
+          {refundDue(o) && (
+            <Alert
+              type="warning"
+              showIcon
+              title="Remboursement en cours"
+              description="Commande payée puis annulée : remboursez le client dans l’espace marchand CMI, puis constatez le remboursement dans Paiements."
+              action={can('can_manage_payments') ? <Link href="/paiements">Paiements</Link> : undefined}
+            />
+          )}
+          {o.paymentState === 'refunded' && o.status === 'confirmed' && <Alert type="info" showIcon title="Commande remboursée" description="Elle ne peut plus être expédiée : annulez-la pour remettre ses articles en stock." />}
           <Table
             rowKey="sku"
             size="small"
@@ -100,6 +120,18 @@ function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }
               </>
             )}
           />
+          {o.canRestock && (
+            <Space orientation="vertical" style={{ width: '100%' }}>
+              <Typography.Title level={5}>Retour des articles</Typography.Title>
+              <Typography.Text type="secondary">Le stock ne revient jamais tout seul après une expédition. À faire une seule fois, après réception et contrôle des articles.</Typography.Text>
+              <Button
+                loading={restock.isPending}
+                onClick={() => modal.confirm({ title: 'Remettre ces articles en stock ?', content: 'Les quantités de la commande redeviennent disponibles à la vente. Le statut et le paiement ne changent pas.', okText: 'Remettre en stock', cancelText: 'Annuler', onOk: () => restock.mutateAsync(undefined) })}
+              >
+                Remettre en stock
+              </Button>
+            </Space>
+          )}
           {next.length > 0 && (
             <Space orientation="vertical" style={{ width: '100%' }}>
               <Typography.Title level={5}>Traitement</Typography.Title>
@@ -118,7 +150,7 @@ function OrderPanel({ code, onChanged }: { code: string; onChanged: () => void }
           )}
           <div>
             <Typography.Title level={5}>Historique</Typography.Title>
-            <Timeline items={o.history.map((h) => ({ color: ORDER_STATUS[h.status]?.color === 'success' ? 'green' : 'blue', content: <><Typography.Text strong>{ORDER_STATUS[h.status]?.label ?? h.status}</Typography.Text> — {fmtDateTime(h.at)}{h.note && <div>{h.note}</div>}</> }))} />
+            <Timeline items={o.history.map((h) => ({ color: ORDER_STATUS[h.status]?.color === 'success' ? 'green' : 'blue', content: <><Typography.Text strong>{h.status === 'refunded' ? 'Remboursée' : (ORDER_STATUS[h.status]?.label ?? h.status)}</Typography.Text> — {fmtDateTime(h.at)}{h.note && <div>{h.note}</div>}</> }))} />
           </div>
         </Space>
       )}
@@ -146,7 +178,7 @@ export default function SupplyOrders() {
               key={st}
               size="small"
               danger={st === 'cancelled'}
-              disabled={!selected.some((o) => ORDER_TRANSITIONS[o.status]?.includes(st))}
+              disabled={!selected.some((o) => nextOrderStatuses(o).includes(st))}
               onClick={() =>
                 bulk({
                   title: `Passer ${selected.length} commande(s) à « ${ORDER_STATUS[st]?.label} » ?`,
@@ -196,7 +228,7 @@ export default function SupplyOrders() {
           { title: 'Client', key: 'c', render: (_, o) => `${o.firstName} ${o.lastName}` },
           { title: 'Ville', dataIndex: 'city', width: 130 },
           { title: 'Total', dataIndex: 'totalCents', width: 140, render: (_, o) => fmtCents(o.totalCents) },
-          { title: 'Paiement', dataIndex: 'paymentMethod', width: 170, render: (_, o) => <Space>{o.paymentMethod === 'cod' ? 'Livraison' : 'CMI'}<Tag color={PAYMENT_STATE[o.paymentState]?.color}>{PAYMENT_STATE[o.paymentState]?.label ?? o.paymentState}</Tag></Space> },
+          { title: 'Paiement', dataIndex: 'paymentMethod', width: 170, render: (_, o) => <Space>{o.paymentMethod === 'cod' ? 'Livraison' : 'CMI'}<Tag color={orderPayment(o).color}>{orderPayment(o).label}</Tag></Space> },
           { title: 'Statut', dataIndex: 'status', width: 120, render: (_, o) => <Tag color={ORDER_STATUS[o.status]?.color}>{ORDER_STATUS[o.status]?.label ?? o.status}</Tag> },
           { title: 'Passée le', dataIndex: 'createdAt', width: 150, render: (_, o) => fmtDateTime(o.createdAt) },
         ]}

@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 import { ContentPros } from '@/components/content/content-pros';
 
@@ -383,21 +385,18 @@ function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; 
 }
 
 function Inspirations() {
-  const { modal, message } = App.useApp();
+  const { modal } = App.useApp();
   const ref = useRef<ActionType>(null);
   const reload = () => ref.current?.reload();
   const del = useAction((id: string) => api(`/api/admin/designbuild/inspirations/${id}`, { method: 'DELETE' }), { success: 'Inspiration supprimée', onSuccess: reload });
-  const upload = async (id: string, file: File) => {
-    const form = new FormData();
-    form.append('image', file);
-    try {
-      await api(`/api/admin/designbuild/inspirations/${id}/image`, { form });
-      void message.success('Photo enregistrée');
-      reload();
-    } catch (e) {
-      void message.error(e instanceof Error ? e.message : 'Envoi impossible');
-    }
-  };
+  const upload = useAction(
+    (v: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append('image', v.file);
+      return api(`/api/admin/designbuild/inspirations/${v.id}/image`, { form });
+    },
+    { success: 'Photo enregistrée', onSuccess: reload },
+  );
   return (
     <ProTable<Inspiration>
       actionRef={ref}
@@ -421,7 +420,7 @@ function Inspirations() {
           width: 230,
           render: (_, i) => [
             <InspirationForm key="e" initial={i} trigger={<a>Modifier</a>} onDone={reload} />,
-            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { void upload(i.id, f); return false; }}>
+            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { upload.mutate({ id: i.id, file: f }); return false; }}>
               <a>{i.image ? 'Changer la photo' : 'Ajouter la photo'}</a>
             </Upload>,
             <a key="d" onClick={() => modal.confirm({ title: `Supprimer « ${i.title} » ?`, okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(i.id) })}>
@@ -436,17 +435,18 @@ function Inspirations() {
 
 /** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
 export default function DesignBuildAdmin() {
+  const can = useCan();
   return (
     <PageContainer title="Aménagement et travaux">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'projets', label: 'Demandes de projet', children: <Projects /> },
-          { key: 'fiches', label: 'Fiches à modérer', children: <Profiles /> },
-          { key: 'gestion', label: 'Fiches (gérer)', children: <ContentPros /> },
-          { key: 'pros', label: 'Professionnels', children: <Candidates /> },
-          { key: 'inspirations', label: 'Inspirations', children: <Inspirations /> },
-        ]}
+        items={allowedTabs([
+          { key: 'projets', droits: ['can_manage_leads'], label: 'Demandes de projet', children: <Projects /> },
+          { key: 'fiches', droits: ['can_moderate'], label: 'Fiches à modérer', children: <Profiles /> },
+          { key: 'gestion', droits: ['can_manage_content'], label: 'Fiches (gérer)', children: <ContentPros /> },
+          { key: 'pros', droits: ['can_manage_leads'], label: 'Professionnels', children: <Candidates /> },
+          { key: 'inspirations', droits: ['can_edit_content'], label: 'Inspirations', children: <Inspirations /> },
+        ], can)}
       />
     </PageContainer>
   );

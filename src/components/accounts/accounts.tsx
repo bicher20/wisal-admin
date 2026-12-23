@@ -4,11 +4,12 @@ import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type Acti
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
+import { useCan } from '@/lib/session';
 import { ACCOUNT_TYPES, ORG_TYPES, USER_STATUS } from '@/lib/labels';
-import { ExportButton, explain, History, OwnerSelect } from '@/components/content/shared';
+import { ExportButton, History, OwnerSelect } from '@/components/content/shared';
 
 type Account = {
   id: string;
@@ -40,23 +41,16 @@ const typeOptions = Object.entries(ACCOUNT_TYPES)
 // ======================================================================= Comptes
 
 function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const { message } = App.useApp();
   const [type, setType] = useState<string | undefined>();
+  const create = useAction((v: Record<string, unknown>) => api<{ id: string }>('/api/admin/accounts/users', { body: v }).then((r) => ({ ...r, invited: !!v.sendInvite })), {
+    success: (r) => (r.invited ? 'Compte créé : invitation envoyée au client' : 'Compte créé'),
+    onSuccess: (r) => onCreated(r.id),
+  });
   return (
     <ProForm
       initialValues={{ sendInvite: true }}
       submitter={{ searchConfig: { submitText: 'Créer le compte' }, resetButtonProps: false }}
-      onFinish={async (v: Record<string, unknown>) => {
-        try {
-          const r = await api<{ id: string }>('/api/admin/accounts/users', { body: v });
-          void message.success(v.sendInvite ? 'Compte créé : invitation envoyée au client' : 'Compte créé');
-          onCreated(r.id);
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
-      }}
+      onFinish={(v: Record<string, unknown>) => saved(create.mutateAsync(v))}
     >
       <Alert
         type="info"
@@ -86,17 +80,20 @@ function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
 function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
+  const can = useCan();
   const res = useQuery({ queryKey: ['account', id], queryFn: () => api<AccountDetail>(`/api/admin/accounts/users/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['account', id] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'user', id] });
     onChanged();
   };
+  const edit = useAction((changed: Record<string, unknown>) => api(`/api/admin/accounts/users/${id}`, { method: 'PATCH', body: changed }), { success: 'Compte enregistré', onSuccess: refresh });
   const status = useAction((v: { status: 'active' | 'disabled'; reason?: string }) => api(`/api/admin/accounts/users/${id}/status`, { body: v }), { success: 'Statut mis à jour', onSuccess: refresh });
   const invite = useAction(() => api(`/api/admin/accounts/users/${id}/invite`, { body: {} }), { success: 'Invitation renvoyée', onSuccess: refresh });
   const erase = useAction((v: { confirmEmail: string; reason: string }) => api(`/api/admin/accounts/users/${id}/erase`, { body: v }), { success: 'Données du compte effacées', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const u = res.data;
   const erased = !!u.deletionRequestedAt;
   const askDisable = () => {
@@ -150,16 +147,9 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v: Record<string, string>) => {
                 const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== (u as unknown as Record<string, string>)[k]));
-                if (!Object.keys(changed).length) return true;
-                try {
-                  await api(`/api/admin/accounts/users/${id}`, { method: 'PATCH', body: changed });
-                  void message.success('Compte enregistré');
-                  refresh();
-                  return true;
-                } catch (e) {
-                  void message.error(explain(e));
-                  return false;
-                }
+                if (Object.keys(changed).length) return saved(edit.mutateAsync(changed));
+                void message.info('Aucune modification à enregistrer');
+                return true;
               }}
             >
               <Space.Compact block>
@@ -222,9 +212,11 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
                       Renvoyer l’invitation (mot de passe)
                     </Button>
                   )}
-                  <Button danger loading={erase.isPending} onClick={askErase} data-testid="account-erase">
-                    Effacer les données (loi 09-08)
-                  </Button>
+                  {can('can_erase_accounts') && (
+                    <Button danger loading={erase.isPending} onClick={askErase} data-testid="account-erase">
+                      Effacer les données (loi 09-08)
+                    </Button>
+                  )}
                 </Space>
               )}
             </Space>
@@ -309,7 +301,7 @@ export function AccountsTable() {
 
 function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const res = useQuery({ queryKey: ['account-org', id], queryFn: () => api<OrgDetail>(`/api/admin/accounts/organizations/${id}`) });
   const [member, setMember] = useState<string | undefined>();
   const [role, setRole] = useState<'owner' | 'admin' | 'member'>('member');
@@ -318,10 +310,12 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
     void qc.invalidateQueries({ queryKey: ['content-history', 'organization', id] });
     onChanged();
   };
+  const edit = useAction((v: { name: string; city: string | null; type: string }) => api(`/api/admin/accounts/organizations/${id}`, { method: 'PATCH', body: v }), { success: 'Structure enregistrée', onSuccess: refresh });
   const setRoleOf = useAction((v: { userId: string; role: string }) => api(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: 'Membres mis à jour', onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const o = res.data;
   return (
     <Tabs
@@ -334,17 +328,7 @@ function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
               key={o.name + o.city + o.type}
               initialValues={{ name: o.name, city: o.city ?? undefined, type: o.type }}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={async (v: { name: string; city?: string; type: string }) => {
-                try {
-                  await api(`/api/admin/accounts/organizations/${id}`, { method: 'PATCH', body: { name: v.name, city: v.city?.trim() ? v.city.trim() : null, type: v.type } });
-                  void message.success('Structure enregistrée');
-                  refresh();
-                  return true;
-                } catch (e) {
-                  void message.error(explain(e));
-                  return false;
-                }
-              }}
+              onFinish={(v: { name: string; city?: string; type: string }) => saved(edit.mutateAsync({ name: v.name, city: v.city?.trim() ? v.city.trim() : null, type: v.type }))}
             >
               <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 160 }]} />
               <ProFormText name="city" label="Ville" rules={[{ min: 2, max: 80 }]} />
@@ -414,8 +398,14 @@ export function OrganizationsTable() {
   const [verificationStatus, setVerif] = useState<string | undefined>();
   const [selected, setSelected] = useState<string[]>([]);
   const [open, setOpen] = useState<string | 'new' | null>(null);
-  const { message } = App.useApp();
   const filters = { q: q || undefined, type, verificationStatus };
+  const create = useAction((v: Record<string, unknown>) => api<{ id: string }>('/api/admin/accounts/organizations', { body: v }), {
+    success: 'Structure créée',
+    onSuccess: (r) => {
+      ref.current?.reload();
+      setOpen(r.id);
+    },
+  });
   return (
     <>
       <ProTable<Org>
@@ -462,18 +452,7 @@ export function OrganizationsTable() {
         {open === 'new' && (
           <ProForm
             submitter={{ searchConfig: { submitText: 'Créer' }, resetButtonProps: false }}
-            onFinish={async (v: Record<string, unknown>) => {
-              try {
-                const r = await api<{ id: string }>('/api/admin/accounts/organizations', { body: v });
-                void message.success('Structure créée');
-                ref.current?.reload();
-                setOpen(r.id);
-                return true;
-              } catch (e) {
-                void message.error(explain(e));
-                return false;
-              }
-            }}
+            onFinish={(v: Record<string, unknown>) => saved(create.mutateAsync(v))}
           >
             <ProForm.Item name="ownerId" label="Propriétaire (compte client)" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
               <OwnerSelect />

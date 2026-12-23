@@ -1,10 +1,11 @@
 'use client';
 
 import { PageContainer, ProForm, ProFormDigit, ProFormList, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Card, Col, Row, Tabs, Typography } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { Card, Col, Row, Tabs, Typography } from 'antd';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
+import { inOrder, saved, useAction } from '@/lib/hooks';
 import { LEAD_RUBRICS } from '@/lib/labels';
 import { StockageTab } from '@/components/ops/stockage-tab';
 import { SocieteTab } from '@/components/settings/societe-tab';
@@ -14,19 +15,11 @@ const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercred
 
 /** Enregistre plusieurs paramètres (une requête par clé : chaque valeur est validée et journalisée par l'API). */
 function useSave() {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
-  return async (entries: Record<string, unknown>) => {
-    try {
-      for (const [key, value] of Object.entries(entries)) await api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } });
-      void message.success('Paramètres enregistrés');
-      await qc.invalidateQueries({ queryKey: ['settings'] });
-      return true;
-    } catch (e) {
-      void message.error(errorMessage(e));
-      return false;
-    }
-  };
+  const save = useAction(
+    (entries: Record<string, unknown>) => inOrder(Object.entries(entries).map(([key, value]) => () => api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } }))),
+    { success: 'Paramètres enregistrés', invalidate: [['settings']] },
+  );
+  return (entries: Record<string, unknown>) => saved(save.mutateAsync(entries));
 }
 
 function Section({ title, help, children }: { title: string; help?: string; children: React.ReactNode }) {

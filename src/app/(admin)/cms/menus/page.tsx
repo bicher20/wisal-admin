@@ -10,7 +10,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, thenStep, useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 
@@ -175,11 +175,12 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
     if (q.data) form.setFieldsValue({ items: toForm(q.data.draft ?? q.data.items) });
   }, [q.data, form]);
   const inv = [['menu', menu.key], ['menu-versions', menu.key]];
-  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } }), { success: 'Brouillon enregistré : le site n’a pas changé', invalidate: inv });
+  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items: loaded(q.data) && items } }), { success: 'Brouillon enregistré : le site n’a pas changé', invalidate: inv });
   const publish = useAction(
     async (items: Link[]) => {
+      loaded(q.data);
       await api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } });
-      return api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' });
+      return thenStep('Brouillon enregistré, mais menu non publié :', () => api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' }));
     },
     { success: 'Menu publié : visible sur le site', invalidate: inv },
   );

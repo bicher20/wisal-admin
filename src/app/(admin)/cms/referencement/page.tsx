@@ -12,7 +12,7 @@ import { SeoPreview } from '@/components/seo/seo-preview';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { CMS_TYPES, RUBRIC_SEO_DEFAULTS, RUBRICS } from '@/lib/labels';
 
 type Missing = {
@@ -82,7 +82,7 @@ function RubricsEditor() {
   const save = useAction(
     (v: RubricSeo) => {
       const clean = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== '' && x !== undefined && x !== null && !(k === 'noindex' && x === false)));
-      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value: { ...q.data, [rubric]: clean } } });
+      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value: { ...loaded(q.data), [rubric]: clean } } });
     },
     { success: 'Référencement de la rubrique enregistré', invalidate: [['seo-rubrics'], ['seo-missing']] },
   );

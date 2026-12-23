@@ -23,6 +23,36 @@ export const ORDER_TRANSITIONS: Record<string, readonly string[]> = {
   cancelled: [],
 };
 
+type OrderState = { status: string; paymentMethod?: string; paymentState: string; stockReleased?: boolean };
+
+/**
+ * Étapes proposées à l'équipe, sans celles que l'API refuserait : une commande remboursée ne se confirme ni ne s'expédie
+ * (ORDER_REFUNDED), une commande par carte non payée ne se confirme pas (NOT_PAID), des articles déjà remis en stock ne
+ * se livrent plus.
+ */
+export function nextOrderStatuses(o: OrderState): string[] {
+  return (ORDER_TRANSITIONS[o.status] ?? []).filter((s) => {
+    if (o.paymentState === 'refunded' && (s === 'confirmed' || s === 'shipped')) return false;
+    if (s === 'confirmed' && o.paymentMethod === 'cmi' && o.paymentState !== 'paid') return false;
+    return !(s === 'delivered' && o.stockReleased);
+  });
+}
+
+const PAYMENT_STATE: Record<string, { label: string; color: string }> = {
+  unpaid: { label: 'À encaisser', color: 'gold' },
+  pending: { label: 'Paiement en cours', color: 'gold' },
+  paid: { label: 'Payée', color: 'success' },
+  failed: { label: 'Paiement refusé', color: 'error' },
+  refunded: { label: 'Remboursée', color: 'purple' },
+};
+
+/** Commande payée puis annulée : l'argent reste à rendre au client. */
+export const refundDue = (o: OrderState) => o.status === 'cancelled' && o.paymentState === 'paid';
+
+/** Mention de paiement d'une commande ; payée puis annulée = « Remboursement en cours », jamais « Payée ». */
+export const orderPayment = (o: OrderState): { label: string; color: string } =>
+  refundDue(o) ? { label: 'Remboursement en cours', color: 'orange' } : o.status === 'cancelled' && o.paymentState === 'unpaid' ? { label: 'Rien à encaisser', color: 'default' } : (PAYMENT_STATE[o.paymentState] ?? { label: o.paymentState, color: 'default' });
+
 export const ORDER_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: 'En attente', color: 'gold' },
   confirmed: { label: 'Confirmée', color: 'blue' },

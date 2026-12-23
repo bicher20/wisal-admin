@@ -3,9 +3,9 @@
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Tabs, Tag, Typography } from 'antd';
-import { useRef } from 'react';
-import type { Product } from '@/components/supply/api';
-import { api } from '@/lib/api';
+import { useRef, useState } from 'react';
+import { allProducts, type Product } from '@/components/supply/api';
+import { api, errorMessage } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -15,6 +15,8 @@ type PromoForm = { code: string; kind: 'percent' | 'fixed'; percent?: number; am
 type Flash = { id: string; name: string; discountPercent: number; startsAt: string; endsAt: string; active: boolean; productIds: string[] };
 type FlashForm = { name: string; discountPercent: number; range: [string, string]; active?: boolean; productIds: string[] };
 
+/** Dates rendues en ISO par les formulaires : sans cela, l'affichage JJ/MM/AAAA devient la valeur (05/12 lu « 12 mai »). */
+const isoDates = (d: { toISOString: () => string }) => d.toISOString();
 const iso = (d?: string | null) => (d ? dayjs(d).toISOString() : null);
 const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: string | null; endsAt?: string }) => {
   const now = Date.now();
@@ -47,6 +49,7 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
     <ModalForm<PromoForm>
       title={initial ? `Code ${initial.code}` : 'Nouveau code promo'}
       trigger={trigger}
+      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={
@@ -112,7 +115,24 @@ function Promos() {
 }
 
 function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: React.ReactElement; onDone: () => void }) {
-  const products = useQuery({ queryKey: ['supply-products-all'], queryFn: async () => (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page: 1 } })).items });
+  const [open, setOpen] = useState(false);
+  // Lu à l'ouverture seulement
+  const products = useQuery({ queryKey: ['supply-products-all'], enabled: open, queryFn: allProducts });
+  const known = new Set(products.data?.map((p) => p.id));
+  const missing = products.data ? (initial?.productIds ?? []).filter((id) => !known.has(id)) : [];
+  // Déjà dans la vente mais absent de la liste (corbeille…) : son nom est lu un par un, il reste dans la vente
+  const others = useQuery({
+    queryKey: ['supply-products-missing', missing],
+    enabled: open && missing.length > 0,
+    queryFn: () => Promise.all(missing.map((id) => api<Product>(`/api/admin/supply/products/${id}`).then((p) => ({ id, name: p.name }), () => ({ id, name: null })))),
+  });
+  const options = [
+    ...(products.data ?? []).map((p) => ({ value: p.id, label: p.brand ? `${p.name} · ${p.brand}` : p.name })),
+    ...missing.map((value) => {
+      const name = others.data?.find((o) => o.id === value)?.name;
+      return { value, label: name ? `${name} (absent du catalogue)` : 'Produit introuvable' };
+    }),
+  ];
   const save = useAction(
     (v: FlashForm) => {
       const body = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: v.productIds };
@@ -124,6 +144,8 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
     <ModalForm<FlashForm>
       title={initial ? `Vente flash « ${initial.name} »` : 'Nouvelle vente flash'}
       trigger={trigger}
+      onOpenChange={setOpen}
+      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, range: [initial.startsAt, initial.endsAt] } : { discountPercent: 15, active: true, productIds: [] }}
@@ -140,8 +162,8 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
         label="Produits"
         mode="multiple"
         showSearch
-        fieldProps={{ loading: products.isPending, optionFilterProp: 'label' }}
-        options={(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+        fieldProps={{ loading: products.isFetching, optionFilterProp: 'label', notFoundContent: products.error ? errorMessage(products.error) : products.isFetching ? 'Chargement du catalogue…' : 'Aucun produit ne correspond' }}
+        options={options}
         rules={[{ required: true, type: 'array', min: 1, message: 'Choisissez au moins un produit.' }]}
       />
       <ProFormSwitch name="active" label="Active" />

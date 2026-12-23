@@ -11,7 +11,7 @@ import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { ExampleTag } from '@/components/example-tag';
 
 type MediaCategory = { id: string; slug: string; name: string; description: string | null; sortOrder: number; count: number };
@@ -95,7 +95,7 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
   useEffect(() => {
     if (meta.data) form.setFieldsValue({ categoryId: meta.data.categoryId, tags: meta.data.tags, sources: meta.data.sources, featured: meta.data.featured });
   }, [meta.data, form]);
-  const save = useAction((v: Omit<Meta, 'pageId' | 'updatedAt'>) => api(`/api/admin/media/articles/${page.id}/meta`, { method: 'PUT', body: { categoryId: v.categoryId ?? null, tags: v.tags ?? [], sources: (v.sources ?? []).filter((s) => s?.label && s?.url), featured: !!v.featured } }), {
+  const save = useAction((v: Omit<Meta, 'pageId' | 'updatedAt'>) => api(`/api/admin/media/articles/${page.id}/meta`, { method: 'PUT', body: loaded(meta.data) && { categoryId: v.categoryId ?? null, tags: v.tags ?? [], sources: (v.sources ?? []).filter((s) => s?.label && s?.url), featured: !!v.featured } }), {
     success: 'Métadonnées enregistrées',
     invalidate: [['media-meta', page.id], ['media-categories']],
     onSuccess: onDone,

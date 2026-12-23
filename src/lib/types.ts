@@ -36,7 +36,7 @@ export type Lead = {
 export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string };
 export type LeadDetail = Lead & { message: string | null; data: Record<string, unknown>; source: Record<string, string>; partnerConsentAt: string | null; lostReasonId: string | null; events: LeadEvent[] };
 
-export type Stage = { id: string; key: string; label: string; position: number; kind: 'open' | 'won' | 'lost'; countsAsContact: boolean; active: boolean };
+export type Stage = { id: string; key: string; label: string; position: number; kind: 'open' | 'won' | 'lost'; countsAsContact: boolean; active: boolean; isSystem?: boolean };
 export type LostReason = { id: string; key: string; label: string; excludeFromConversion: boolean; recontactAfterDays: number | null; active: boolean };
 export type RoutingRule = { id: string; rubric: string; city: string | null; assigneeIds: string[]; priority: number; active: boolean };
 

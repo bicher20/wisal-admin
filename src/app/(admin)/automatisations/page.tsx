@@ -28,7 +28,7 @@ import { PRIORITY } from '@/components/emails/api';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { inOrder, useAction } from '@/lib/hooks';
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)} %` : '—');
 
@@ -83,14 +83,16 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
   };
   const save = useAction(
     async (v: FormValues) => {
+      const steps: (() => Promise<unknown>)[] = [];
       const managed = r!.cadence === 'event';
-      if (!managed) await api(`/api/admin/automations/${ruleKey}`, { method: 'PATCH', body: { enabled: v.enabled, channel: v.channel, params: v.params ?? {}, ...(r!.hasBell ? { bellTitle: v.bellTitle, bellBody: v.bellBody } : {}) } });
+      if (!managed) steps.push(() => api(`/api/admin/automations/${ruleKey}`, { method: 'PATCH', body: { enabled: v.enabled, channel: v.channel, params: v.params ?? {}, ...(r!.hasBell ? { bellTitle: v.bellTitle, bellBody: v.bellBody } : {}) } }));
       const tplChanged = r!.template && (v.subject !== r!.template.subject || v.body !== r!.template.body);
-      if (tplChanged && v.subject && v.body) await api(`/api/admin/automations/${ruleKey}/template`, { method: 'PUT', body: { subject: v.subject, body: v.body } });
+      if (tplChanged && v.subject && v.body) steps.push(() => api(`/api/admin/automations/${ruleKey}/template`, { method: 'PUT', body: { subject: v.subject, body: v.body } }));
       for (const e of r!.extraTemplates ?? []) {
         const x = v.extra?.[e.key];
-        if (x?.subject && x.body && (x.subject !== e.template.subject || x.body !== e.template.body)) await api(`/api/admin/automations/${ruleKey}/template/${e.key}`, { method: 'PUT', body: x });
+        if (x?.subject && x.body && (x.subject !== e.template.subject || x.body !== e.template.body)) steps.push(() => api(`/api/admin/automations/${ruleKey}/template/${e.key}`, { method: 'PUT', body: x }));
       }
+      await inOrder(steps);
     },
     { success: 'Automatisation enregistrée', onSuccess: refresh },
   );

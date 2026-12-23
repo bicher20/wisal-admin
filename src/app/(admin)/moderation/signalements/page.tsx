@@ -2,6 +2,7 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Segmented, Space, Tag } from 'antd';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -37,7 +38,7 @@ export default function Reports() {
           {
             title: 'Élément signalé',
             dataIndex: 'targetId',
-            render: (_, r) => (r.targetType === 'listing' ? <a href={`/moderation/annonces?id=${r.targetId}`}>Annonce {r.targetId.slice(0, 8)}</a> : `${r.targetType} ${r.targetId.slice(0, 8)}`),
+            render: (_, r) => (r.targetType === 'listing' ? <Link href={`/moderation/annonces?id=${r.targetId}`}>Annonce {r.targetId.slice(0, 8)}</Link> : `${r.targetType} ${r.targetId.slice(0, 8)}`),
           },
           { title: 'Auteur', dataIndex: 'reporterId', render: (_, r) => (r.reporterId ? 'Compte inscrit' : 'Visiteur') },
           { title: 'Reçu le', dataIndex: 'createdAt', render: (_, r) => fmtDateTime(r.createdAt), width: 150 },

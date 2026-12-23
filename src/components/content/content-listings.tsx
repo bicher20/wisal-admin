@@ -9,7 +9,7 @@ import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { hasUnconfirmedPin } from '@/components/geo/location-picker';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
-import { explain, SelectedBar, trashDuration, useCsvDownload, useTrashDays } from './shared';
+import { SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashDays } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 const STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'expired', 'archived'] as const;
@@ -22,7 +22,8 @@ const BULK_LABEL: Record<BulkAction, string> = { publish: 'Publier', unpublish: 
  * `levels` restreint la vue Campus (stages : student, premiers emplois : junior).
  */
 export function ContentListings({ rubric, levels, title }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string }) {
-  const { modal, message } = App.useApp();
+  const { modal } = App.useApp();
+  const runBulk = useBulk();
   const spec = RUBRIC_SPECS[rubric];
   const lists = useRubricLists(rubric, spec);
   const ref = useRef<ActionType>(null);
@@ -47,30 +48,20 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
   };
   const [selected, setSelected] = useState<string[]>([]);
   const trashDays = useTrashDays();
-  const [busy, setBusy] = useState(false);
   const filters = { rubric, status, transaction, category, experienceLevel: level, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
 
   const bulk = (action: BulkAction) =>
-    modal.confirm({
+    runBulk({
       title: `${BULK_LABEL[action]} ${selected.length} annonce(s) ?`,
       content: action === 'trash' ? `Retirées du site, restaurables pendant ${trashDuration(trashDays)} depuis la corbeille.` : action === 'publish' ? 'Les annonces sans photo (Immobilier, Cession) ne seront pas publiées.' : undefined,
       okText: BULK_LABEL[action],
-      cancelText: 'Annuler',
-      okButtonProps: { danger: action === 'trash' },
-      onOk: async () => {
-        setBusy(true);
-        try {
-          const r = await api<{ done: number; failed: number; results: { ok: boolean; error?: string }[] }>('/api/admin/content/listings/bulk', { body: { ids: selected, action } });
-          if (r.failed) void message.warning(`${r.done} traitée(s), ${r.failed} refusée(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
-          else void message.success(`${r.done} annonce(s) traitée(s)`);
-          setSelected([]);
-          reload();
-        } catch (e) {
-          void message.error(explain(e));
-        } finally {
-          setBusy(false);
-        }
+      danger: action === 'trash',
+      path: '/api/admin/content/listings/bulk',
+      body: () => ({ ids: selected, action }),
+      onDone: () => {
+        setSelected([]);
+        reload();
       },
     });
 
@@ -78,7 +69,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
     <>
       <SelectedBar count={selected.length} onClear={() => setSelected([])}>
         {(view === 'only' ? (['restore'] as const) : (['publish', 'unpublish', 'archive', 'trash'] as const)).map((a) => (
-          <Button key={a} size="small" danger={a === 'trash'} loading={busy} onClick={() => bulk(a)} data-testid={`bulk-${a}`}>
+          <Button key={a} size="small" danger={a === 'trash'} onClick={() => bulk(a)} data-testid={`bulk-${a}`}>
             {BULK_LABEL[a]}
           </Button>
         ))}

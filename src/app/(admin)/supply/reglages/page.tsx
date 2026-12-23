@@ -7,7 +7,7 @@ import { useRef } from 'react';
 import { QueryState } from '@/components/query-state';
 import { VAT_OPTIONS } from '@/components/supply/api';
 import { api } from '@/lib/api';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
 
 type City = { id: string; city: string; feeCents: number; active: boolean };
@@ -87,7 +87,10 @@ export default function SupplySettings() {
   const shipping = settings.data?.['supply.shipping'] as Shipping | undefined;
   const checkout = settings.data?.['supply.checkout'] as Checkout | undefined;
   const vat = settings.data?.['supply.vat'] as { defaultRateBp: number; shippingRateBp: number } | undefined;
-  const save = useAction((v: { key: string; value: unknown }) => putSetting(v.key, v.value), { success: 'Réglage enregistré', invalidate: [['settings']] });
+  const save = useAction(async (v: { key: string; value: unknown }) => {
+    loaded(settings.data?.[v.key]);
+    return putSetting(v.key, v.value);
+  }, { success: 'Réglage enregistré', invalidate: [['settings']] });
   return (
     <PageContainer title="Fournitures — livraison, vendeur, TVA et paiement">
       <Row gutter={[16, 16]}>

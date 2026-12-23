@@ -1,7 +1,9 @@
 'use client';
 
+import { App } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, resetCsrf } from './api';
+import { canAny, permissionsOf } from './permissions';
 
 export type Me = {
   id: string;
@@ -33,10 +35,26 @@ export function useMe() {
   });
 }
 
+/** `can('can_moderate')` : droit de la personne connectée, pour n'afficher que ce que l'API lui accordera. */
+export function useCan() {
+  const { data: me } = useMe();
+  const perms = permissionsOf(me);
+  return (...any: string[]) => canAny(perms, any);
+}
+
 export function useLogout() {
   const qc = useQueryClient();
+  const { message } = App.useApp();
   return async () => {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch (e) {
+      // 401 : la session était déjà finie. Sinon elle reste ouverte sur ce poste : le dire, ne pas afficher la connexion
+      if (!(e instanceof ApiError && e.status === 401)) {
+        void message.error('Déconnexion impossible : votre session est toujours ouverte sur ce poste. Réessayez.', 8);
+        return;
+      }
+    }
     resetCsrf();
     qc.clear();
     window.location.assign('/connexion');
