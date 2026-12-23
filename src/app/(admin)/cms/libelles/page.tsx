@@ -3,9 +3,10 @@
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { Alert, App, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { useMemo, useState } from 'react';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
@@ -128,6 +129,7 @@ function readableLabel(label: string): string {
 }
 
 function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => void }) {
+  const { message } = App.useApp();
   const [form] = Form.useForm<{ fr?: string; ar?: string; items?: ListItem[] }>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
@@ -138,23 +140,21 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
     queryFn: async () => (await api<{ items: { version: number; value: Value; isDefault: boolean; createdById: string | null; createdAt: string }[] }>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions`)).items,
   });
   const e = q.data;
-  useEffect(() => {
-    if (!e) return;
-    form.resetFields();
-    form.setFieldsValue(e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items });
-  }, [e, form]);
+  const kept = useKeptForm(form, entryKey, e && (e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items }), { items: 'Options de la liste' });
   const inv = [['content-entry', entryKey], ['content-versions', entryKey], ['content-entries']];
   const save = useAction((value: Value) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
-  const reset = useAction(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: inv });
-  const restore = useAction((v: number) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
+  const reset = useAction(() => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' })), { success: 'Texte par défaut rétabli', invalidate: inv });
+  const restore = useAction((v: number) => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
   const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
     // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
-    if (!e || (e.kind === 'list' && !v.items)) return;
+    if (!e) return;
+    if (e.kind === 'list' && !v.items) return void message.error('Rien n’a été envoyé : la liste n’est pas affichée. Rechargez la page.');
     const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
-    if (e.kind === 'text') save.mutate(loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' });
+    const send = (value: Value) => void kept.save(save.mutateAsync(value));
+    if (e.kind === 'text') send(loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' });
     else
-      save.mutate({
+      send({
         items: (v.items ?? []).map((i) => {
           const description = loc(i.description);
           return { value: i.value, label: loc(i.label) ?? { fr: '' }, ...(description ? { description } : {}), ...(i.hidden ? { hidden: true } : {}) };
@@ -203,6 +203,7 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
       <QueryState isPending={q.isPending} error={q.error}>
         {e && (
           <Form form={form} layout="vertical" onFinish={submit}>
+            {kept.notice()}
             {e.help && <Alert type="info" showIcon title={e.help} style={{ marginBottom: 16 }} />}
             {e.kind === 'text' ? (
               <>

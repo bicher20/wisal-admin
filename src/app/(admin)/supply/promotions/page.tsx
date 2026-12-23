@@ -6,6 +6,7 @@ import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { allProducts, type Product } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
+import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -27,13 +28,25 @@ const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: s
   return <Tag color="success">Actif</Tag>;
 };
 
+const NOTHING = 'Aucune modification à enregistrer';
+/** Corps complet d'un code : l'API exige tous les champs. Type et valeur vont ensemble (10 % n'est pas 10 MAD). */
+const promoFields = (p: Promo) => ({ code: p.code, remise: { kind: p.kind, value: p.value }, minSubtotalCents: p.minSubtotalCents, maxUses: p.maxUses, oncePerCustomer: p.oncePerCustomer, startsAt: iso(p.startsAt), expiresAt: iso(p.expiresAt), active: p.active });
+type PromoFields = ReturnType<typeof promoFields>;
+const promoBody = ({ remise, ...rest }: PromoFields) => ({ ...rest, ...remise });
+const PROMO_LABELS = { code: 'Code', remise: 'Remise', minSubtotalCents: 'Panier minimum', maxUses: 'Utilisations max.', oncePerCustomer: 'Une fois par client', startsAt: 'Début', expiresAt: 'Fin', active: 'Actif' };
+/** Produits triés : l'API les rend sans ordre garanti, et l'ordre ne compte pas. */
+const flashFields = (f: Flash) => ({ name: f.name, discountPercent: f.discountPercent, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt), active: f.active, productIds: [...f.productIds].sort() });
+type FlashFields = ReturnType<typeof flashFields>;
+const FLASH_LABELS = { name: 'Nom', discountPercent: 'Remise', startsAt: 'Début', endsAt: 'Fin', active: 'Active', productIds: 'Produits' };
+
 function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: React.ReactElement; onDone: () => void }) {
+  const [opened, setOpened] = useState(initial && promoFields(initial));
+  const outdated = useOutdatedList(onDone);
   const save = useAction(
-    (v: PromoForm) => {
-      const body = {
-        code: v.code,
-        kind: v.kind,
-        value: v.kind === 'percent' ? (v.percent ?? 0) : (madToCents(v.amountMad) ?? 0),
+    async (v: PromoForm) => {
+      const after: PromoFields = {
+        code: v.code.trim().toUpperCase(),
+        remise: { kind: v.kind, value: v.kind === 'percent' ? (v.percent ?? 0) : (madToCents(v.amountMad) ?? 0) },
         minSubtotalCents: madToCents(v.minSubtotalMad) ?? 0,
         maxUses: v.maxUses ?? null,
         oncePerCustomer: !!v.oncePerCustomer,
@@ -41,14 +54,22 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
         expiresAt: iso(v.expiresAt),
         active: v.active ?? true,
       };
-      return initial ? api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body }) : api('/api/admin/supply/promos', { body });
+      if (!initial || !opened) return api('/api/admin/supply/promos', { body: promoBody(after) });
+      // L'API remplace tout le code : il est relu juste avant, et seuls les champs changés ici sont posés dessus
+      const now = stillThere((await api<{ items: Promo[] }>('/api/admin/supply/promos')).items, initial.id);
+      const diff = mergeChanges(opened, promoFields(now), after, PROMO_LABELS);
+      return diff && api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body: promoBody(diff.merged) });
     },
-    { success: 'Code promo enregistré', onSuccess: onDone },
+    { success: (r) => (r === null ? NOTHING : 'Code promo enregistré'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setOpened(e.seen as PromoFields); } },
   );
   return (
     <ModalForm<PromoForm>
       title={initial ? `Code ${initial.code}` : 'Nouveau code promo'}
       trigger={trigger}
+      onOpenChange={(open) => {
+        if (open) setOpened(initial && promoFields(initial));
+        else outdated.closed();
+      }}
       dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
@@ -133,18 +154,27 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
       return { value, label: name ? `${name} (absent du catalogue)` : 'Produit introuvable' };
     }),
   ];
+  const outdated = useOutdatedList(onDone);
+  const [seen, setSeen] = useState(initial && flashFields(initial));
   const save = useAction(
-    (v: FlashForm) => {
-      const body = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: v.productIds };
-      return initial ? api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body }) : api('/api/admin/supply/flash-sales', { body });
+    async (v: FlashForm) => {
+      const after: FlashFields = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: [...v.productIds].sort() };
+      if (!initial || !seen) return api('/api/admin/supply/flash-sales', { body: after });
+      const now = stillThere((await api<{ items: Flash[] }>('/api/admin/supply/flash-sales')).items, initial.id);
+      const diff = mergeChanges(seen, flashFields(now), after, FLASH_LABELS);
+      return diff && api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body: diff.merged });
     },
-    { success: 'Vente flash enregistrée', onSuccess: onDone },
+    { success: (r) => (r === null ? NOTHING : 'Vente flash enregistrée'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setSeen(e.seen as FlashFields); } },
   );
   return (
     <ModalForm<FlashForm>
       title={initial ? `Vente flash « ${initial.name} »` : 'Nouvelle vente flash'}
       trigger={trigger}
-      onOpenChange={setOpen}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setSeen(initial && flashFields(initial));
+        else outdated.closed();
+      }}
       dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}

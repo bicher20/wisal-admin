@@ -2,8 +2,9 @@
 
 import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Descriptions, Drawer, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Descriptions, Drawer, Form, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useRef, useState } from 'react';
+import { useKeptForm } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -274,7 +275,9 @@ function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
   );
 }
 
-function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
+const proInitial = (p: ProDetail) => ({ ...p, priceMinMad: p.priceMinMad ?? undefined, priceMaxMad: p.priceMaxMad ?? undefined, priceUnit: p.priceUnit ?? undefined, yearsExperience: p.yearsExperience ?? undefined, dentalProjectsCount: p.dentalProjectsCount ?? undefined, website: p.website ?? undefined });
+
+export function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const res = useQuery({ queryKey: ['content-pro', id], queryFn: () => api<ProDetail>(`/api/admin/content/pros/${id}`) });
   const refresh = () => {
@@ -283,6 +286,9 @@ function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
     onChanged();
   };
   const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }), { success: 'Fiche enregistrée', onSuccess: refresh });
+  const meta = useMeta().data;
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && proInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -298,11 +304,12 @@ function ProEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
               <Typography.Paragraph type="secondary">
                 {p.organizationName} · {p.members.map((m) => `${m.name} (${m.email})`).join(', ') || 'aucun membre'} {p.trash && <TrashTag purgeAfter={p.trash.purgeAfter} />}
               </Typography.Paragraph>
+              {kept.notice({ rubrics: RUBRIC, services: { ...meta?.designServices, ...meta?.buildTrades }, priceUnit: meta?.priceUnits })}
               <ProForm
-                key={p.updatedAt}
-                initialValues={{ ...p, priceMinMad: p.priceMinMad ?? undefined, priceMaxMad: p.priceMaxMad ?? undefined, priceUnit: p.priceUnit ?? undefined, yearsExperience: p.yearsExperience ?? undefined, dentalProjectsCount: p.dentalProjectsCount ?? undefined, website: p.website ?? undefined }}
+                form={form}
+                initialValues={proInitial(p)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={(v: Record<string, unknown>) => saved(edit.mutateAsync(toData(v, true)))}
+                onFinish={(v: Record<string, unknown>) => kept.save(edit.mutateAsync(toData(v, true)))}
               >
                 <ProFields />
               </ProForm>

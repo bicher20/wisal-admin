@@ -6,9 +6,10 @@ import { ModalForm, PageContainer, ProFormDigit, ProFormText, ProFormTextArea, P
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Drawer, Form, Input, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { loaded, useAction } from '@/lib/hooks';
@@ -92,9 +93,7 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
   const cats = useMediaCategories();
   const meta = useQuery({ queryKey: ['media-meta', page.id], queryFn: () => api<Meta>(`/api/admin/media/articles/${page.id}/meta`) });
   const [form] = Form.useForm<Omit<Meta, 'pageId' | 'updatedAt'>>();
-  useEffect(() => {
-    if (meta.data) form.setFieldsValue({ categoryId: meta.data.categoryId, tags: meta.data.tags, sources: meta.data.sources, featured: meta.data.featured });
-  }, [meta.data, form]);
+  const kept = useKeptForm(form, page.id, meta.data && { categoryId: meta.data.categoryId, tags: meta.data.tags, sources: meta.data.sources, featured: meta.data.featured }, { sources: 'Sources' });
   const save = useAction((v: Omit<Meta, 'pageId' | 'updatedAt'>) => api(`/api/admin/media/articles/${page.id}/meta`, { method: 'PUT', body: loaded(meta.data) && { categoryId: v.categoryId ?? null, tags: v.tags ?? [], sources: (v.sources ?? []).filter((s) => s?.label && s?.url), featured: !!v.featured } }), {
     success: 'Métadonnées enregistrées',
     invalidate: [['media-meta', page.id], ['media-categories']],
@@ -102,7 +101,8 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
   });
   return (
     <QueryState isPending={meta.isPending} error={meta.error}>
-      <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+      {kept.notice({ categoryId: Object.fromEntries((cats.data ?? []).map((c) => [c.id, c.name])), tags: Object.fromEntries((meta.data?.tagItems ?? []).map((t) => [t.slug, t.label])) })}
+      <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
         <Form.Item name="categoryId" label="Rubrique">
           <Select allowClear placeholder="Aucune rubrique" options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
         </Form.Item>

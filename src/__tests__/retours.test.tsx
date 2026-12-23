@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { useQuery } from '@tanstack/react-query';
 import { Button } from 'antd';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,7 +26,7 @@ vi.mock('@/lib/api', async (orig) => {
 });
 const { default: Statistiques } = await import('@/app/(admin)/statistiques/page');
 const { useBulk } = await import('@/components/content/shared');
-const { saved, useAction } = await import('@/lib/hooks');
+const { inOrder, saved, useAction } = await import('@/lib/hooks');
 const { api } = await import('@/lib/api');
 
 beforeAll(installerNavigateur);
@@ -57,6 +58,19 @@ describe('retours visuels', { timeout: 90_000 }, () => {
     echec = null;
     fireEvent.click(screen.getByText('Envoyer'));
     await waitFor(() => expect(resultats).toEqual([false, true]));
+  });
+
+  it('enregistrement partiel : l’écran est relu', async () => {
+    let lectures = 0;
+    function Essai() {
+      const q = useQuery({ queryKey: ['partiel'], queryFn: async () => ++lectures });
+      const save = useAction(() => inOrder([async () => undefined, async () => { throw new Error('panne'); }]), { invalidate: [['partiel']] });
+      return <Button onClick={() => save.mutate(undefined)}>Lecture {q.data}</Button>;
+    }
+    afficher(<Essai />);
+    fireEvent.click(await screen.findByText('Lecture 1'));
+    expect(await screen.findByText('Lecture 2')).toBeTruthy();
+    expect(screen.getByText(/Enregistrement partiel/)).toBeTruthy();
   });
 
   it('action groupée : bilan des refus avec la première raison', async () => {

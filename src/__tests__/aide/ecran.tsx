@@ -12,11 +12,12 @@ export function installerNavigateur() {
 /** Écran affiché avec le cache de requêtes et les messages d'Ant Design, comme dans l'admin. */
 export function afficher(ecran: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const vue = render(
     <QueryClientProvider client={client}>
       <App>{ecran}</App>
     </QueryClientProvider>,
   );
+  return { ...vue, client };
 }
 
 export type Appel = { path: string; method: string; body?: unknown; query?: Record<string, unknown> };

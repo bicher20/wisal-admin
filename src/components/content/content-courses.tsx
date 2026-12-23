@@ -2,8 +2,9 @@
 
 import { ModalForm, ProForm, ProFormDateTimePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Descriptions, Drawer, Input, Row, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Col, Descriptions, Drawer, Form, Input, Row, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
+import { useKeptForm } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
 import { publicUrl } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
@@ -279,7 +280,9 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
   );
 }
 
-function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
+const courseInitial = (c: CourseDetail) => ({ ...c, tags: c.tags.map((t) => t.slug), organizationId: c.organizationId ?? WISAL, durationHours: c.durationHours ?? undefined, trainers: c.trainers ?? undefined, accreditation: c.accreditation ?? undefined, elearningPrice: c.elearningPrice ?? undefined, elearningUrl: c.elearningUrl ?? undefined });
+
+export function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const res = useQuery({ queryKey: ['content-course', id], queryFn: () => api<CourseDetail>(`/api/admin/content/courses/${id}`) });
   const refresh = () => {
@@ -288,6 +291,9 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
     onChanged();
   };
   const edit = useAction((body: Record<string, unknown>) => api(`/api/admin/content/courses/${id}`, { method: 'PATCH', body }), { success: 'Formation enregistrée', onSuccess: refresh });
+  const meta = useMeta().data;
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && courseInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -299,18 +305,21 @@ function CourseEditor({ id, onChanged }: { id: string; onChanged: () => void }) 
           key: 'fiche',
           label: 'Fiche',
           children: (
+            <>
+            {kept.notice({ theme: meta?.themes, audiences: meta?.audiences, level: meta?.levels, format: meta?.formats, language: meta?.languages, organizationId: { [WISAL]: 'Wisal', ...(c.organizationId ? { [c.organizationId]: c.organizationName } : {}) }, tags: Object.fromEntries(c.tags.map((t) => [t.slug, t.label])) })}
             <ProForm
-              key={c.updatedAt}
-              initialValues={{ ...c, tags: c.tags.map((t) => t.slug), organizationId: c.organizationId ?? WISAL, durationHours: c.durationHours ?? undefined, trainers: c.trainers ?? undefined, accreditation: c.accreditation ?? undefined, elearningPrice: c.elearningPrice ?? undefined, elearningUrl: c.elearningUrl ?? undefined }}
+              form={form}
+              initialValues={courseInitial(c)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
               onFinish={async (v) => {
                 const pick = ['organizationId', 'tags', 'title', 'summary', 'description', 'objectives', 'theme', 'audiences', 'level', 'format', 'language', 'durationHours', 'trainers', 'accreditation', 'elearningPrice', 'elearningUrl'];
                 const body = courseBody(Object.fromEntries(pick.map((k) => [k, (v as Record<string, unknown>)[k]])), true);
-                return saved(edit.mutateAsync(body));
+                return kept.save(edit.mutateAsync(body));
               }}
             >
               <CourseFields current={c.organizationId ? { id: c.organizationId, name: c.organizationName } : null} knownTags={c.tags} />
             </ProForm>
+            </>
           ),
         },
         { key: 'sessions', label: `Sessions (${c.sessions.length})`, children: <Sessions c={c} onChange={refresh} /> },

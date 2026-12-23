@@ -1,14 +1,15 @@
 'use client';
 
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Form, Input, InputNumber, Row, Switch, Table, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { MediaInput } from '@/components/cms/media-input';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
 import { SeoPreview } from '@/components/seo/seo-preview';
+import { useKeptForm } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
@@ -74,17 +75,22 @@ function MissingReport() {
 
 function RubricsEditor() {
   const q = useQuery({ queryKey: ['seo-rubrics'], queryFn: () => api<Partial<Record<string, RubricSeo>>>('/api/admin/seo/rubrics') });
+  const qc = useQueryClient();
   const [rubric, setRubric] = useState('immo');
   const [form] = Form.useForm<RubricSeo>();
-  useEffect(() => {
-    if (q.data) form.setFieldsValue({ title: undefined, description: undefined, ogImage: undefined, noindex: false, ...q.data[rubric] });
-  }, [q.data, rubric, form]);
+  const kept = useKeptForm(form, rubric, q.data && { noindex: false, ...q.data[rubric] }, { ogImage: 'Image de partage' });
   const save = useAction(
     (v: RubricSeo) => {
       const clean = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== '' && x !== undefined && x !== null && !(k === 'noindex' && x === false)));
-      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value: { ...loaded(q.data), [rubric]: clean } } });
+      const value = { ...loaded(q.data), [rubric]: clean };
+      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value } }).then(() => value);
     },
-    { success: 'Référencement de la rubrique enregistré', invalidate: [['seo-rubrics'], ['seo-missing']] },
+    {
+      success: 'Référencement de la rubrique enregistré',
+      // Toutes les rubriques partent ensemble : la suivante doit repartir de celle-ci sans attendre la relecture
+      onSuccess: (value) => void qc.setQueryData(['seo-rubrics'], value),
+      invalidate: [['seo-rubrics'], ['seo-missing']],
+    },
   );
   const title = Form.useWatch('title', form) ?? '';
   const description = Form.useWatch('description', form) ?? '';
@@ -98,12 +104,14 @@ function RubricsEditor() {
             {Object.entries(RUBRICS).map(([k, label]) => (
               <Button key={k} type={k === rubric ? 'primary' : 'text'} block style={{ textAlign: 'left', justifyContent: 'flex-start' }} onClick={() => setRubric(k)}>
                 {label} {q.data?.[k]?.description ? '' : <Tag style={{ marginLeft: 8 }}>par défaut</Tag>}
+                {kept.unsaved.includes(k) && <Tag color="warning" style={{ marginLeft: 8 }}>non enregistré</Tag>}
               </Button>
             ))}
           </Card>
         </Col>
         <Col xs={24} lg={10}>
-          <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+          {kept.notice()}
+          <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
             <Form.Item name="title" label="Titre SEO" extra="60 caractères conseillés. Laisser vide pour garder le titre par défaut (affiché en gris).">
               <Input maxLength={70} showCount placeholder={RUBRIC_SEO_DEFAULTS[rubric]?.title} />
             </Form.Item>
