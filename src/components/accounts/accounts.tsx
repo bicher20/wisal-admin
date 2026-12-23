@@ -147,7 +147,7 @@ export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => 
             <Alert type="warning" showIcon title={`Compte anonymisé le ${fmtDateTime(u.deletionRequestedAt)}`} description="Les données personnelles ont été effacées ; la fiche ne se modifie plus." />
           ) : (
             <>
-            {kept.notice}
+            {kept.notice({ accountType: ACCOUNT_TYPES })}
             <ProForm
               form={form}
               initialValues={accountInitial(u)}
@@ -337,7 +337,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
           label: 'Fiche',
           children: (
             <>
-            {kept.notice}
+            {kept.notice({ type: ORG_TYPES })}
             <ProForm
               form={form}
               initialValues={orgInitial(o)}

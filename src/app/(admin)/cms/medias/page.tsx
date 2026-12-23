@@ -284,7 +284,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   ))}
                 </Space>
               </div>
-              {kept.notice}
+              {kept.notice()}
               <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
                 <Form.Item name="title" label="Titre (pour retrouver le fichier)" rules={[{ max: 120 }]}>
                   <Input maxLength={120} />

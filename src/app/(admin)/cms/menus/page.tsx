@@ -183,15 +183,15 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
     },
     { success: 'Menu publié : visible sur le site', invalidate: inv },
   );
-  const discard = useAction(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' }), { success: 'Brouillon abandonné', invalidate: inv, onSuccess: () => kept.replace() });
+  const discard = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' })), { success: 'Brouillon abandonné', invalidate: inv });
   const submitPublish = () =>
     form
       .validateFields()
       .then((v) => kept.save(publish.mutateAsync(fromForm(v.items, menu.nested))))
       .catch(() => undefined);
   // admin-10 : retour au menu d'origine du site (DELETE /api/admin/cms/menus/:clé) ; l'historique reste restaurable
-  const reset = useAction(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' }), { success: 'Menu d’origine rétabli sur le site', invalidate: inv, onSuccess: () => kept.replace() });
-  const restore = useAction((v: number) => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => { kept.replace(); setHistory(false); } });
+  const reset = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' })), { success: 'Menu d’origine rétabli sur le site', invalidate: inv });
+  const restore = useAction((v: number) => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
   const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
   return (
     <QueryState isPending={q.isPending} error={q.error}>
@@ -215,7 +215,7 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
         <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
           <MenuPreview items={watched} nested={menu.nested} />
         </Card>
-        {kept.notice}
+        {kept.notice()}
         <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(fromForm(v.items, menu.nested)))}>
           <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
           <Space style={{ marginTop: 16 }}>

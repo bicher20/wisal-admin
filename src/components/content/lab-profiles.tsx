@@ -58,7 +58,7 @@ export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () =
           label: 'Fiche',
           children: (
             <>
-            {kept.notice}
+            {kept.notice({ workTypes: Object.fromEntries(Object.entries(m?.workTypes ?? {}).map(([k, w]) => [k, w.label])), materials: m?.materials })}
             <ProForm
               form={form}
               initialValues={labInitial(p)}

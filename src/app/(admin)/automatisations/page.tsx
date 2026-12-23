@@ -81,11 +81,6 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const r = q.data;
   const kept = useKeptForm(form, ruleKey, r && ruleInitial(r));
-  /** Texte ou réglages d'origine demandés : ils remplacent la saisie. */
-  const restored = () => {
-    kept.replace();
-    refresh();
-  };
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['automations'] });
     void qc.invalidateQueries({ queryKey: ['automation', ruleKey] });
@@ -115,8 +110,9 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
     },
     { onSuccess: (p) => setPreview(p) },
   );
-  const reset = useAction(() => api(`/api/admin/automations/${ruleKey}`, { method: 'DELETE' }), { success: 'Réglages par défaut rétablis', onSuccess: restored });
-  const resetTpl = useAction((variant?: string) => api(`/api/admin/automations/${ruleKey}/template${variant ? `/${variant}` : ''}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', onSuccess: restored });
+  const reset = useAction(() => kept.replacing(() => api(`/api/admin/automations/${ruleKey}`, { method: 'DELETE' })), { success: 'Réglages par défaut rétablis', onSuccess: refresh });
+  // Seul l'e-mail remis à son texte d'origine perd sa saisie : le reste de la fiche est gardé
+  const resetTpl = useAction((variant?: string) => kept.replacing(() => api(`/api/admin/automations/${ruleKey}/template${variant ? `/${variant}` : ''}`, { method: 'DELETE' }), variant ? [`extra.${variant}`] : ['subject', 'body']), { success: 'Texte par défaut rétabli', onSuccess: refresh });
   const run = useAction(() => api<{ sent: number; candidates: number; converted: number }>(`/api/admin/automations/${ruleKey}/run`, { body: {} }), {
     success: (x) => `Exécutée : ${x.sent} envoi(s) ou action(s) sur ${x.candidates} sujet(s)`,
     onSuccess: refresh,
@@ -145,7 +141,7 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
               <Alert type="info" showIcon title="Offre gratuite de Resend" description="Cette automatisation n’envoie que la notification dans la cloche. L’e-mail s’ajoutera automatiquement au passage en mode Pro (E-mails → Plafonds)." />
             )}
             {managed && <Alert type="info" showIcon title={`Déclenchée par le module ${r.managedBy}`} description="Seul le texte de l’e-mail se règle ici." />}
-            {kept.notice}
+            {kept.notice({ channel: CHANNEL_LABEL, ...Object.fromEntries(r.paramFields.map((f) => [`params.${f.key}`, f.type === 'select' ? Object.fromEntries(f.options.map((o) => [o.value, o.label])) : undefined])) })}
             <Form
               form={form}
               layout="vertical"
@@ -429,7 +425,7 @@ function SettingsTab() {
             )}
           </Card>
           <Card size="small" title="Accueil J+3 et J+7 : conseil par type de compte">
-            {kept.notice}
+            {kept.notice()}
             <Form form={tipsForm} layout="vertical" onFinish={(v) => void kept.save(saveTips.mutateAsync(v.tips))}>
               {Object.keys(q.data.welcomeTips).map((k) => (
                 <Card key={k} size="small" type="inner" title={q.data.welcomeTips[k]!.profil} style={{ marginBottom: 12 }}>

@@ -143,8 +143,8 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
   const kept = useKeptForm(form, entryKey, e && (e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items }), { items: 'Options de la liste' });
   const inv = [['content-entry', entryKey], ['content-versions', entryKey], ['content-entries']];
   const save = useAction((value: Value) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
-  const reset = useAction(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: inv, onSuccess: () => kept.replace() });
-  const restore = useAction((v: number) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => { kept.replace(); setHistory(false); } });
+  const reset = useAction(() => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' })), { success: 'Texte par défaut rétabli', invalidate: inv });
+  const restore = useAction((v: number) => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
   const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
     // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
@@ -203,7 +203,7 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
       <QueryState isPending={q.isPending} error={q.error}>
         {e && (
           <Form form={form} layout="vertical" onFinish={submit}>
-            {kept.notice}
+            {kept.notice()}
             {e.help && <Alert type="info" showIcon title={e.help} style={{ marginBottom: 16 }} />}
             {e.kind === 'text' ? (
               <>

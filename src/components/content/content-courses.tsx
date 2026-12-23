@@ -291,6 +291,7 @@ export function CourseEditor({ id, onChanged }: { id: string; onChanged: () => v
     onChanged();
   };
   const edit = useAction((body: Record<string, unknown>) => api(`/api/admin/content/courses/${id}`, { method: 'PATCH', body }), { success: 'Formation enregistrée', onSuccess: refresh });
+  const meta = useMeta().data;
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && courseInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
@@ -305,7 +306,7 @@ export function CourseEditor({ id, onChanged }: { id: string; onChanged: () => v
           label: 'Fiche',
           children: (
             <>
-            {kept.notice}
+            {kept.notice({ theme: meta?.themes, audiences: meta?.audiences, level: meta?.levels, format: meta?.formats, language: meta?.languages, organizationId: { [WISAL]: 'Wisal', ...(c.organizationId ? { [c.organizationId]: c.organizationName } : {}) }, tags: Object.fromEntries(c.tags.map((t) => [t.slug, t.label])) })}
             <ProForm
               form={form}
               initialValues={courseInitial(c)}

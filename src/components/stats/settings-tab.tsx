@@ -41,7 +41,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
           <Col xs={24} xl={14}>
             <Card title="Mesure d’audience">
               {!canEdit && <Alert style={{ marginBottom: 12 }} type="info" showIcon title="Lecture seule" description="Seuls les super administrateurs modifient ces réglages." />}
-              {kept.notice}
+              {kept.notice()}
               <Form form={form} layout="vertical" disabled={!canEdit} onFinish={(v) => void kept.save(save.mutateAsync({ ...s.tracking, ...v, searchConsole: { ...s.tracking.searchConsole, ...v.searchConsole } }))}>
                 <Row gutter={16}>
                   <Col xs={24} md={12}>
@@ -125,7 +125,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
                     <Button type="primary" htmlType="submit" loading={save.isPending}>
                       Enregistrer
                     </Button>
-                    <Button onClick={kept.replace}>Annuler</Button>
+                    <Button onClick={() => kept.replace()}>Annuler</Button>
                   </Space>
                 )}
               </Form>

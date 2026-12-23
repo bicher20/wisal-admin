@@ -101,7 +101,7 @@ function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
   });
   return (
     <QueryState isPending={meta.isPending} error={meta.error}>
-      {kept.notice}
+      {kept.notice({ categoryId: Object.fromEntries((cats.data ?? []).map((c) => [c.id, c.name])), tags: Object.fromEntries((meta.data?.tagItems ?? []).map((t) => [t.slug, t.label])) })}
       <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
         <Form.Item name="categoryId" label="Rubrique">
           <Select allowClear placeholder="Aucune rubrique" options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />

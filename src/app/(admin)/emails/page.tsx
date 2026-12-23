@@ -54,7 +54,7 @@ function QuotaForm({ config }: { config: QuotaConfig }) {
   });
   return (
     <Form form={form} layout="vertical" initialValues={config} onFinish={(v) => void kept.save(save.mutateAsync({ ...config, ...v }))} data-testid="quota-form">
-      {kept.notice}
+      {kept.notice()}
       <Form.Item
         name="proMode"
         label="Mode Pro (offre Pro de Resend)"
@@ -101,7 +101,7 @@ function QuotaForm({ config }: { config: QuotaConfig }) {
         <Button type="primary" htmlType="submit" loading={save.isPending}>
           Enregistrer
         </Button>
-        <Button onClick={kept.replace}>Annuler</Button>
+        <Button onClick={() => kept.replace()}>Annuler</Button>
       </Space>
     </Form>
   );

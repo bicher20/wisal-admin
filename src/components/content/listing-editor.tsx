@@ -345,6 +345,18 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   );
 }
 
+/** Avis « modifiée ailleurs », avec les libellés des listes de la rubrique. */
+function ListingNotice({ kept, l }: { kept: ReturnType<typeof useKeptForm>; l: Detail }) {
+  const spec = RUBRIC_SPECS[l.rubric];
+  const lists = useRubricLists(l.rubric, spec);
+  return kept.notice({
+    transaction: lists.transactions,
+    category: lists.categories,
+    tags: Object.fromEntries(l.tags.map((t) => [t.slug, t.label])),
+    ...Object.fromEntries([...spec.core.map((f) => [f.name, f.options]), ...spec.details.map((f) => [`details.${f.name}`, f.options])]),
+  });
+}
+
 /** Fiche d'une annonce pour l'équipe : contenu, photos, publication et corbeille, historique. */
 export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
@@ -374,7 +386,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 Annonceur : <strong>{l.ownerName}</strong> · {l.ownerEmail}
                 {l.organizationName ? ` · ${l.organizationName}` : ''} {l.trash && <TrashTag purgeAfter={l.trash.purgeAfter} />}
               </Typography.Paragraph>
-              {kept.notice}
+              <ListingNotice kept={kept} l={l} />
               <ProForm
                 form={form}
                 dateFormatter={(d) => d.format('YYYY-MM-DD')}

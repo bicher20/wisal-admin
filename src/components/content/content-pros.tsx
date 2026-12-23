@@ -286,6 +286,7 @@ export function ProEditor({ id, onChanged }: { id: string; onChanged: () => void
     onChanged();
   };
   const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }), { success: 'Fiche enregistrée', onSuccess: refresh });
+  const meta = useMeta().data;
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && proInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
@@ -303,7 +304,7 @@ export function ProEditor({ id, onChanged }: { id: string; onChanged: () => void
               <Typography.Paragraph type="secondary">
                 {p.organizationName} · {p.members.map((m) => `${m.name} (${m.email})`).join(', ') || 'aucun membre'} {p.trash && <TrashTag purgeAfter={p.trash.purgeAfter} />}
               </Typography.Paragraph>
-              {kept.notice}
+              {kept.notice({ rubrics: RUBRIC, services: { ...meta?.designServices, ...meta?.buildTrades }, priceUnit: meta?.priceUnits })}
               <ProForm
                 form={form}
                 initialValues={proInitial(p)}
