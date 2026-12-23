@@ -1,18 +1,18 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Input, Tabs, Tag } from 'antd';
+import { Tabs, Tag } from 'antd';
 import Link from 'next/link';
 import { useRef } from 'react';
 import { api } from '@/lib/api';
 import { fmtDateTime, fullName } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
 import { ACCOUNT_TYPES, USER_STATUS } from '@/lib/labels';
 import { allowedTabs } from '@/lib/permissions';
 import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { AdminUser } from '@/lib/users';
 import { ExampleTag } from '@/components/example-tag';
+import { useAccountStatus } from '@/components/accounts/account-status';
 import { AccountsTable, OrganizationsTable } from '@/components/accounts/accounts';
 
 /**
@@ -36,25 +36,10 @@ export default function UsersPage() {
   );
 }
 
-/** Tous les comptes du site, équipe comprise : recherche, crédits, désactivation motivée (réservé aux super admins). */
+/** Tous les comptes du site, équipe comprise : recherche, crédits, désactivation motivée, équipe comprise (réservé aux super admins). */
 function AllUsers() {
   const ref = useRef<ActionType>(null);
-  const { modal } = App.useApp();
-  const setStatus = useAction((v: { id: string; status: 'active' | 'disabled'; reason?: string }) => api(`/api/admin/users/${v.id}/status`, { body: { status: v.status, reason: v.reason } }), {
-    success: 'Statut mis à jour',
-    onSuccess: () => ref.current?.reload(),
-  });
-  const disable = (u: AdminUser) => {
-    let reason = '';
-    modal.confirm({
-      title: `Désactiver le compte de ${fullName(u)} ?`,
-      content: <Input.TextArea rows={2} maxLength={500} placeholder="Motif (journal d’audit)" onChange={(e) => (reason = e.target.value)} />,
-      okText: 'Désactiver',
-      okButtonProps: { danger: true },
-      cancelText: 'Annuler',
-      onOk: () => setStatus.mutateAsync({ id: u.id, status: 'disabled', reason: reason.trim() || undefined }),
-    });
-  };
+  const accountStatus = useAccountStatus({ onDone: () => ref.current?.reload() });
   return (
     <>
       <ProTable<AdminUser>
@@ -83,11 +68,7 @@ function AllUsers() {
             valueType: 'option',
             render: (_, u) => [
               <Link key="c" href={`/credits?user=${u.id}&nom=${encodeURIComponent(fullName(u))}&email=${encodeURIComponent(u.email)}`}>Crédits</Link>,
-              u.status === 'disabled' ? (
-                <a key="a" onClick={() => setStatus.mutate({ id: u.id, status: 'active' })}>Réactiver</a>
-              ) : (
-                u.kind !== 'staff' && <a key="d" onClick={() => disable(u)} style={{ color: '#cf1322' }}>Désactiver</a>
-              ),
+              accountStatus(u, u.kind === 'staff'),
             ],
           },
         ]}

@@ -3,6 +3,7 @@
 import { ModalForm, PageContainer, ProFormCheckbox, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
+import { useAccountStatus } from '@/components/accounts/account-status';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime, fullName } from '@/lib/format';
@@ -87,10 +88,11 @@ function RoleForm({ initial, trigger }: { initial?: Role; trigger: React.ReactEl
   );
 }
 
-/** Équipe Wisal (super admins) : invitations, droits, rôles personnalisés, réinitialisation de la double authentification. */
+/** Équipe Wisal (super admins) : invitations, droits, rôles personnalisés, départ d'un membre (désactivation), réinitialisation de la double authentification. */
 export default function Team() {
   const staff = useQuery({ queryKey: ['staff'], queryFn: () => api<{ items: Staff[] }>('/api/admin/staff') });
   const roles = useRoles();
+  const accountStatus = useAccountStatus({ invalidate: [['staff'], ['crm-assignees']] });
   const reset = useAction((id: string) => api(`/api/admin/staff/${id}/mfa-reset`, { method: 'POST' }), { success: 'Double authentification réinitialisée : à reconfigurer à la prochaine connexion', invalidate: [['staff']] });
   return (
     <PageContainer title="Équipe et rôles">
@@ -125,6 +127,7 @@ export default function Team() {
                             <a>Réinitialiser 2FA</a>
                           </Popconfirm>
                         ),
+                        accountStatus(s, true),
                       ],
                     },
                   ]}
