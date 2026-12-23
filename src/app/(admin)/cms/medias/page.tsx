@@ -16,7 +16,15 @@ import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { BRAND } from '@/lib/brand';
 
-type Detail = MediaItem & { usages: { pages: { id: string; type: string; slug: string; locale: string; title: string; status: string }[]; settings: string[]; count: number } };
+type Lieu = 'en_ligne' | 'brouillon' | 'version';
+/** `lieux` et `publicites` : absents d'une API plus ancienne, qui ne regardait que les pages et les réglages. */
+type Usages = { pages: { id: string; type: string; slug: string; locale: string; title: string; status: string; lieux?: Lieu[] }[]; settings: string[]; publicites?: { id: string; title: string }[]; count: number };
+type Detail = Omit<MediaItem, 'usages'> & { usages: Usages };
+const LIEUX: Record<Lieu, { label: string; color: string; title: string }> = {
+  en_ligne: { label: 'Page', color: 'success', title: 'Contenu actuel de la page' },
+  brouillon: { label: 'Brouillon', color: 'warning', title: 'Brouillon enregistré, pas encore publié' },
+  version: { label: 'Ancienne version', color: 'default', title: 'Version de l’historique, encore restaurable' },
+};
 
 /**
  * Médiathèque : toutes les images et vidéos du site. Un média se règle une fois (texte alternatif, point focal) et
@@ -138,7 +146,7 @@ export default function Mediatheque() {
 }
 
 /** Point focal : clic sur l'image (le repère montre la partie qui restera visible quand l'image est recadrée). */
-function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number; y: number }; onChange: (v: { x: number; y: number }) => void }) {
+function FocalPicker({ m, value, onChange }: { m: Pick<MediaItem, 'large' | 'poster'>; value: { x: number; y: number }; onChange: (v: { x: number; y: number }) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const src = m.large ?? m.poster;
   return (
@@ -170,7 +178,7 @@ function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number;
  * Sous-titres WebVTT d'une vidéo (voix off des vidéos de marque) : affichés par le lecteur du site (piste « Français »,
  * activée par défaut). Un nouvel envoi remplace le fichier sur toutes les pages qui utilisent la vidéo.
  */
-function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; usages: number; onDone: () => void }) {
+function CaptionsField({ id, m, usages, onDone }: { id: string; m: Pick<MediaItem, 'captions'>; usages: number; onDone: () => void }) {
   const { message } = App.useApp();
   const [sending, setSending] = useState(false);
   const remove = useAction(() => api(`/api/admin/mediatheque/${id}/captions`, { method: 'DELETE' }), { success: 'Sous-titres retirés', onSuccess: onDone });
@@ -198,7 +206,7 @@ function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; us
               fd.append('file', file);
               await api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
               onDone();
-              void message.success(usages ? `Sous-titres enregistrés : ${usages} page(s) mises à jour` : 'Sous-titres enregistrés');
+              void message.success(usages ? `Sous-titres enregistrés dans ${usages} endroit(s)` : 'Sous-titres enregistrés');
             } catch (e) {
               void message.error(errorMessage(e));
             } finally {
@@ -246,7 +254,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       footer={
         <Space style={{ justifyContent: 'space-between', width: '100%' }}>
           <Popconfirm title="Supprimer définitivement ce fichier ?" okText="Supprimer" cancelText="Annuler" disabled={Boolean(m?.usages.count)} onConfirm={() => remove.mutateAsync()}>
-            <Button danger icon={<DeleteOutlined />} disabled={Boolean(m?.usages.count)} title={m?.usages.count ? 'Utilisé : retirez-le des pages ou remplacez-le' : undefined}>
+            <Button danger icon={<DeleteOutlined />} disabled={Boolean(m?.usages.count)} title={m?.usages.count ? 'Utilisé : retirez-le des endroits indiqués, ou remplacez-le' : undefined}>
               Supprimer
             </Button>
           </Popconfirm>
@@ -307,7 +315,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     fd.append('file', file);
                     await api(`/api/admin/mediatheque/${id}/replace`, { form: fd });
                     inv.forEach((k) => void qc.invalidateQueries({ queryKey: k }));
-                    void message.success(`Fichier remplacé sur ${m.usages.count} page(s)`);
+                    void message.success(`Fichier remplacé dans ${m.usages.count} endroit(s)`);
                   } catch (e) {
                     void message.error(errorMessage(e));
                   } finally {
@@ -323,6 +331,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <Descriptions.Item label="Dimensions">{m.width && m.height ? `${m.width} × ${m.height} px` : '—'}</Descriptions.Item>
                 <Descriptions.Item label="Poids">{m.bytes ? fmtBytes(m.bytes) : '—'}</Descriptions.Item>
                 <Descriptions.Item label="Envoyé le">{fmtDateTime(m.createdAt)}</Descriptions.Item>
+                {m.origine === 'ia' && <Descriptions.Item label="Origine"><Tag color="purple">IA</Tag> Illustration générée dans le Studio visuel</Descriptions.Item>}
                 <Descriptions.Item label="Version">{m.version}</Descriptions.Item>
               </Descriptions>
               <div>
@@ -331,12 +340,23 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   <List
                     size="small"
                     dataSource={m.usages.pages}
+                    locale={{ emptyText: 'Aucune page' }}
                     renderItem={(p) => (
-                      <List.Item actions={[<a key="v" href={`${env.NEXT_PUBLIC_SITE_URL}${publicPath(p)}`} target="_blank" rel="noreferrer">Voir</a>]}>
-                        <Link href={`/cms/pages/${p.id}`}>{p.title}</Link>
+                      <List.Item actions={p.status === 'published' ? [<a key="v" href={`${env.NEXT_PUBLIC_SITE_URL}${publicPath(p)}`} target="_blank" rel="noreferrer">Voir</a>] : []}>
+                        <Space wrap size={4}>
+                          <Link href={`/cms/pages/${p.id}`}>{p.title}</Link>
+                          {(p.lieux ?? []).map((x) => <Tag key={x} color={LIEUX[x]?.color} title={LIEUX[x]?.title}>{LIEUX[x]?.label ?? x}</Tag>)}
+                        </Space>
                       </List.Item>
                     )}
-                    footer={m.usages.settings.length ? <Typography.Text type="secondary">Réglages : {m.usages.settings.join(', ')}</Typography.Text> : undefined}
+                    footer={
+                      m.usages.settings.length || m.usages.publicites?.length ? (
+                        <Space orientation="vertical" size={4}>
+                          {m.usages.publicites?.length ? <Typography.Text>Publicités : {m.usages.publicites.map((a) => a.title).join(', ')} · <Link href="/publicites">Ouvrir</Link></Typography.Text> : null}
+                          {m.usages.settings.length ? <Typography.Text type="secondary">Réglages : {m.usages.settings.join(', ')}</Typography.Text> : null}
+                        </Space>
+                      ) : undefined
+                    }
                   />
                 ) : (
                   <Alert type="info" showIcon title="Utilisé nulle part : vous pouvez le supprimer." style={{ marginTop: 8 }} />

@@ -28,6 +28,8 @@ export type MediaItem = {
   poster?: string;
   /** Sous-titres WebVTT d'une vidéo (adresse versionnée), absents si aucun fichier n'a été envoyé */
   captions?: string;
+  /** « ia » : illustration générée dans le Studio visuel. */
+  origine?: string | null;
 };
 
 export const ACCEPT: Record<MediaKind, string> = { image: 'image/jpeg,image/png,image/webp,image/avif', video: 'video/mp4,video/quicktime,video/webm' };
@@ -60,6 +62,11 @@ export function MediaThumb({ m, size = 120 }: { m: MediaItem; size?: number }) {
         <img src={src} alt={m.alt} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${m.focalX}% ${m.focalY}%` }} />
       )}
       {m.kind === 'video' && <Tag style={{ position: 'absolute', left: 6, bottom: 6, margin: 0 }}>Vidéo · {m.durationS ?? '?'} s</Tag>}
+      {m.origine === 'ia' && (
+        <Tag color="purple" title="Illustration générée par IA" style={{ position: 'absolute', right: 6, top: 6, margin: 0 }}>
+          IA
+        </Tag>
+      )}
     </div>
   );
 }
