@@ -17,6 +17,7 @@ const nouvelle = () => ({
 let page: ReturnType<typeof nouvelle>;
 let ancienne = false;
 /** Panne : lecture de la page (« lecture ») ou seconde étape d'une action (« suite »). */
+let entreDeux: (() => void) | null = null;
 let panne: 'lecture' | 'suite' | null = null;
 let horloge = 0;
 let lectures = 0;
@@ -47,6 +48,9 @@ vi.mock('@/lib/api', async (orig) => {
     if (path.endsWith('/draft') && method === 'PUT') {
       verifier();
       Object.assign(page, { draft: data, draftUpdatedAt: dater(), draftUpdatedById: 'moi' });
+      const reponse = structuredClone(page);
+      entreDeux?.();
+      return reponse;
     } else if (path.endsWith('/draft') && method === 'DELETE') Object.assign(page, { draft: null, draftUpdatedAt: null, draftUpdatedById: null });
     else if (path.endsWith('/draft/publish')) {
       if (!ancienne) verifier();
@@ -76,6 +80,7 @@ beforeEach(() => {
   page = nouvelle();
   ancienne = false;
   panne = null;
+  entreDeux = null;
   horloge = 0;
   appels.length = 0;
 });
@@ -185,6 +190,19 @@ describe('texte jamais perdu ni remplacé par du vide (E2)', { timeout: 120_000 
     expect(() => assertComplete({}, avecBlocs)).toThrow(/Rien n’a été envoyé/);
     expect(() => assertComplete({ title: 'T', slug: 's' }, avecBlocs)).toThrow(/Rien n’a été envoyé/);
     expect(() => assertComplete({ title: 'T', slug: 's', blocks: [] }, avecBlocs)).not.toThrow(); // blocs retirés exprès
+  });
+
+  it('collègue qui enregistre entre les deux étapes de « Publier » : message exact', async () => {
+    await ouvrir();
+    taper('Mon texte');
+    entreDeux = () => collegue('Texte de Sara');
+    cliquer('Publier maintenant');
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Publier' }).length).toBeGreaterThan(1));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Publier' }).at(-1)!);
+    expect(await screen.findByText(/^Page non publiée : votre brouillon a été enregistré/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect((await screen.findByTestId('page-conflict')).textContent).not.toContain('Rien n’a été enregistré');
+    expect(page.status).toBe('draft');
+    expect(titre().value).toBe('Mon texte');
   });
 
   it('brouillon enregistré mais publication en panne : c’est dit', async () => {

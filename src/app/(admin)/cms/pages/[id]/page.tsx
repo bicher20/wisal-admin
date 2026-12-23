@@ -22,7 +22,8 @@ import { useStaff } from '@/lib/staff';
 
 /** État de la page sur lequel le rédacteur travaille : renvoyé à l'enregistrement, pour ne pas effacer le travail d'un autre (A10-7). */
 type Base = { version: number; draftUpdatedAt: string | null };
-type Conflict = Base & { draftUpdatedById?: string | null; updatedById?: string | null };
+/** `saved` : le brouillon était déjà enregistré quand un collègue a enregistré le sien (seconde étape de « Publier »). */
+type Conflict = Base & { saved?: boolean; draftUpdatedById?: string | null; updatedById?: string | null };
 const baseOf = (p: Base): Base => ({ version: p.version, draftUpdatedAt: p.draftUpdatedAt });
 
 type Values = Pick<CmsPage, 'title' | 'slug' | 'excerpt' | 'coverKey' | 'rubric' | 'city' | 'blocks' | 'seo'>;
@@ -108,7 +109,12 @@ export default function CmsEditor() {
   const onError = (e: unknown) => {
     if (!(e instanceof ApiError) || e.code !== 'PAGE_CHANGED') return false;
     setConflict((e.details as Conflict | undefined) ?? { version: 0, draftUpdatedAt: null });
-    void message.warning('Rien n’a été enregistré : cette page a été modifiée par quelqu’un d’autre. Votre texte est toujours à l’écran.', 6);
+    void message.warning(
+      (e.details as Conflict | undefined)?.saved
+        ? 'Page non publiée : votre brouillon a été enregistré, puis quelqu’un d’autre a enregistré le sien. Votre texte est toujours à l’écran.'
+        : 'Rien n’a été enregistré : cette page a été modifiée par quelqu’un d’autre. Votre texte est toujours à l’écran.',
+      6,
+    );
     return true;
   };
   const save = useAction((v: { values: Values; sent: string }) => putDraft(v.values, false), {
@@ -263,7 +269,7 @@ export default function CmsEditor() {
             style={{ marginBottom: 16 }}
             data-testid="page-conflict"
             title={`Page modifiée pendant votre travail${conflict.draftUpdatedAt ? ` (${fmtDateTime(conflict.draftUpdatedAt)}${conflictBy ? ` · ${staff.name(conflictBy)}` : ''})` : ''}`}
-            description="Rien n’a été enregistré et votre texte est toujours à l’écran. Comparez avec la version enregistrée, puis choisissez laquelle garder : l’autre reste dans « Versions »."
+            description={`${conflict.saved ? 'La page n’est pas publiée. Votre brouillon est dans « Versions », celui de votre collègue l’a suivi.' : 'Rien n’a été enregistré.'} Votre texte est toujours à l’écran. Comparez avec la version enregistrée, puis choisissez laquelle garder : l’autre reste dans « Versions ».`}
             action={
               <Space orientation="vertical">
                 <Button size="small" href={`/cms/pages/${id}`} target="_blank">

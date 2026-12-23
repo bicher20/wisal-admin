@@ -19,6 +19,8 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       opts.onSuccess?.(r, v);
     },
     onError: (e, v) => {
+      // Enregistré en partie : ce qui l'est doit se voir à l'écran sans attendre une relance
+      if (e instanceof ApiError && e.code === 'PARTIAL') for (const k of opts.invalidate ?? []) void qc.invalidateQueries({ queryKey: k });
       if (!opts.onError?.(e, v)) void message.error(explain(e));
     },
   });
@@ -42,12 +44,12 @@ export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> 
   }
 }
 
-/** Seconde étape d'une action dont la première est déjà enregistrée : `saved` dit ce qui l'est. Un conflit garde son code. */
+/** Seconde étape d'une action dont la première est déjà enregistrée : `savedText` dit ce qui l'est. Un conflit garde son code et porte `saved`. */
 export async function thenStep<T>(savedText: string, step: () => Promise<T>): Promise<T> {
   try {
     return await step();
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw e;
+    if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw new ApiError(e.status, e.code, `${savedText} ${e.message}`, { ...(e.details as object | undefined), saved: true });
     throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${savedText} ${explain(e)}`);
   }
 }
