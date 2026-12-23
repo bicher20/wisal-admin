@@ -11,10 +11,11 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 
 ## Périmètre de l'admin
 - **CRM et leads :** pipeline (Nouveau, Contacté, Qualifié, Devis, Négociation, Gagné/Perdu), fiche lead (source, cabinet, consentements, transmission aux partenaires), relances, tâches.
-- **Routage :** règles par rubrique (ville, catégorie, montant, quotas, priorité aux abonnés), simulation « qui recevrait cette demande ? ».
+- **Routage :** aujourd'hui, règles d'attribution des demandes aux commerciaux de Wisal, par rubrique, ville et priorité (au lancement, tout passe par l'équipe Wisal).
+  *Phase suivante, non développée :* routage vers les partenaires (catégorie, montant, quotas, priorité aux abonnés) et simulation « qui recevrait cette demande ? ».
 - **Notifications de l'équipe :** destinataires par catégorie (nouveaux leads, rappels en retard, messages du chat, résumé quotidien), email de test, centre de notifications, journal des envois — aucune adresse en dur (décision de Marouane, 17/12/2026).
 - **À la une :** mises en avant « Sponsorisée » / « Sélection Wisal », période, priorité, pause, statistiques ; encart séparé du tri des résultats.
-- **Partenaires :** fiches, zones, catégories, abonnements, quotas.
+- **Partenaires :** *phase suivante, non développée* (fiches, zones, catégories, abonnements, quotas : aucun quota n'est contrôlé).
 - **Rubriques :** statut (masquée, bientôt, ouverte), listes d'attente.
 - **Modération :** annonces Immo et Transfer, fiches prestataires.
 - **Finance :** offres de financement (taux indicatifs, bornes, validité).
@@ -32,7 +33,8 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 - Même version de Next que `wisal-front`.
 
 ## Organisation du code
-- `src/lib/api.ts` : seul point d'appel à l'API (cookies httpOnly, jeton CSRF, renouvellement de session, messages d'erreur en français).
+- `src/lib/api.ts` : seul point d'appel à l'API (cookies httpOnly, messages d'erreur en français).
+- `src/lib/session-refresh.ts` : jeton CSRF et renouvellement de session, un seul à la fois pour toute la page et tous les onglets (même fichier que le site).
 - `src/lib/hooks.ts` : `useAction` pour toute écriture (message de succès / d'erreur, rafraîchissement).
 - `src/components/admin-shell.tsx` : menu et garde d'accès (équipe + double authentification obligatoires).
 - `src/components/query-state.tsx` : chargement, refus 403 et erreurs, à utiliser sur chaque écran.
