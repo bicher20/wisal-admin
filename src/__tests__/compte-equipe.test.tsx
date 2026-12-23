@@ -6,10 +6,16 @@ import { afficher, installerNavigateur, type Appel } from './aide/ecran';
 // A10-5 : au départ d'un membre, son compte se désactive depuis Équipe et Utilisateurs ; jamais le sien
 const membre = (id: string, firstName: string) => ({ id, firstName, lastName: 'K', email: `${id}@wisal.ma`, phone: null, kind: 'staff', accountType: 'candidate', status: 'active', mfaEnabled: false, lastLoginAt: null, relations: ['sales'], roles: [], createdAt: '2026-01-01T10:00:00Z' });
 const appels: Appel[] = [];
+let deconnexion: Error | null = null;
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/' }));
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  api: vi.fn(async (path: string, init?: { body?: unknown }) => {
+  api: vi.fn(async (path: string, init?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
+    if (path === '/api/admin/crm/leads') return { items: [], total: init?.query?.stage === 'quote' ? 2 : 0 };
+    if (path === '/api/auth/logout') {
+      if (deconnexion) throw deconnexion;
+      return null;
+    }
     if (init?.body) appels.push({ path, method: 'POST', body: init.body });
     if (path === '/api/auth/me') return { id: 'moi', kind: 'staff', mfaEnabled: true, staffPermissions: ['can_manage_users'] };
     if (path === '/api/admin/staff' || path === '/api/admin/users') return { items: [membre('moi', 'Moi'), membre('autre', 'Sara')] };
@@ -28,13 +34,16 @@ describe('départ d’un membre de l’équipe (A10-5)', { timeout: 120_000 }, (
   ])('%s : désactivation proposée pour un autre membre, pas pour soi', async (_n, page) => {
     const { default: Page } = await page();
     afficher(<Page />);
-    const lien = await screen.findByText('Désactiver', {}, { timeout: 40_000 });
+    // Un vrai bouton : atteint par la touche Tab, contrairement à un lien sans adresse (E7)
+    const lien = await screen.findByRole('button', { name: 'Désactiver' }, { timeout: 40_000 });
     const ligne = lien.closest('tr')!;
     expect(within(ligne).getByText('Sara K')).toBeTruthy();
     fireEvent.click(lien);
-    expect((await screen.findByText('les voir et les réattribuer')).getAttribute('href')).toBe('/crm/liste?assignee=autre');
+    // Demandes ouvertes seulement, par étape
+    expect((await screen.findByText('Devis (2)', {}, { timeout: 20_000 })).getAttribute('href')).toBe('/crm/liste?assignee=autre&stage=quote');
+    expect(screen.queryByText(/Nouveau \(/)).toBeNull();
     fireEvent.change(screen.getByPlaceholderText(/Motif/), { target: { value: 'Départ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Désactiver' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Désactiver' }).at(-1)!);
     await waitFor(() => expect(appels).toEqual([{ path: '/api/admin/users/autre/status', method: 'POST', body: { status: 'disabled', reason: 'Départ' } }]), { timeout: 20_000 });
   });
 });
@@ -49,5 +58,16 @@ describe('étapes du pipeline (A10-1)', { timeout: 120_000 }, () => {
     fireEvent.click((await screen.findAllByText('Modifier', {}, { timeout: 40_000 }))[i]!);
     await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2), { timeout: 40_000 });
     expect((screen.getAllByRole('switch')[1] as HTMLButtonElement).disabled).toBe(grise);
+  });
+});
+
+describe('déconnexion (E7)', { timeout: 120_000 }, () => {
+  it('en échec : la session reste ouverte, et c’est dit', async () => {
+    deconnexion = new TypeError('fetch failed');
+    const { default: Page } = await import('@/app/acces-refuse/page');
+    afficher(<Page />);
+    fireEvent.click(screen.getByText('Se déconnecter'));
+    expect(await screen.findByText(/votre session est toujours ouverte sur ce poste/, {}, { timeout: 20_000 })).toBeTruthy();
+    deconnexion = null;
   });
 });

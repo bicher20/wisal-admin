@@ -26,7 +26,13 @@ type ListingDetail = ModListing & { photoItems: { id: string; small: string; lar
 /** `row` absent : fiche ouverte par son seul identifiant (lien d'un signalement), quel que soit son statut. */
 function Detail({ id, row, onDone }: { id: string; row?: ModListing; onDone: () => void }) {
   const q = useQuery({ queryKey: ['content-listing', id], staleTime: 0, queryFn: () => api<ListingDetail>(`/api/admin/content/listings/${id}`) });
-  const l: ModListing | undefined = q.data ? { ...row, ...q.data } : row;
+  // Ouverte par un lien : les alertes du pré-tri ne sont que dans la file de modération (recherche par identifiant)
+  const queued = useQuery({
+    queryKey: ['moderation-row', id],
+    enabled: !row && q.data?.status === 'pending_review',
+    queryFn: async () => (await api<{ items: ModListing[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', q: id, limit: 1 } })).items.find((x) => x.id === id) ?? null,
+  });
+  const l: ModListing | undefined = q.data ? { ...(row ?? queued.data ?? undefined), ...q.data } : row;
   if (!l) {
     if (q.isPending) return <Skeleton active paragraph={{ rows: 8 }} />;
     const gone = q.error instanceof ApiError && q.error.status === 404;

@@ -24,6 +24,8 @@ function LeadsTable() {
   const { leadType } = useDisplay();
   const leadTypeLabel = (t: string) => leadType(t, LEAD_TYPES);
   const sp = useSearchParams();
+  // Responsable demandé dans l'adresse : peut être un compte désactivé, absent des commerciaux proposés
+  const asked = sp.get('assignee') ?? undefined;
   const ref = useRef<ActionType>(null);
   const stages = useStages();
   const staff = useCrmStaff();
@@ -83,7 +85,7 @@ function LeadsTable() {
       title: 'Responsable',
       dataIndex: 'assignee',
       valueType: 'select',
-      valueEnum: { me: { text: 'Moi' }, none: { text: 'Non attribuée' }, ...Object.fromEntries(staff.options.map((o) => [o.value, { text: o.label }])) },
+      valueEnum: { me: { text: 'Moi' }, none: { text: 'Non attribuée' }, ...Object.fromEntries(staff.options.map((o) => [o.value, { text: o.label }])), ...(asked && !staff.options.some((o) => o.value === asked) && !['me', 'none'].includes(asked) ? { [asked]: { text: staff.name(asked) } } : {}) },
       render: (_, l) => staff.name(l.assigneeId),
     },
     {
@@ -113,7 +115,7 @@ function LeadsTable() {
       actionRef={ref}
       rowKey="id"
       columns={columns}
-      form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined, assignee: sp.get('assignee') ?? undefined } }}
+      form={{ initialValues: { overdue: sp.get('overdue') ? 'true' : undefined, assignee: asked, stage: sp.get('stage') ?? undefined } }}
       request={async (params, sorter) => {
         const p = pageQuery(params);
         const f = { q: params.q, rubric: params.rubric, stage: params.stage, assignee: params.assignee, label: params.label, overdue: params.overdue === 'true' ? true : undefined };

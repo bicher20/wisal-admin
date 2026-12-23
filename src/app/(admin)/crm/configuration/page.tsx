@@ -34,8 +34,8 @@ function StageForm({ initial, trigger }: { initial?: Stage; trigger: React.React
       <ProFormDigit name="position" label="Ordre d’affichage" min={0} max={1000} rules={[{ required: true }]} />
       <ProFormSelect name="kind" label="Type" disabled={!!initial} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} tooltip="Le type d’une étape existante ne change pas." />
       <ProFormSwitch name="countsAsContact" label="Compte comme premier contact (arrête le délai de rappel)" />
-      {/* A10-1 : sans « Nouveau », plus aucune demande du site ne peut être enregistrée */}
-      <ProFormSwitch name="active" label="Active" disabled={locked} extra={locked ? 'Étape indispensable au fonctionnement du site : elle ne peut pas être masquée.' : undefined} />
+      {/* A10-1 : étapes système ; sans « Nouveau », plus aucune demande du site ne peut être enregistrée */}
+      <ProFormSwitch name="active" label="Active" disabled={locked} extra={locked ? 'Étape d’origine de Wisal : elle ne peut pas être masquée.' : undefined} />
     </ModalForm>
   );
 }
