@@ -11,12 +11,14 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { useCan } from '@/lib/session';
 import { CONDITIONS, PRICE_MODES, PRODUCT_STATUS } from '@/lib/labels';
 import { pageQuery, pageResult } from '@/lib/table';
 import { ExampleTag } from '@/components/example-tag';
 
 function Products() {
   const sp = useSearchParams();
+  const can = useCan();
   const ref = useRef<ActionType>(null);
   const { modal } = App.useApp();
   const reload = () => ref.current?.reload();
@@ -56,7 +58,8 @@ function Products() {
       params={{ trash: view }}
       toolBarRender={() => [
         <Segmented key="v" value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: 'exclude', label: 'Produits' }, { value: 'only', label: 'Corbeille' }]} />,
-        <ResaleForm key="resale" trigger={<Button data-testid="new-resale">Revente au nom d’un praticien</Button>} onSaved={reload} />,
+        // Choisir le compte du praticien demande l'accès aux membres (GET /api/admin/content/owners)
+        can('can_manage_content') && <ResaleForm key="resale" trigger={<Button data-testid="new-resale">Revente au nom d’un praticien</Button>} onSaved={reload} />,
         <ProductForm key="new" trigger={<Button type="primary">Nouveau produit</Button>} onSaved={reload} />,
       ]}
       request={async (params) => {
@@ -113,7 +116,9 @@ function Products() {
                 del,
               ];
             if (p.sellerType === 'practitioner')
-              return p.status === 'pending_review'
+              return p.status === 'pending_review' && !can('can_moderate')
+                ? [<Typography.Text key="m" type="secondary">Décision de la modération</Typography.Text>, del]
+                : p.status === 'pending_review'
                 ? [
                     <Button key="v" size="small" type="primary" onClick={() => verify.mutate({ id: p.id, decision: 'approve' })}>
                       Vérifier et publier

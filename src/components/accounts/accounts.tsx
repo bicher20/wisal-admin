@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { useCan } from '@/lib/session';
 import { ACCOUNT_TYPES, ORG_TYPES, USER_STATUS } from '@/lib/labels';
 import { ExportButton, explain, History, OwnerSelect } from '@/components/content/shared';
 
@@ -86,6 +87,7 @@ function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
 function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
   const { message, modal } = App.useApp();
+  const can = useCan();
   const res = useQuery({ queryKey: ['account', id], queryFn: () => api<AccountDetail>(`/api/admin/accounts/users/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['account', id] });
@@ -222,9 +224,11 @@ function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void })
                       Renvoyer l’invitation (mot de passe)
                     </Button>
                   )}
-                  <Button danger loading={erase.isPending} onClick={askErase} data-testid="account-erase">
-                    Effacer les données (loi 09-08)
-                  </Button>
+                  {can('can_erase_accounts') && (
+                    <Button danger loading={erase.isPending} onClick={askErase} data-testid="account-erase">
+                      Effacer les données (loi 09-08)
+                    </Button>
+                  )}
                 </Space>
               )}
             </Space>

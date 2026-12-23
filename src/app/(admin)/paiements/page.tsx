@@ -9,6 +9,7 @@ import { ExportButton } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { useCan } from '@/lib/session';
 import { fmtCents, PAYABLE_TYPES, PAYMENT_STATUS } from '@/lib/rubrics';
 
 type Payment = {
@@ -37,6 +38,7 @@ type PaymentEvent = { id: string; source: string; hashValid: boolean | null; out
 const SOURCE: Record<string, string> = { init: 'Envoi vers la banque', callback: 'Rappel serveur CMI', ok: 'Retour client (succès)', fail: 'Retour client (échec)', expire: 'Abandon (délai dépassé)', refund: 'Remboursement' };
 
 function Detail({ p, onDone }: { p: Payment; onDone: () => void }) {
+  const can = useCan();
   const { modal } = App.useApp();
   const [note, setNote] = useState('');
   const events = useQuery({ queryKey: ['payment-events', p.id], queryFn: () => api<{ items: PaymentEvent[] }>(`/api/admin/payments/${p.id}/events`) });
@@ -80,10 +82,10 @@ function Detail({ p, onDone }: { p: Payment; onDone: () => void }) {
           />
         </QueryState>
       </div>
-      {p.status === 'paid' && (
+      {p.status === 'paid' && can('can_manage_payments') && (
         <Space orientation="vertical" style={{ width: '100%' }}>
           <Typography.Title level={5}>Remboursement</Typography.Title>
-          <Typography.Text type="secondary">Effectuez d’abord le remboursement dans l’espace marchand CMI, puis constatez-le ici (super administrateur). La commande liée est mise à jour.</Typography.Text>
+          <Typography.Text type="secondary">Effectuez d’abord le remboursement dans l’espace marchand CMI, puis constatez-le ici. La commande liée est mise à jour.</Typography.Text>
           <Input.TextArea rows={2} maxLength={500} showCount placeholder="Note : date et référence du remboursement CMI" value={note} onChange={(e) => setNote(e.target.value)} />
           <Button
             danger

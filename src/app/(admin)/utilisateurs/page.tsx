@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 import { fmtDateTime, fullName } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACCOUNT_TYPES, USER_STATUS } from '@/lib/labels';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { AdminUser } from '@/lib/users';
 import { ExampleTag } from '@/components/example-tag';
@@ -19,15 +21,16 @@ import { AccountsTable, OrganizationsTable } from '@/components/accounts/account
  * L'onglet « Tous les comptes » (équipe comprise, crédits) reste réservé au super admin.
  */
 export default function UsersPage() {
+  const can = useCan();
   return (
     <PageContainer title="Utilisateurs et structures">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'comptes', label: 'Comptes clients', children: <AccountsTable /> },
-          { key: 'structures', label: 'Structures', children: <OrganizationsTable /> },
-          { key: 'tous', label: 'Tous les comptes (super admin)', children: <AllUsers /> },
-        ]}
+        items={allowedTabs([
+          { key: 'comptes', droits: ['can_manage_accounts'], label: 'Comptes clients', children: <AccountsTable /> },
+          { key: 'structures', droits: ['can_manage_accounts'], label: 'Structures', children: <OrganizationsTable /> },
+          { key: 'tous', droits: ['can_manage_users'], label: 'Tous les comptes (super admin)', children: <AllUsers /> },
+        ], can)}
       />
     </PageContainer>
   );

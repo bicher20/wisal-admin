@@ -11,6 +11,8 @@ import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 
 const KINDS: Record<string, string> = { fair: 'Salon / forum', open_day: 'Journée portes ouvertes', congress: 'Congrès / journée scientifique', workshop: 'Atelier', other: 'Autre' };
@@ -129,63 +131,62 @@ const ACCOUNT: Record<string, string> = { practitioner: 'Praticien', clinic: 'Ca
 
 /** Career + Campus : offres d'emploi à modérer, événements Campus, déblocages de CV et équipes de recrutement. */
 export default function CareerAdmin() {
+  const can = useCan();
   // Comme Formation (CORRECTIFS-B) : la file « À modérer (n) » s'ouvre d'abord quand des offres attendent ; sinon toutes les offres.
-  const pending = useQuery({ queryKey: ['career-pending-count'], retry: false, staleTime: 30_000, queryFn: () => api<{ items: unknown[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', rubric: 'career', limit: 50, offset: 0 } }) });
+  const pending = useQuery({ queryKey: ['career-pending-count'], enabled: can('can_moderate'), retry: false, staleTime: 30_000, queryFn: () => api<{ items: unknown[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', rubric: 'career', limit: 50, offset: 0 } }) });
   const pendingCount = pending.data?.items.length ?? 0;
   const [tab, setTab] = useState<string | null>(null);
-  const active = tab ?? (pendingCount > 0 ? 'moderation' : 'offres');
+  const tabs = allowedTabs([
+    { key: 'offres', droits: ['can_manage_content'], label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
+    { key: 'campus-offres', droits: ['can_manage_content'], label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
+    { key: 'moderation', droits: ['can_moderate'], label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? '50+' : pendingCount})` : 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
+    { key: 'campus', droits: ['can_edit_content'], label: 'Événements Campus', children: <CampusEvents /> },
+    { key: 'candidatures', droits: ['can_supervise_career'], label: 'Candidatures', children: <JobApplications /> },
+    {
+      key: 'cv',
+      droits: ['can_supervise_career'],
+      label: 'Déblocages de CV',
+      children: (
+        <CareerTable<Unlock>
+          path="/api/admin/career/cv-unlocks"
+          title="CVthèque : profils débloqués par les recruteurs"
+          rowKey={(r) => r.id}
+          placeholder="Recruteur, structure ou candidat"
+          columns={[
+            { title: 'Date', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
+            { title: 'Recruteur', dataIndex: ['recruiter', 'name'], render: (_, r) => `${r.recruiter.name} · ${r.recruiter.email}` },
+            { title: 'Type', dataIndex: ['recruiter', 'accountType'], width: 140, render: (_, r) => ACCOUNT[r.recruiter.accountType] ?? r.recruiter.accountType },
+            { title: 'Structure', dataIndex: ['organization', 'name'], render: (_, r) => r.organization?.name ?? '—' },
+            { title: 'Candidat', dataIndex: ['candidate', 'name'], render: (_, r) => [r.candidate.name, r.candidate.profession, r.candidate.city].filter(Boolean).join(' · ') },
+            { title: 'Crédits', dataIndex: 'creditsSpent', width: 90 },
+          ]}
+        />
+      ),
+    },
+    {
+      key: 'recruteurs',
+      droits: ['can_supervise_career'],
+      label: 'Recruteurs',
+      children: (
+        <CareerTable<Recruiter>
+          path="/api/admin/career/recruiters"
+          title="Membres nommés « recruteur » par les structures"
+          rowKey={(r) => `${r.organization.id}:${r.user.id}`}
+          placeholder="Membre ou structure"
+          columns={[
+            { title: 'Structure', dataIndex: ['organization', 'name'] },
+            { title: 'Membre', dataIndex: ['user', 'name'], render: (_, r) => `${r.user.name} · ${r.user.email}` },
+            { title: 'Nommé par', dataIndex: 'grantedBy', width: 180, render: (_, r) => r.grantedBy ?? '—' },
+            { title: 'Depuis le', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
+          ]}
+        />
+      ),
+    },
+  ], can);
+  const wanted = tab ?? (pendingCount > 0 ? 'moderation' : 'offres');
   return (
     <PageContainer title="Emploi et Campus">
-      <Tabs
-        destroyOnHidden
-        activeKey={active}
-        onChange={setTab}
-        items={[
-          { key: 'offres', label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
-          { key: 'campus-offres', label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
-          { key: 'moderation', label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? '50+' : pendingCount})` : 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
-          { key: 'campus', label: 'Événements Campus', children: <CampusEvents /> },
-          { key: 'candidatures', label: 'Candidatures', children: <JobApplications /> },
-          {
-            key: 'cv',
-            label: 'Déblocages de CV',
-            children: (
-              <CareerTable<Unlock>
-                path="/api/admin/career/cv-unlocks"
-                title="CVthèque : profils débloqués par les recruteurs"
-                rowKey={(r) => r.id}
-                placeholder="Recruteur, structure ou candidat"
-                columns={[
-                  { title: 'Date', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
-                  { title: 'Recruteur', dataIndex: ['recruiter', 'name'], render: (_, r) => `${r.recruiter.name} · ${r.recruiter.email}` },
-                  { title: 'Type', dataIndex: ['recruiter', 'accountType'], width: 140, render: (_, r) => ACCOUNT[r.recruiter.accountType] ?? r.recruiter.accountType },
-                  { title: 'Structure', dataIndex: ['organization', 'name'], render: (_, r) => r.organization?.name ?? '—' },
-                  { title: 'Candidat', dataIndex: ['candidate', 'name'], render: (_, r) => [r.candidate.name, r.candidate.profession, r.candidate.city].filter(Boolean).join(' · ') },
-                  { title: 'Crédits', dataIndex: 'creditsSpent', width: 90 },
-                ]}
-              />
-            ),
-          },
-          {
-            key: 'recruteurs',
-            label: 'Recruteurs',
-            children: (
-              <CareerTable<Recruiter>
-                path="/api/admin/career/recruiters"
-                title="Membres nommés « recruteur » par les structures"
-                rowKey={(r) => `${r.organization.id}:${r.user.id}`}
-                placeholder="Membre ou structure"
-                columns={[
-                  { title: 'Structure', dataIndex: ['organization', 'name'] },
-                  { title: 'Membre', dataIndex: ['user', 'name'], render: (_, r) => `${r.user.name} · ${r.user.email}` },
-                  { title: 'Nommé par', dataIndex: 'grantedBy', width: 180, render: (_, r) => r.grantedBy ?? '—' },
-                  { title: 'Depuis le', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
-                ]}
-              />
-            ),
-          },
-        ]}
-      />
+      <Tabs destroyOnHidden activeKey={tabs.some((t) => t.key === wanted) ? wanted : tabs[0]?.key} onChange={setTab} items={tabs} />
     </PageContainer>
   );
 }

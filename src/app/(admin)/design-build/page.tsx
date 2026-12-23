@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 import { ContentPros } from '@/components/content/content-pros';
 
@@ -436,17 +438,18 @@ function Inspirations() {
 
 /** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
 export default function DesignBuildAdmin() {
+  const can = useCan();
   return (
     <PageContainer title="Aménagement et travaux">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'projets', label: 'Demandes de projet', children: <Projects /> },
-          { key: 'fiches', label: 'Fiches à modérer', children: <Profiles /> },
-          { key: 'gestion', label: 'Fiches (gérer)', children: <ContentPros /> },
-          { key: 'pros', label: 'Professionnels', children: <Candidates /> },
-          { key: 'inspirations', label: 'Inspirations', children: <Inspirations /> },
-        ]}
+        items={allowedTabs([
+          { key: 'projets', droits: ['can_manage_leads'], label: 'Demandes de projet', children: <Projects /> },
+          { key: 'fiches', droits: ['can_moderate'], label: 'Fiches à modérer', children: <Profiles /> },
+          { key: 'gestion', droits: ['can_manage_content'], label: 'Fiches (gérer)', children: <ContentPros /> },
+          { key: 'pros', droits: ['can_manage_leads'], label: 'Professionnels', children: <Candidates /> },
+          { key: 'inspirations', droits: ['can_edit_content'], label: 'Inspirations', children: <Inspirations /> },
+        ], can)}
       />
     </PageContainer>
   );

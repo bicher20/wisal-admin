@@ -9,6 +9,8 @@ import { api } from '@/lib/api';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACCESS_REQUEST_STATUS, ACCOUNT_TYPES, LISTING_STATUS } from '@/lib/labels';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
 
@@ -103,14 +105,15 @@ function Dossiers() {
 }
 
 export default function TransferAdmin() {
+  const can = useCan();
   return (
     <PageContainer title="Cession de cabinets">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'annonces', label: 'Annonces', children: <ContentListings rubric="transfer" /> },
-          { key: 'req', label: 'Demandes d’accès aux dossiers', children: <Requests /> },
-          { key: 'dossiers', label: 'Dossiers de cession', children: <Dossiers /> },
+        items={allowedTabs([
+          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" /> },
+          { key: 'req', droits: ['can_manage_leads'], label: 'Demandes d’accès aux dossiers', children: <Requests /> },
+          { key: 'dossiers', droits: ['can_moderate'], label: 'Dossiers de cession', children: <Dossiers /> },
           {
             key: 'dataroom',
             label: 'Data rooms',
@@ -123,7 +126,7 @@ export default function TransferAdmin() {
               />
             ),
           },
-        ]}
+        ], can)}
       />
     </PageContainer>
   );

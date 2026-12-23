@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, resetCsrf } from './api';
+import { canAny, permissionsOf } from './permissions';
 
 export type Me = {
   id: string;
@@ -31,6 +32,13 @@ export function useMe() {
       }
     },
   });
+}
+
+/** `can('can_moderate')` : droit de la personne connectée, pour n'afficher que ce que l'API lui accordera. */
+export function useCan() {
+  const { data: me } = useMe();
+  const perms = permissionsOf(me);
+  return (...any: string[]) => canAny(perms, any);
 }
 
 export function useLogout() {
