@@ -4,12 +4,12 @@ import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type Acti
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { useCan } from '@/lib/session';
 import { ACCOUNT_TYPES, ORG_TYPES, USER_STATUS } from '@/lib/labels';
-import { ExportButton, explain, History, OwnerSelect } from '@/components/content/shared';
+import { ExportButton, History, OwnerSelect } from '@/components/content/shared';
 
 type Account = {
   id: string;

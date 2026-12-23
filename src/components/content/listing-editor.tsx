@@ -5,13 +5,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
-import { explain, History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
+import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 export type ContentListing = {

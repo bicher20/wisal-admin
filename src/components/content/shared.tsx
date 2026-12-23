@@ -3,14 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
 import { useEffect, useState } from 'react';
-import { api, ApiError, apiResponse, errorMessage, fieldErrors } from '@/lib/api';
+import { api, ApiError, apiResponse, errorMessage, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-
-/** Message d'erreur de l'API complété par la première erreur de champ (validation Zod). */
-export function explain(e: unknown): string {
-  const f = Object.entries(fieldErrors(e));
-  return f.length ? `${errorMessage(e)} — ${f.map(([k, m]) => `${k.replace(/^data\./, '')} : ${m}`).slice(0, 3).join(' ; ')}` : errorMessage(e);
-}
 
 /** Téléchargement d'un export CSV de l'API (cookies de session, nom de fichier donné par l'API). */
 export function useCsvDownload() {

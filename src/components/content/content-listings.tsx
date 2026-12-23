@@ -3,13 +3,13 @@
 import { ProTable, type ActionType } from '@ant-design/pro-components';
 import { App, Button, Drawer, Input, Segmented, Select, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, explain } from '@/lib/api';
 import { EXPERIENCE_LEVELS, RUBRIC_SPECS, type ListingRubric } from '@/lib/content-fields';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { hasUnconfirmedPin } from '@/components/geo/location-picker';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
-import { explain, SelectedBar, trashDuration, useCsvDownload, useTrashDays } from './shared';
+import { SelectedBar, trashDuration, useCsvDownload, useTrashDays } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 const STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'expired', 'archived'] as const;

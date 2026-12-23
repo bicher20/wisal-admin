@@ -3,8 +3,8 @@
 import { ModalForm, ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Upload, type UploadFile } from 'antd';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
-import { OwnerSelect, explain } from '@/components/content/shared';
+import { api, errorMessage, explain } from '@/lib/api';
+import { OwnerSelect } from '@/components/content/shared';
 import { useCategories } from './use-categories';
 
 type Values = { ownerId: string; categoryId: string; name: string; brand?: string; model?: string; description: string; condition: 'used' | 'refurbished'; basePrice: number; yearOfPurchase?: number };
