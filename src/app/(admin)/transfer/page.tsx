@@ -29,18 +29,21 @@ type AccessRequest = {
 };
 
 type Decision = 'prequalify' | 'decline' | 'revoke' | 'reopen';
-const DONE: Record<Decision, string> = {
-  prequalify: 'Pré-qualifiée : le cédant est prévenu',
-  decline: 'Demande refusée',
-  revoke: 'Accès fermé : le repreneur est prévenu',
-  reopen: 'Accès rouvert : le repreneur est prévenu',
+/** Message d'après ce que l'API a fait, pas d'après le bouton : seul le cédant rouvre un accès qu'il a fermé lui-même. */
+const done = (decision: Decision, status?: string): string => {
+  if (decision === 'revoke') return 'Accès fermé : le repreneur est prévenu';
+  if (decision === 'reopen') {
+    if (status === 'approved') return 'Accès rouvert : le repreneur est prévenu';
+    return status === 'prequalified' ? 'Le cédant a été prévenu : lui seul peut redonner son accord' : 'Demande mise à jour';
+  }
+  return status === 'prequalified' ? 'Pré-qualifiée : le cédant est prévenu' : 'Demande refusée';
 };
 
 function Requests() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<AccessRequest['status']>('requested');
-  const review = useAction((v: { id: string; decision: Decision }) => api<unknown>(`/api/admin/transfer/access-requests/${v.id}`, { body: { decision: v.decision } }).then(() => v.decision), {
-    success: (d) => DONE[d],
+  const review = useAction((v: { id: string; decision: Decision }) => api<{ status?: string } | null>(`/api/admin/transfer/access-requests/${v.id}`, { body: { decision: v.decision } }).then((r) => done(v.decision, r?.status)), {
+    success: (text) => text,
     invalidate: [['overview']],
     onSuccess: () => ref.current?.reload(),
     // Demande déjà traitée par quelqu'un d'autre : le message de l'API s'affiche et la liste se remet à jour
@@ -93,7 +96,7 @@ function Requests() {
                   ]
                 : r.reopenable
                   ? [
-                      <Popconfirm key="o" title="Rouvrir l’accès de ce repreneur ?" description="Il pourra de nouveau lire les pièces du dossier." okText="Rouvrir l’accès" cancelText="Annuler" onConfirm={() => review.mutateAsync({ id: r.id, decision: 'reopen' })}>
+                      <Popconfirm key="o" title="Rouvrir l’accès de ce repreneur ?" description="Si le cédant l’a fermé lui-même, il devra redonner son accord ; sinon le repreneur pourra de nouveau lire les pièces." okText="Rouvrir l’accès" cancelText="Annuler" onConfirm={() => review.mutateAsync({ id: r.id, decision: 'reopen' })}>
                         <Button size="small">Rouvrir l’accès</Button>
                       </Popconfirm>,
                     ]
