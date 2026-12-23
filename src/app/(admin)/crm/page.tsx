@@ -36,7 +36,8 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
       <Card size="small" styles={{ body: { padding: 10 } }}>
         <Space orientation="vertical" size={2} style={{ width: '100%' }}>
           <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-            <Link href={`/crm/${lead.id}`} onPointerDown={(e) => e.stopPropagation()}>
+            {/* Clic et clavier isolés du bloc déplaçable : Entrée ouvre la fiche au lieu de lancer un déplacement (A10-8) */}
+            <Link href={`/crm/${lead.id}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <Typography.Text strong>{c.name}</Typography.Text>
             </Link>
             {sla === 'late' && (
