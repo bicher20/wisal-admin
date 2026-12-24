@@ -203,7 +203,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
         ),
       }}
-      menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px' }}>Connecté : {me.email}</div>)}
+      menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px', overflowWrap: 'anywhere' }}>Connecté : {me.email}</div>)}
     >
       <DraftsBanner />
       {allowed ? (

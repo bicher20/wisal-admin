@@ -166,6 +166,20 @@ h4.ant-typography {
   font-weight: 400;
   color: var(--wisal-muted);
 }
+/* Boutons des filtres : pas un champ, donc ni mention ni place prise par un libellé vide (« Agrandir » sortait du cadre à 1360 px) */
+.ant-pro-query-filter-actions .optional-mark,
+.ant-form-horizontal .ant-pro-query-filter-actions .ant-form-item-label {
+  display: none;
+}
+.ant-pro-query-filter-actions .ant-space {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 8px !important;
+}
+/* Le compteur d'une zone de texte s'affiche sous elle, hors du flux : l'aide et les erreurs commencent à la ligne suivante */
+.ant-form-item-control:has(.ant-input-textarea-show-count) > .ant-form-item-additional {
+  padding-top: 22px;
+}
 /* Petits écrans : les rangées d'actions et d'étiquettes passent à la ligne (boutons en pilule un peu plus larges) */
 @media (max-width: 640px) {
   .ant-space-horizontal {
