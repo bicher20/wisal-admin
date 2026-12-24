@@ -8,9 +8,15 @@ import { champ, cliquer, composant, enregistrer, envois, etat, page, type Doc } 
 vi.mock('next/navigation', async () => (await import('./aide/collegue')).fausseNavigation);
 vi.mock('@/lib/api', async (orig) => {
   const faux = (await import('./aide/collegue')).fausseApi(await orig());
-  return { ...faux, api: async (path: string, init?: { method?: string; body?: unknown }) => ((await faux.api(path, init)), init?.method || init?.body ? (reponse.valeur ?? {}) : faux.api(path, init)) };
+  return { ...faux, api: async (path: string, init?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
+    if (path === '/api/admin/content/listings' && init?.query) questions.push(init.query);
+    const r = await faux.api(path, init);
+    return init?.method || init?.body ? (reponse.valeur ?? {}) : r;
+  } };
 });
 const reponse = { valeur: null as unknown };
+/** Filtres demandés à la liste des annonces. */
+const questions: Record<string, unknown>[] = [];
 const { ApiError } = await import('@/lib/api');
 beforeAll(() => {
   installerNavigateur();
@@ -19,6 +25,7 @@ beforeAll(() => {
 beforeEach(() => {
   etat.appels.length = 0;
   reponse.valeur = null;
+  questions.length = 0;
   sessionStorage.clear();
   Object.assign(etat, { refus: null, ancienne: false, droits: null, donnees: {}, adresse: '' });
 });
@@ -41,7 +48,9 @@ describe('annonces à attribuer', { timeout: 120_000 }, () => {
     await waitFor(() => expect(tr.textContent).toContain('Clinique Rif'), { timeout: 20_000 });
     expect(screen.queryByText('Archivée ordinaire')).toBeNull();
     await cliquer('À la structure');
-    expect(await trouver(/ne pourra plus lui être cachée/)).toBeTruthy();
+    const bulle = (await trouver(/définitif/)).closest('.ant-popover')!.textContent!;
+    for (const t of ['Cabinet à céder', 'Clinique Rif', 'Lina K']) expect(bulle, t).toContain(t);
+    expect(bulle).toMatch(/verront/);
     expect(envois()).toEqual([]);
     await confirmer('Attribuer à la structure');
     await waitFor(() => expect(envois()).toEqual([['POST', `${LISTE}/a1/attribution`, { to: 'organization' }]]), { timeout: 20_000 });
@@ -50,10 +59,40 @@ describe('annonces à attribuer', { timeout: 120_000 }, () => {
     await ouvrir([annonce()]);
     await trouver('Cabinet à céder');
     etat.donnees[`${LISTE}/a1`] = annonce({ heldAt: null });
+    await waitFor(() => expect((screen.getByText('À la personne').closest('button') as HTMLButtonElement).disabled).toBe(false), { timeout: 20_000 });
     await cliquer('À la personne');
     await confirmer('Attribuer à la personne');
     expect(await trouver(/déjà été attribuée/)).toBeTruthy();
     expect(envois()).toEqual([]);
+  });
+  it('N2 : nom de la structure illisible : aucune décision possible, avec la raison', async () => {
+    etat.donnees = { [LISTE]: { items: [annonce()], total: 1 }, '/api/admin/accounts/organizations/o1': new ApiError(403, 'FORBIDDEN', 'Non.') };
+    afficher(await page(import('@/app/(admin)/moderation/a-attribuer/page')));
+    await trouver(/Nom non lisible/);
+    for (const t of ['À la structure', 'À la personne']) expect((screen.getByText(t).closest('button') as HTMLButtonElement).disabled, t).toBe(true);
+  });
+  it('N2 : titre changé depuis l’affichage : rien ne part', async () => {
+    await ouvrir([annonce()]);
+    const tr = (await trouver('Cabinet à céder')).closest('tr')!;
+    await waitFor(() => expect(tr.textContent).toContain('Clinique Rif'), { timeout: 20_000 });
+    etat.donnees[`${LISTE}/a1`] = annonce({ title: 'Autre titre' });
+    await cliquer('À la personne');
+    await confirmer('Attribuer à la personne');
+    expect(await trouver(/Rien n’a été changé/)).toBeTruthy();
+    expect(envois()).toEqual([]);
+  });
+  it('N5 : filtre de l’API : corbeille comprise, nom de la structure lu dans la ligne, archives pas parcourues', async () => {
+    etat.donnees = { [LISTE]: un(annonce({ title: 'Déjà à la corbeille', trashId: 't1', heldOrganizationName: 'Clinique Rif' })) };
+    afficher(await page(import('@/app/(admin)/moderation/a-attribuer/page')));
+    const tr = (await trouver('Déjà à la corbeille')).closest('tr')!;
+    expect(tr.textContent).toContain('Clinique Rif');
+    expect(tr.textContent).toContain('Corbeille');
+    expect(questions).toEqual([{ held: true, limit: 200, offset: 0 }]);
+  });
+  it('N5 : API sans le filtre (elle rend tout) : les archivées sont parcourues comme avant', async () => {
+    await ouvrir([annonce(), annonce({ id: 'a2', title: 'Ordinaire', heldAt: null })]);
+    await trouver('Cabinet à céder');
+    expect(questions.map((q) => q.status ?? q.held)).toEqual([true, 'archived']);
   });
   it('API d’avant : fonction pas encore disponible', async () => {
     const vieille = annonce();
