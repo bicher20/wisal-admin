@@ -20,5 +20,8 @@ function depuisGit() {
   return lire(`.git/${ref}`) || groupee?.split(' ')[0] || '';
 }
 
-const candidats = [(process.env.WISAL_COMMIT ?? '').trim().toLowerCase(), depuisGit()];
-console.log(candidats.find((c) => SHA.test(c)) ?? 'inconnu');
+const demande = (process.env.WISAL_COMMIT ?? '').trim().toLowerCase();
+const commit = [demande, depuisGit()].find((c) => SHA.test(c)) ?? 'inconnu';
+// Sortie d'erreur : visible dans le journal de construction, jamais écrite dans /app/VERSION
+if (demande && commit !== demande) console.error(`ATTENTION : WISAL_COMMIT ignoré (${JSON.stringify(demande.slice(0, 60))}), il faut les 40 caractères du commit. Version écrite : ${commit}`);
+console.log(commit);

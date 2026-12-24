@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,19 @@ describe('Commit inscrit dans l’image (/app/VERSION, A12-10)', () => {
     put('.git/HEAD', `${SHA}\n`);
     expect(version('B'.repeat(40))).toBe('b'.repeat(40));
     expect(version('abc1234')).toBe(SHA);
+  });
+
+  it('argument ignoré : signalé dans le journal de construction, jamais dans /app/VERSION ; rien à dire sinon (E18)', () => {
+    put('.git/HEAD', `${SHA}\n`);
+    const lancer = (commit: string) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/version-image.mjs')], { cwd: dir, env: { ...process.env, WISAL_COMMIT: commit }, encoding: 'utf8' });
+    const court = lancer('abc1234');
+    expect([court.status, court.stdout.trim()]).toEqual([0, SHA]);
+    expect(court.stderr).toContain('WISAL_COMMIT ignoré');
+    expect(court.stderr).toContain('abc1234');
+    expect(court.stderr).toContain(SHA);
+    for (const bon of ['', SHA, 'B'.repeat(40)]) expect(lancer(bon).stderr).toBe('');
+    // Une valeur sur plusieurs lignes ne peut pas imiter une autre ligne du journal
+    expect(lancer('abc\nfaux').stderr.trim().split('\n')).toHaveLength(1);
   });
 
   it('Dockerfile : fichier créé puis copié dans l’image finale ; le contexte ne laisse passer que les références Git', () => {
