@@ -212,6 +212,40 @@ describe('relecture pendant l’envoi (E10)', () => {
   });
 });
 
+describe('avis de conflit d’une saisie mise de côté (E14)', () => {
+  const conflit = () => {
+    const vue = render(<Banc id="a" v={{ titre: 'A' }} />);
+    saisir('titre', 'MOI');
+    vue.rerender(<Banc id="a" v={{ titre: 'COL' }} />);
+    expect(avis()).toContain('COL');
+    vue.rerender(<Banc id="b" v={{ titre: 'B' }} />);
+    expect(avis()).toBeNull();
+    return vue;
+  };
+  it('retour sur la fiche : la saisie et l’avis reviennent', () => {
+    conflit().rerender(<Banc id="a" v={{ titre: 'COL' }} />);
+    expect(val('titre')).toBe('MOI');
+    expect(avis()).toContain('COL');
+  });
+  it('plusieurs allers-retours : l’avis revient à chaque fois', () => {
+    const { rerender } = conflit();
+    for (let i = 0; i < 2; i++) {
+      rerender(<Banc id="a" v={{ titre: 'COL' }} />);
+      expect(avis()).toContain('COL');
+      rerender(<Banc id="b" v={{ titre: 'B' }} />);
+      expect(avis()).toBeNull();
+    }
+  });
+  it('la version enregistrée a encore changé : l’avis dit la dernière', () => {
+    conflit().rerender(<Banc id="a" v={{ titre: 'COL2' }} />);
+    expect(avis()).toContain('COL2');
+  });
+  it('la version enregistrée est devenue la mienne : plus d’avis', () => {
+    conflit().rerender(<Banc id="a" v={{ titre: 'MOI' }} />);
+    expect(avis()).toBeNull();
+  });
+});
+
 describe('valeurs lisibles dans l’avis (E13)', () => {
   it('libellé d’un code, date au format français', async () => {
     const names = { ville: { fes: 'Fès', rabat: 'Rabat-Salé' } };

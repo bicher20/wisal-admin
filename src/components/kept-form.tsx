@@ -70,10 +70,15 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   const form = typedForm as unknown as FormInstance;
   /** Fiche affichée et dernière version enregistrée connue : ce qui en diffère dans le formulaire est une saisie. */
   const last = useRef<{ id: string; values: unknown } | null>(null);
-  /** Saisies mises de côté : le formulaire quitté, et la version enregistrée d'alors. */
-  const drafts = useRef(new Map<string, { form: unknown; values: unknown }>());
+  /** Saisies mises de côté : le formulaire quitté, la version enregistrée d'alors et l'avis affiché. */
+  const drafts = useRef(new Map<string, { form: unknown; values: unknown; kept: Kept[] }>());
   const [unsaved, setUnsaved] = useState<string[]>([]);
   const [kept, setKept] = useState<Kept[]>([]);
+  /** Avis à l'écran, lisible par l'effet qui suit sans le relancer. */
+  const shown = useRef(kept);
+  useEffect(() => {
+    shown.current = kept;
+  }, [kept]);
   const json = values && JSON.stringify(values);
   useEffect(() => {
     if (!json) return;
@@ -84,14 +89,14 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     if (!prev || prev.id !== id) {
       if (prev) {
         const left = plain(form.getFieldsValue(true));
-        if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values });
+        if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values, kept: shown.current });
       }
       const draft = drafts.current.get(id);
       drafts.current.delete(id);
       setUnsaved([...drafts.current.keys()]);
       form.resetFields();
       form.setFieldsValue((draft?.form ?? next) as Record<string, unknown>);
-      setKept([]);
+      setKept(draft?.kept ?? []);
       if (!draft) return;
       reference = draft.values;
     }
@@ -146,7 +151,10 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       setKept((old) => old.filter((k) => !known.some((o) => key(o.path) === key(k.path) && same(o.value, k.value))));
     } else {
       const draft = drafts.current.get(id);
-      if (draft) draft.values = sent;
+      if (draft) {
+        draft.values = sent;
+        draft.kept = draft.kept.filter((k) => !known.some((o) => key(o.path) === key(k.path) && same(o.value, k.value)));
+      }
       if (draft && leaves(sent, draft.form).every((p) => same(at(sent, p), at(draft.form, p)))) {
         drafts.current.delete(id);
         setUnsaved([...drafts.current.keys()]);
