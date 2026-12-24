@@ -2,7 +2,7 @@
 
 import { Alert, Button, type FormInstance } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { DraftOffer, typedPaths } from '@/components/keep-draft';
+import { DraftOffer, dropUnknownCodes, isRecord, nameOf, RedoNotice, typedPaths } from '@/components/keep-draft';
 import { ChangedElsewhere } from '@/lib/changes';
 import { readDraft, registerCapture, removeDraft, screenLabel, thaw, type StoredDraft } from '@/lib/form-drafts';
 import { at, isPlain, leaves, pathKey as key, plain, put, same, type Path } from '@/lib/fields';
@@ -84,6 +84,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   }, [kept]);
   /** Saisie d'avant une session expirée, proposée par l'avis. */
   const [found, setFound] = useState<StoredDraft | null>(null);
+  const [redo, setRedo] = useState<string[]>([]);
   useEffect(
     () =>
       registerCapture(() => {
@@ -104,6 +105,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     let reference = prev?.values;
     if (!prev || prev.id !== id) {
       setFound(readDraft(id));
+      setRedo([]);
       if (prev) {
         const left = plain(form.getFieldsValue(true));
         if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values, kept: shown.current });
@@ -134,10 +136,14 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   const takeFound = () => {
     if (!found || !last.current) return;
     const current = last.current.values;
-    const units = unitsOf(typedPaths(found), groups);
+    const typed = typedPaths(found);
+    const records = typed.filter((p) => isRecord(at(found.values, p)));
+    setRedo(records.map(nameOf));
+    const units = unitsOf(typed.filter((p) => !records.includes(p)), groups);
     for (const p of units.flatMap((u) => u.paths)) form.setFieldValue(p, thaw(at(found.values, p)));
     const clashes = units.filter((u) => u.paths.some((p) => !same(at(current, p), at(found.base, p))) && u.paths.some((p) => !same(at(current, p), at(found.values, p))));
     setKept(clashes.map((u) => ({ fields: u.paths.map((path) => ({ path, value: at(current, path) })), label: u.label ?? labelOf(u.paths[0]!, id) })));
+    dropUnknownCodes(form, units.flatMap((u) => u.paths), (names) => setRedo((old) => [...old, ...names]));
     dropFound();
   };
   const dropFound = () => {
@@ -224,6 +230,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   const notice = (names: Names = {}, show: Record<string, (value: unknown) => React.ReactNode> = {}) => (
     <>
       {found && <DraftOffer draft={found} onTake={takeFound} onDrop={dropFound} />}
+      <RedoNotice names={redo} />
       {conflicts(names, show)}
     </>
   );
