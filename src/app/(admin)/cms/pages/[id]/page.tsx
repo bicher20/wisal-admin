@@ -20,6 +20,7 @@ import { CMS_TYPES, RUBRICS } from '@/lib/labels';
 import { useMe } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 /** État de la page sur lequel le rédacteur travaille : renvoyé à l'enregistrement, pour ne pas effacer le travail d'un autre (A10-7). */
 type Base = { version: number; draftUpdatedAt: string | null };
@@ -73,6 +74,7 @@ export default function CmsEditor() {
   };
   /** Texte enregistré : le formulaire reprend la page, sauf ce qui a été tapé depuis l'envoi. */
   const written = (page: CmsPage, sent: string) => {
+    removeDraft('page');
     setConflict(null);
     if (typed() === sent) load(page);
     else clean.current = sent;

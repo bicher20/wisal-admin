@@ -12,6 +12,7 @@ import { useAction } from '@/lib/hooks';
 import { CREDIT_CHANNELS, CREDIT_REASONS } from '@/lib/labels';
 import type { AdminUser } from '@/lib/users';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 type Tx = { id: string; amount: number; reason: string; note: string | null; channel: string | null; createdAt: string };
 type Pack = { key: string; label: string; credits: number; priceMad: number };
@@ -24,7 +25,10 @@ function Account({ user }: { user: AdminUser }) {
   const adjust = useAction((v: { amount: number; channel: string; packKey?: string; note: string }) => api<{ balance: number }>(`/api/admin/credits/${user.id}`, { body: v }), {
     success: (r) => `Nouveau solde : ${r.balance}`,
     invalidate: [['credits', user.id]],
-    onSuccess: () => form.resetFields(),
+    onSuccess: () => {
+      form.resetFields();
+      removeDraft(`credits#${user.id}`);
+    },
   });
   return (
     <Row gutter={16}>
@@ -46,7 +50,7 @@ function Account({ user }: { user: AdminUser }) {
             }}
             onFinish={(v) => adjust.mutate({ amount: v.amount, channel: v.channel, packKey: v.packKey || undefined, note: v.note.trim() })}
           >
-            <KeepDraft id={`credits#${user.id}`} label={`Crédits de ${fullName(user)}`} />
+            <KeepDraft id={`credits#${user.id}`} label="Crédits d’un compte" />
             <Form.Item name="packKey" label="Pack (facultatif)">
               <Select allowClear options={packs.map((p) => ({ value: p.key, label: `${p.label} — ${p.credits} crédits${p.priceMad ? ` (${p.priceMad} MAD)` : ''}` }))} />
             </Form.Item>

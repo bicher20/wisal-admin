@@ -24,7 +24,7 @@ function TagFormModal({ initial, facet, trigger }: { initial?: AdminTag; facet?:
   );
   return (
     <ModalForm<TagForm>
-      draftId={initial?.id}
+      draftId={initial?.id ?? `facette:${facet ?? ''}`}
       form={form}
       // Formulaire vide à chaque nouvelle création (sinon la saisie précédente réapparaît)
       onOpenChange={(open) => open && !initial && form.resetFields()}

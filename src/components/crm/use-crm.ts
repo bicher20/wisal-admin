@@ -3,6 +3,7 @@
 import { App } from 'antd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
+import { removeDraft } from '@/lib/form-drafts';
 import { useAction } from '@/lib/hooks';
 import type { LostReason, Stage } from '@/lib/types';
 
@@ -18,13 +19,19 @@ export function useLostReasons() {
  * Changement d'étape d'une demande. `seenStage` : étape affichée au moment du geste ; si quelqu'un d'autre a déplacé la demande
  * depuis, l'API refuse, rien ne change et la demande est relue. Une API plus ancienne ne connaît pas ce champ : envoi sans lui.
  */
+/** Saisie gardée de la fenêtre de changement d'étape. */
+export const stageDraft = (leadId?: string, stage?: string) => `etape#${leadId}:${stage}`;
+
 export function useStageChange(onDone: () => void) {
   const { message } = App.useApp();
   const qc = useQueryClient();
   return useAction(({ id, ...body }: { id: string; stage: string; seenStage: string; lostReason?: string; note?: string }) => apiWithNewFields(`/api/admin/crm/leads/${id}/stage`, { body }, ['seenStage']), {
     success: 'Étape mise à jour',
     invalidate: [['leads'], ['overview']],
-    onSuccess: onDone,
+    onSuccess: (_r, v) => {
+      removeDraft(stageDraft(v.id, v.stage));
+      onDone();
+    },
     onError: (e) => {
       if (!(e instanceof ApiError) || e.code !== 'STAGE_CHANGED') return false;
       void qc.invalidateQueries({ queryKey: ['leads'] });

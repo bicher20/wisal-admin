@@ -16,6 +16,7 @@ import { TagSelect } from '@/components/tags/tag-select';
 import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useSeenBeforePublish, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 export type ContentListing = {
   id: string;
@@ -218,7 +219,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       if (problem) throw new ApiError(400, 'LISTING_INVALID', `Rien n’a été enregistré. ${problem}`);
       return api<{ id: string }>('/api/admin/content/listings', { body });
     },
-    { success: () => (hasUnconfirmedPin(`nouvelle:${rubric}`) ? 'Annonce créée en brouillon, sauf l’épingle : confirmez la position dans la fiche.' : 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.'), onSuccess: (r) => onCreated(r.id) });
+    { success: () => (hasUnconfirmedPin(`nouvelle:${rubric}`) ? 'Annonce créée en brouillon, sauf l’épingle : confirmez la position dans la fiche.' : 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.'), onSuccess: (r) => { removeDraft('creation'); onCreated(r.id); } });
   const [owner, setOwner] = useState<Owner | null>(null);
   return (
     <ProForm

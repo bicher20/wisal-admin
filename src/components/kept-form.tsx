@@ -89,10 +89,11 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       registerCapture(() => {
         if (!last.current) return [];
         const label = screenLabel();
-        const here = { id: last.current.id, values: form.getFieldsValue(true) as Record<string, unknown>, base: last.current.values as Record<string, unknown>, label };
-        return [here, ...[...drafts.current].map(([other, d]) => ({ id: other, values: d.form as Record<string, unknown>, base: d.values as Record<string, unknown>, label }))];
+        const together = Object.values(groups);
+        const here = { id: last.current.id, values: form.getFieldsValue(true) as Record<string, unknown>, base: last.current.values as Record<string, unknown>, label, together };
+        return [here, ...[...drafts.current].map(([other, d]) => ({ id: other, values: d.form as Record<string, unknown>, base: d.values as Record<string, unknown>, label, together }))];
       }),
-    [form],
+    [form, groups],
   );
   const json = values && JSON.stringify(values);
   useEffect(() => {

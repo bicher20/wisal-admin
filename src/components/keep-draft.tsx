@@ -5,7 +5,7 @@ import { Alert, Button, Form, Space, type FormInstance } from 'antd';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { at, leaves, same } from '@/lib/fields';
-import { draftsVersion, freeze, listDrafts, readDraft, registerCapture, removeDraft, removeDraftKey, screenLabel, subscribeDrafts, thaw, type StoredDraft } from '@/lib/form-drafts';
+import { draftsVersion, freeze, hasDraft, listDrafts, readDraft, registerCapture, removeDraft, removeDraftKey, screenLabel, subscribeDrafts, thaw, type StoredDraft } from '@/lib/form-drafts';
 import { fmtDateTime } from '@/lib/format';
 
 type Values = Record<string, unknown>;
@@ -45,6 +45,7 @@ function nameOf(path: string[]): string {
 
 /**
  * À placer dans un formulaire (fenêtre, création, éditeur) : garde sa saisie si la session expire et la propose au retour.
+ * Après un enregistrement réussi, appeler `removeDraft(id)` : l'offre disparaît.
  * `id` : ce que le formulaire modifie, propre à la page. `baseline` : valeurs avant saisie, quand elles arrivent après l'affichage.
  */
 export function KeepDraft({ id, label, form: given, baseline }: { id: string; label?: string; form?: FormInstance; baseline?: () => Values | null }) {
@@ -52,6 +53,7 @@ export function KeepDraft({ id, label, form: given, baseline }: { id: string; la
   const form = given ?? around;
   const first = useRef<Values>({});
   const [found, setFound] = useState(() => readDraft(id));
+  const kept = useSyncExternalStore(subscribeDrafts, () => hasDraft(id), () => false);
   const [moved, setMoved] = useState<string[]>([]);
   const before = useRef(baseline);
   useEffect(() => {
@@ -80,21 +82,27 @@ export function KeepDraft({ id, label, form: given, baseline }: { id: string; la
   };
   return (
     <>
-      {found && <DraftOffer draft={found} onTake={take} onDrop={drop} />}
+      {found && kept && <DraftOffer draft={found} onTake={take} onDrop={drop} />}
       {moved.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`${moved.map((m) => `« ${m} »`).join(', ')} a changé entre-temps`} description="Votre saisie est à l’écran : si vous enregistrez, elle remplace la version actuelle." />}
     </>
   );
 }
 
-/** Fenêtre de formulaire de ProComponents, dont la saisie survit à une session expirée. `draftId` si ni le titre ni `initialValues.id` ne désignent la fiche. */
-export function ModalForm<T = Values, U = Values>({ draftId, children, ...props }: ModalFormProps<T, U> & { draftId?: string }) {
+/** Fenêtre de formulaire de ProComponents, dont la saisie survit à une session expirée, jusqu'à un enregistrement réussi. `draftId` si ni le titre ni
+ * `initialValues.id` ne désignent la fiche, ou la liste où elle est créée. `draftLabel` si le titre nomme une personne. */
+export function ModalForm<T = Values, U = Values>({ draftId, draftLabel, children, ...props }: ModalFormProps<T, U> & { draftId?: string; draftLabel?: string }) {
   const title = typeof props.title === 'string' ? props.title : 'Formulaire';
   const record = draftId ?? (props.initialValues as { id?: string } | undefined)?.id;
   // Le titre cite souvent un nom, qui peut changer entre-temps : avec un identifiant, seul son premier mot compte (« Modifier », « Nouvelle »)
   const id = record ? `${title.split(' ')[0]}#${record}` : title;
+  const onFinish = props.onFinish && (async (v: T) => {
+    const done = await props.onFinish!(v);
+    if (done) removeDraft(id);
+    return done;
+  });
   return (
-    <ProModalForm<T, U> {...(props as ModalFormProps<T, U>)}>
-      <KeepDraft id={id} label={title} />
+    <ProModalForm<T, U> {...(props as ModalFormProps<T, U>)} onFinish={onFinish}>
+      <KeepDraft id={id} label={draftLabel ?? title} />
       {children as React.ReactNode}
     </ProModalForm>
   );

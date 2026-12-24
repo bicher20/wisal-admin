@@ -32,6 +32,7 @@ import { ChangedElsewhere, changedFields, differences, mergeChanges, NOTHING, st
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { inOrder, saved, useAction } from '@/lib/hooks';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)} %` : '—');
 
@@ -503,7 +504,10 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
     {
       success: (r) => (r === null ? NOTHING : 'Brouillon enregistré'),
       invalidate: [['automations-newsletter']],
-      onSuccess: () => setEditing(null),
+      onSuccess: () => {
+        removeDraft(`newsletter#${editing?.id}`);
+        setEditing(null);
+      },
       // Un second enregistrement garde la saisie ; la liste derrière la fenêtre montre déjà la version du collègue
       onError: (e) => {
         sending(e);

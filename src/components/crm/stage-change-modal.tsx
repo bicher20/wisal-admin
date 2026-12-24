@@ -4,6 +4,7 @@ import { Form, Input, Modal, Select } from 'antd';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
+import { stageDraft } from './use-crm';
 
 /** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », note facultative. */
 export function StageChangeModal({
@@ -40,7 +41,7 @@ export function StageChangeModal({
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
-        <KeepDraft id={`etape#${leadId}:${stage?.key}`} />
+        <KeepDraft id={stageDraft(leadId, stage?.key)} />
         {stage?.kind === 'lost' && (
           <Form.Item name="lostReason" label="Motif" rules={[{ required: true, message: 'Choisissez un motif.' }]}>
             <Select options={lostReasons.filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} placeholder="Motif de perte" />

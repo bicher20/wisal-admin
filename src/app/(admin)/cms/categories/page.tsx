@@ -58,6 +58,7 @@ function TermModal({ scheme, tree, icons, initial, parentId, trigger }: { scheme
   const roots = tree.filter((t) => !t.parentId && t.status === 'active');
   return (
     <ModalForm<TermForm>
+      draftId={initial?.id ?? `${scheme.key}:${parentId ?? ''}`}
       form={form}
       // Formulaire vide à chaque nouvelle création (sinon la saisie précédente réapparaît)
       onOpenChange={(open) => open && !initial && form.resetFields()}

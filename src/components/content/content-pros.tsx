@@ -12,6 +12,7 @@ import { saved, useAction } from '@/lib/hooks';
 import { env } from '@/lib/env';
 import { ExportButton, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 type Meta = { designServices: Record<string, string>; buildTrades: Record<string, string>; priceUnits: Record<string, string> };
 type Pro = {
@@ -111,7 +112,7 @@ function toData(v: Record<string, unknown>, forUpdate: boolean) {
 }
 
 function ProCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/pros', { body }), { success: 'Fiche créée en brouillon : ajoutez des photos puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
+  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/pros', { body }), { success: 'Fiche créée en brouillon : ajoutez des photos puis publiez-la.', onSuccess: (r) => { removeDraft('creation'); onCreated(r.id); } });
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [q, setQ] = useState('');
   const orgs = useQuery({ queryKey: ['pro-orgs', q], enabled: mode === 'existing', queryFn: () => api<{ items: { id: string; name: string; type: string; city: string | null }[] }>('/api/admin/content/organizations', { query: { q: q || undefined, limit: 50 } }) });

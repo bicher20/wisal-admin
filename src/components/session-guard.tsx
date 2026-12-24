@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Spin } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { hardRedirect } from '@/lib/navigation';
-import { clearDrafts, storeDrafts } from '@/lib/form-drafts';
+import { clearDrafts, keepDraftsOf, storeDrafts } from '@/lib/form-drafts';
 import { currentUrl, forgetAccount, SESSION_ACCOUNT_KEY, SESSION_EXPIRED, setLeaveHandler, type Me } from '@/lib/session';
 import { onSessionEnded } from '@/lib/session-refresh';
 
@@ -48,8 +48,20 @@ export function SessionGuard({ children }: { children: React.ReactNode }) {
       clearDrafts();
       leave(currentUrl());
     });
+    /** Personne à l'écran (page de connexion) : des saisies peuvent y attendre leur auteur, et lui seul. */
+    const waiting = (current: string | null) => {
+      if (current === SESSION_EXPIRED) return;
+      if (current) keepDraftsOf(current);
+      else clearDrafts();
+    };
+    try {
+      if (!shown) waiting(localStorage.getItem(SESSION_ACCOUNT_KEY));
+    } catch {
+      // stockage refusé : rien n'y est gardé
+    }
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== SESSION_ACCOUNT_KEY || !shown || e.newValue === shown) return;
+      if (e.key !== SESSION_ACCOUNT_KEY || e.newValue === shown) return;
+      if (!shown) return waiting(e.newValue);
       if (e.newValue === SESSION_EXPIRED) storeDrafts();
       else clearDrafts();
       leave(e.newValue && e.newValue !== SESSION_EXPIRED ? currentUrl() : loginUrl());

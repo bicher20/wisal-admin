@@ -22,7 +22,7 @@ function CategoryForm({ initial, parentId, trigger }: { initial?: SupplyCategory
   );
   return (
     <ModalForm<F>
-      draftId={initial?.id}
+      draftId={initial?.id ?? `sous:${parentId ?? ''}`}
       title={initial ? `Modifier « ${initial.name} »` : 'Nouvelle catégorie'}
       trigger={trigger}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

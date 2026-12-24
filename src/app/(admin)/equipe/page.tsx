@@ -64,6 +64,7 @@ function AccessForm({ member, roles }: { member: Staff; roles: Role[] }) {
       draftId={member.id}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={`Droits de ${fullName(member)}`}
+      draftLabel="Droits d’un membre de l’équipe"
       trigger={<a>Droits</a>}
       onOpenChange={edit.onOpenChange}
       modalProps={{ destroyOnHidden: true }}
