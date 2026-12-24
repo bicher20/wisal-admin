@@ -131,6 +131,21 @@ describe('heures ouvrées : jour fermé par un collègue pendant que j’en chan
   });
 });
 
+describe('même valeur saisie des deux côtés, et autre chose changé par le collègue (F8)', { timeout: 120_000 }, () => {
+  it('aucune modification à enregistrer, sans parler de conflit ; sa version s’affiche', async () => {
+    etat.donnees = { [REGLAGES]: reglages() };
+    afficher(await PARAMETRES());
+    await cliquer('Crédits');
+    await pret('credits_welcome');
+    saisir('credits_welcome', '8');
+    Object.assign(base(), { 'credits.welcome': 8, 'credits.referral.sponsor': 9 });
+    enregistrer('credits_welcome');
+    expect(await screen.findByText('Aucune modification à enregistrer', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois()).toEqual([]);
+    await waitFor(() => expect((document.getElementById('credits_sponsor') as HTMLInputElement).value).toBe('9'), { timeout: 20_000 });
+  });
+});
+
 type Fenetre = { chemin: string; doc: () => Doc; rendre: () => Promise<ReactNode>; ouvrir: () => Promise<unknown>; id: string; valeur: string; libelle: string; autre: (d: Doc) => void; meme: (d: Doc) => void; envoi: [string, string, unknown] };
 const un = (x: Doc) => ({ items: [x] });
 const premier = (d: Doc) => (d.items as Doc[])[0]!;

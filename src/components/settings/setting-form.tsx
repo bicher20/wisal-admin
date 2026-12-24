@@ -49,9 +49,9 @@ export function SettingForm({ name, s, toForm, toEntries, success = 'Paramètres
       const changed = Object.entries(toEntries(merged, now)).filter(([key, value]) => !same(value, before[key]));
       if (!changed.length) {
         // Jour fermé par un collègue pendant que j'en change l'heure : ma saisie ne compte plus, ce n'est pas « rien à enregistrer »
-        const mine = toEntries(typed, s);
-        if (same(mine, toEntries(toForm(s), s)) || same(mine, before)) return null;
         qc.setQueryData(['settings'], now);
+        // Même valeur saisie des deux côtés, ou saisie sans portée : rien à enregistrer
+        if (same(merged, toForm(now)) || same(toEntries(typed, s), toEntries(toForm(s), s))) return null;
         throw new ApiError(409, 'CHANGED_ELSEWHERE', 'Rien n’a été enregistré : quelqu’un d’autre a modifié ce réglage depuis l’ouverture, et votre changement n’a plus d’effet. Sa version est maintenant affichée.');
       }
       await inOrder(changed.map(([key, value]) => () => api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } })));
