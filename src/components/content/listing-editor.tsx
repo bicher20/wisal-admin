@@ -13,7 +13,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
-import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
+import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useSeenBeforePublish, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 export type ContentListing = {
@@ -298,7 +298,11 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const seen = useSeenBeforePublish(['content-listing', l.id], l, `/api/admin/content/listings/${l.id}`);
+  const act = useAction(async (v: { action: string; reason?: string }) => {
+    if (v.action === 'publish') await seen();
+    return api(`/api/admin/content/listings/${l.id}/status`, { body: v });
+  }, { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/listings/${l.id}/restore`, { body: {} }), { success: 'Annonce restaurée', onSuccess: onChange });
   const i = l.impact;

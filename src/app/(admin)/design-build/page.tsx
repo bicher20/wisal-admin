@@ -9,7 +9,7 @@ import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
-import { differences } from '@/lib/changes';
+import { differences, refuseUnseen, stillThere } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -424,7 +424,10 @@ type InspForm = { rubric: Rubric; title: string; description?: string; tags?: st
 
 function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; trigger: React.ReactElement; onDone: () => void }) {
   const save = useAction(
-    (v: InspForm) => {
+    async (v: InspForm) => {
+      if (initial && v.status === 'published' && initial.status !== 'published') {
+        refuseUnseen(initial, stillThere((await api<{ items: Inspiration[] }>('/api/admin/designbuild/inspirations')).items, initial.id), { rubric: 'Rubrique', title: 'Titre', description: 'Description', tags: 'Tags', image: 'Photo', profileId: 'Professionnel' });
+      }
       const body = { rubric: v.rubric, title: v.title, description: v.description ?? '', tags: v.tags ?? [], position: v.position ?? 0 };
       return initial ? api(`/api/admin/designbuild/inspirations/${initial.id}`, { method: 'PATCH', body: { ...body, status: v.status ?? initial.status } }) : api('/api/admin/designbuild/inspirations', { body });
     },

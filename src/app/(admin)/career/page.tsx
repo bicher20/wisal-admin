@@ -9,7 +9,7 @@ import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/conte
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
 import { api, ApiError } from '@/lib/api';
-import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
+import { ChangedElsewhere, mergeChanges, refuseUnseen, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { allowedTabs } from '@/lib/permissions';
@@ -48,6 +48,7 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
   const update = async (id: string, seen: object, v: EventForm) => {
     const now = stillThere((await api<{ items: CampusEvent[] }>('/api/admin/campus/events')).items, id);
     const diff = mergeChanges<Record<string, unknown>>(seen as Record<string, unknown>, fields(now), clean(v, true), LABELS);
+    if (diff?.changes.status === 'published') refuseUnseen(seen, fields(now), LABELS);
     return diff && api(`/api/admin/campus/events/${id}`, { method: 'PATCH', body: diff.changes });
   };
   const save = useAction((v: EventForm) => (initial && opened ? update(initial.id, opened, v) : api('/api/admin/campus/events', { body: clean(v, false) })), {

@@ -84,3 +84,12 @@ export function useWholeEdit<T extends object>(initial: T | undefined, labels: P
 
 /** Noms des champs qui diffèrent entre la version affichée et celle relue juste avant de publier. */
 export const differences = (shown: object, now: object, labels: Record<string, string>): string[] => Object.keys(labels).filter((k) => !sameField(at(shown, [k]), at(now, [k]))).map((k) => labels[k]!);
+
+/**
+ * Publier depuis une fenêtre : la fiche relue doit être celle ouverte. Sinon le texte d'un collègue, jamais vu, partirait en ligne
+ * avec le statut. La fenêtre est à rouvrir (CHANGED_ELSEWHERE : la liste derrière est relue à sa fermeture).
+ */
+export function refuseUnseen(opened: object, now: object, labels: Record<string, string>): void {
+  const names = differences(opened, now, labels);
+  if (names.length) throw new ApiError(409, 'CHANGED_ELSEWHERE', `Rien n’a été publié : quelqu’un d’autre a modifié ${names.map((l) => `« ${l} »`).join(', ')} depuis l’ouverture. Fermez cette fenêtre puis rouvrez-la pour relire avant de publier.`);
+}

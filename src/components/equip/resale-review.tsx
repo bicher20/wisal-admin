@@ -90,7 +90,7 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
       ) : missing && catalog ? (
         <Alert type="warning" showIcon title="Revente introuvable" description="Elle a été supprimée ou retirée entre-temps. Fermez cette fiche et actualisez la liste." />
       ) : missing ? (
-        <Alert type="warning" showIcon title="Description, caractéristiques et photos non affichées" description="Votre rôle ne permet pas encore de les voir : cette fiche ne montre donc pas tout. Une personne qui gère aussi le catalogue peut la vérifier en entier et la publier. Vous pouvez la refuser." />
+        <Alert type="warning" showIcon title="Description, caractéristiques et photos introuvables" description="Cette revente a peut-être été retirée par son vendeur, ou alors votre rôle ne permet pas encore d’en voir le détail. Actualisez la liste : si elle y est toujours, une personne qui gère aussi le catalogue peut la vérifier en entier et la publier. Vous pouvez la refuser." />
       ) : q.error ? (
         <Alert type="error" showIcon title="Fiche non chargée" description={errorMessage(q.error)} action={<Button size="small" onClick={() => void q.refetch()}>Réessayer</Button>} />
       ) : (

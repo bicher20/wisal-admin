@@ -5,7 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Drawer, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
-import { api, explain } from '@/lib/api';
+import { api, ApiError, explain } from '@/lib/api';
+import { same } from '@/lib/fields';
 import { NOTHING } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
 import { History } from './shared';
@@ -35,6 +36,11 @@ export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () =
     async (onto: OntoFresh) => {
       const now = await api<LabProfile>(`/api/lab/my-labs/${orgId}/profile`);
       const v = onto(labInitial(now.profile), () => qc.setQueryData(['lab-profile', orgId], now));
+      // Mise en ligne : ce qu'un collègue a changé depuis l'affichage est montré avant d'être publié
+      if (v?.published && !now.profile?.published && res.data && !same(labInitial(now.profile), labInitial(res.data.profile))) {
+        qc.setQueryData(['lab-profile', orgId], now);
+        throw new ApiError(409, 'CHANGED_SINCE', 'Rien n’a été publié : cette fiche a changé depuis son affichage. La nouvelle version est maintenant à l’écran, votre saisie est gardée : relisez, puis enregistrez.');
+      }
       return v && api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body: { ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null } });
     },
     { success: (r) => (r === null ? NOTHING : 'Fiche du laboratoire enregistrée'), onSuccess: refresh },

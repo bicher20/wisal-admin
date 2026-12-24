@@ -10,7 +10,7 @@ import { api, explain } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { env } from '@/lib/env';
-import { ExportButton, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, useTrashDays } from './shared';
+import { ExportButton, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
 
 type Meta = { designServices: Record<string, string>; buildTrades: Record<string, string>; priceUnits: Record<string, string> };
 type Pro = {
@@ -216,7 +216,11 @@ function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/pros/${p.id}/status`, { body: v }), { success: (r) => `Statut : ${PRO_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const seen = useSeenBeforePublish(['content-pro', p.id], p, `/api/admin/content/pros/${p.id}`);
+  const act = useAction(async (v: { action: string; reason?: string }) => {
+    if (v.action === 'publish') await seen();
+    return api(`/api/admin/content/pros/${p.id}/status`, { body: v });
+  }, { success: (r) => `Statut : ${PRO_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/pros/${p.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Fiche mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/pros/${p.id}/restore`, { body: {} }), { success: 'Fiche restaurée', onSuccess: onChange });
   const publicUrl = `${env.NEXT_PUBLIC_SITE_URL}/${p.rubrics[0]}/pro/${p.slug}`;
@@ -351,6 +355,8 @@ export function ContentPros() {
   const [rubric, setRubric] = useState<string | undefined>();
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
+  /** Lignes cochées, telles qu'affichées : relues avant de publier. */
+  const [rows, setRows] = useState<Pro[]>([]);
   const [open, setOpen] = useState<string | 'new' | null>(null);
   const filters = { status, rubric, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
@@ -360,7 +366,7 @@ export function ContentPros() {
         <Space wrap style={{ marginBottom: 12 }} data-testid="bulk-bar">
           <Typography.Text strong>{selected.length} sélectionnée(s)</Typography.Text>
           {(view === 'only' ? (['restore'] as const) : (['publish', 'unpublish', 'trash'] as const)).map((a) => (
-            <Button key={a} size="small" danger={a === 'trash'} onClick={() => bulk({ title: `${BULK_LABEL[a]} ${selected.length} fiche(s) ?`, okText: BULK_LABEL[a], danger: a === 'trash', path: '/api/admin/content/pros/bulk', body: () => ({ ids: selected, action: a }), onDone: () => { setSelected([]); reload(); } })} data-testid={`bulk-${a}`}>
+            <Button key={a} size="small" danger={a === 'trash'} onClick={() => bulk({ title: `${BULK_LABEL[a]} ${selected.length} fiche(s) ?`, okText: BULK_LABEL[a], danger: a === 'trash', check: a === 'publish' ? () => rowsSeen(rows, '/api/admin/content/pros') : undefined, path: '/api/admin/content/pros/bulk', body: () => ({ ids: selected, action: a }), onDone: () => { setSelected([]); reload(); } })} data-testid={`bulk-${a}`}>
               {BULK_LABEL[a]}
             </Button>
           ))}
@@ -376,7 +382,7 @@ export function ContentPros() {
         headerTitle="Fiches des professionnels"
         options={{ reload: true, density: false, setting: false }}
         params={filters}
-        rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+        rowSelection={{ selectedRowKeys: selected, onChange: (k, r) => { setSelected(k as string[]); setRows(r.filter(Boolean)); } }}
         tableAlertRender={false}
         toolBarRender={() => [
           <Segmented key="v" value={view} onChange={(v) => { setView(v as typeof view); setSelected([]); }} options={[{ value: 'exclude', label: 'Fiches' }, { value: 'only', label: 'Corbeille' }]} />,

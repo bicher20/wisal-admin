@@ -11,7 +11,7 @@ import { publicUrl } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
-import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, useTrashDays } from './shared';
+import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
@@ -245,7 +245,11 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const seen = useSeenBeforePublish(['content-course', c.id], c, `/api/admin/content/courses/${c.id}`);
+  const act = useAction(async (v: { action: string; reason?: string }) => {
+    if (v.action === 'publish') await seen();
+    return api(`/api/admin/content/courses/${c.id}/status`, { body: v });
+  }, { success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/courses/${c.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Formation mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/courses/${c.id}/restore`, { body: {} }), { success: 'Formation restaurée', onSuccess: onChange });
   if (c.trash)
@@ -375,6 +379,8 @@ export function ContentCourses() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  /** Lignes cochées, telles qu'affichées : relues avant de publier. */
+  const [rows, setRows] = useState<CourseRow[]>([]);
   const filters = { status, format, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
   const bulk = (action: 'publish' | 'unpublish' | 'archive' | 'trash' | 'restore', label: string) =>
@@ -382,6 +388,7 @@ export function ContentCourses() {
       title: `${label} ${selected.length} formation(s) ?`,
       okText: label,
       danger: action === 'trash',
+      check: action === 'publish' ? () => rowsSeen(rows, '/api/admin/content/courses') : undefined,
       path: '/api/admin/content/courses/bulk',
       body: () => ({ ids: selected, action }),
       onDone: () => {
@@ -420,7 +427,7 @@ export function ContentCourses() {
         headerTitle="Toutes les formations"
         options={{ reload: true, density: false, setting: false }}
         params={filters}
-        rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+        rowSelection={{ selectedRowKeys: selected, onChange: (k, r) => { setSelected(k as string[]); setRows(r.filter(Boolean)); } }}
         tableAlertRender={false}
         toolBarRender={() => [
           <Segmented key="v" value={view} onChange={(v) => { setView(v as typeof view); setSelected([]); }} options={[{ value: 'exclude', label: 'Formations' }, { value: 'only', label: 'Corbeille' }]} />,

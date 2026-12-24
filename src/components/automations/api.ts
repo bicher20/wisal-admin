@@ -70,7 +70,7 @@ export type RuleDetail = Rule & {
 
 export type RulePreview = { email: { subject: string; html: string; text: string; priority: string; audience: string } | null; bell: { title: string; body: string } | null };
 
-export type NewsletterDraft = { id: string; period: string; subject: string; body: string; status: 'draft' | 'approved' | 'sent' | 'discarded'; approvedAt: string | null; sentAt: string | null; recipients: number; createdAt: string };
+export type NewsletterDraft = { id: string; period: string; subject: string; body: string; status: 'draft' | 'approved' | 'sent' | 'discarded'; /** Envoi commencé, pas fini : plus rien ne se change (absent d'une API plus ancienne). */ sending?: boolean; approvedAt: string | null; sentAt: string | null; recipients: number; createdAt: string };
 
 export type BackupStatus = { configured: false } | { configured: true; lastSuccessAt: string | null; ageHours: number | null; error?: string };
 

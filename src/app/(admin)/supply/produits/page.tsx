@@ -20,7 +20,7 @@ import { useRef, useState } from 'react';
 import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, variantChanges, variantInitial, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
-import { changedFields, NOTHING } from '@/lib/changes';
+import { changedFields, NOTHING, refuseUnseen } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -157,9 +157,14 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
   const update = useAction(
     async (v: ProductForm) => {
       const changes = opened ? changedFields(productBody(productInitial(opened)), productBody(v)) : productBody(v);
+      if (opened && changes.status === 'active') {
+        // Mise en vente : fiche, prix et photos doivent être ceux affichés ; le stock bouge sans cesse et ne compte pas
+        const shown = (x: Product) => ({ ...x, variants: x.variants.map((y) => ({ ...y, stock: 0 })) });
+        refuseUnseen(shown(opened), shown(await api<Product>(`/api/admin/supply/products/${id}`)), { name: 'Nom', brand: 'Marque', description: 'Description', categoryId: 'Catégorie', vatRateBp: 'TVA', variants: 'Variantes et prix', images: 'Photos' });
+      }
       return Object.keys(changes).length ? api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: changes }) : null;
     },
-    { success: (r) => (r === null ? NOTHING : 'Produit enregistré'), onSuccess: refresh },
+    { success: (r) => (r === null ? NOTHING : 'Produit enregistré'), onSuccess: refresh, onError: (e) => void (e instanceof ApiError && e.code === 'CHANGED_ELSEWHERE' && refresh()) },
   );
   const trashDays = useTrashDays();
   const remove = useAction((reason?: string) => api<{ orders?: number }>(`/api/admin/supply/products/${id}`, { method: 'DELETE', body: reason ? { reason } : {} }), { success: `Produit mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: () => { onChanged(); onClose(); } });

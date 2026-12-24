@@ -9,7 +9,7 @@ import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { hasUnconfirmedPin } from '@/components/geo/location-picker';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
-import { SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashDays } from './shared';
+import { rowsSeen, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashDays } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 const STATUSES = ['draft', 'pending_review', 'published', 'rejected', 'expired', 'archived'] as const;
@@ -47,6 +47,8 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
     });
   };
   const [selected, setSelected] = useState<string[]>([]);
+  /** Lignes cochées, telles qu'affichées : relues avant de publier. */
+  const [rows, setRows] = useState<ContentListing[]>([]);
   const trashDays = useTrashDays();
   const filters = { rubric, status, transaction, category, experienceLevel: level, q: q || undefined, trash: view };
   const reload = () => ref.current?.reload();
@@ -57,6 +59,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
       content: action === 'trash' ? `Retirées du site, restaurables pendant ${trashDuration(trashDays)} depuis la corbeille.` : action === 'publish' ? 'Les annonces sans photo (Immobilier, Cession) ne seront pas publiées.' : undefined,
       okText: BULK_LABEL[action],
       danger: action === 'trash',
+      check: action === 'publish' ? () => rowsSeen(rows, '/api/admin/content/listings') : undefined,
       path: '/api/admin/content/listings/bulk',
       body: () => ({ ids: selected, action }),
       onDone: () => {
@@ -81,7 +84,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
         headerTitle={title ?? `Annonces ${spec.label}`}
         options={{ reload: true, density: false, setting: false }}
         params={filters}
-        rowSelection={{ selectedRowKeys: selected, onChange: (k) => setSelected(k as string[]) }}
+        rowSelection={{ selectedRowKeys: selected, onChange: (k, r) => { setSelected(k as string[]); setRows(r.filter(Boolean)); } }}
         tableAlertRender={false}
         toolBarRender={() => [
           <Segmented
