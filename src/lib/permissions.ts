@@ -50,8 +50,12 @@ export const SECTION_PERMISSIONS: [prefix: string, any: string[]][] = [
   ['/donnees-exemple', ['can_manage_users']],
 ];
 
+/** Fiche d'une demande (et son lien dans les notifications) : ouverte aussi au membre à qui elle est confiée ; l'API refuse les autres. */
+const LEAD_PAGE = /^\/crm\/(leads\/)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** Relations exigées par une URL (préfixe le plus long), ou null si la section est ouverte à toute l'équipe. */
 export function requiredFor(pathname: string): string[] | null {
+  if (LEAD_PAGE.test(pathname)) return null;
   let best: [string, string[]] | null = null;
   for (const [prefix, rels] of SECTION_PERMISSIONS) {
     if ((pathname === prefix || pathname.startsWith(prefix + '/')) && (!best || prefix.length > best[0].length)) best = [prefix, rels];
