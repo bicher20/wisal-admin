@@ -1,5 +1,4 @@
 import { env } from './env';
-import { announceReplay } from './doubt';
 import { acceptsKeys, fetchWithSession, resetCsrf } from './session-refresh';
 
 export { resetCsrf } from './session-refresh';
@@ -14,6 +13,16 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = 'ApiError';
+  }
+}
+
+/**
+ * Réponse rejouée par l'API (même clé d'envoi) : l'écriture avait déjà été faite, rien n'a été ajouté cette fois. Levée par l'appel
+ * lui-même, corps vide compris, pour ne jamais passer pour un nouvel envoi ; `body` : la première réponse. `useAction` la traite.
+ */
+export class AlreadyDone extends ApiError {
+  constructor(public readonly body: unknown) {
+    super(200, 'ALREADY_DONE', 'Déjà enregistré : votre premier envoi avait bien été pris en compte, rien n’a été ajouté cette fois.');
   }
 }
 
@@ -161,13 +170,12 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
 export async function api<T>(path: string, init: Parameters<typeof apiResponse>[1] = {}): Promise<T> {
   const res = await apiResponse(path, init);
   const replayed = res.headers.get('Idempotent-Replayed') === 'true';
-  return parse<T>(res).then((body) => {
-    if (replayed) announceReplay(body);
-    return body;
-  }).catch((e: unknown) => {
+  const body = await parse<T>(res).catch((e: unknown) => {
     if (e instanceof ApiError) throw e;
     throw (init.method ?? (init.body !== undefined || init.form ? 'POST' : 'GET')) === 'GET' ? notSent() : noAnswer();
   });
+  if (replayed) throw new AlreadyDone(body);
+  return body;
 }
 
 /** Message lisible pour l'utilisateur à partir de n'importe quelle erreur. */

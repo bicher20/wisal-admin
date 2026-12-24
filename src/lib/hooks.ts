@@ -2,9 +2,9 @@
 
 import { App } from 'antd';
 import { useRef } from 'react';
-import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { ApiError, explain } from './api';
-import { announceDoubt, onReplay } from './doubt';
+import { useMutation, useQueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query';
+import { AlreadyDone, ApiError, explain } from './api';
+import { announceDoubt } from './doubt';
 
 /**
  * Ce qui rend deux écritures identiques : leurs valeurs. `form` : saisie d'un formulaire (`edit()`, qui porte sa signature).
@@ -28,22 +28,8 @@ function signatureOf(v: unknown): { key: string | null; form: boolean } {
   }
 }
 
-export const REPLAYED = 'Déjà enregistré : votre premier envoi avait bien été pris en compte, rien n’a été ajouté cette fois.';
-/** Actions en cours dans l'onglet : seule en cours, une réponse rejouée est forcément la sienne. */
-let active = 0;
-/** Exécute l'action et dit si l'API a rejoué sa première réponse au lieu d'écrire. */
-async function withReplay<T>(run: () => Promise<T>): Promise<{ result: T; replayed: boolean }> {
-  active++;
-  const seen: { body: unknown; alone: boolean }[] = [];
-  const off = onReplay((body) => void seen.push({ body, alone: active === 1 }));
-  try {
-    const result = await run();
-    return { result, replayed: seen.some((s) => s.alone || (typeof s.body === 'object' && s.body !== null && s.body === result)) };
-  } finally {
-    off();
-    active--;
-  }
-}
+/** Résultat d'une action, et s'il s'agit de la première réponse rejouée par l'API au lieu d'une nouvelle écriture. */
+type Outcome<T> = { result: T; replayed: boolean };
 
 /**
  * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
@@ -53,22 +39,23 @@ async function withReplay<T>(run: () => Promise<T>): Promise<{ result: T; replay
  */
 export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void } = {}) {
   const running = useRef(new Map<string, Promise<TRes>>());
-  /** Envois auxquels l'API a répondu par sa première réponse. */
-  const replays = useRef(new Set<TVars>());
   const { message } = App.useApp();
   const qc = useQueryClient();
   const action = useMutation({
-    mutationFn: async (v: TVars) => {
-      const { result, replayed } = await withReplay(() => fn(v));
-      if (replayed) replays.current.add(v);
-      return result;
-    },
+    mutationFn: (v: TVars): Promise<Outcome<TRes>> =>
+      fn(v).then(
+        (result) => ({ result, replayed: false }),
+        (e: unknown) => {
+          if (e instanceof AlreadyDone) return { result: e.body as TRes, replayed: true };
+          throw e;
+        },
+      ),
     // Hors ligne : échoue tout de suite, au lieu de partir seul plus tard
     networkMode: 'always',
-    onSuccess: (r, v) => {
-      if (replays.current.delete(v)) {
+    onSuccess: ({ result: r, replayed }, v) => {
+      if (replayed) {
         // La première réponse peut être dépassée (solde) : l'écran se relit, et rien n'est annoncé comme ajouté
-        void message.info(REPLAYED, 10);
+        void message.info(new AlreadyDone(r).message, 10);
         void qc.invalidateQueries();
         announceDoubt();
       } else if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
@@ -95,13 +82,13 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       void message.info('Enregistrement en cours : votre dernière saisie n’est pas encore envoyée. Enregistrez de nouveau dans un instant.');
       return Promise.reject(new ApiError(409, 'BUSY', 'Enregistrement en cours.'));
     }
-    const sent = action.mutateAsync(v);
+    const sent = action.mutateAsync(v).then((o) => o.result);
     if (key === null) return sent;
     const done = sent.finally(() => running.current.delete(key));
     running.current.set(key, done);
     return done;
   };
-  return { ...action, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as typeof action;
+  return { ...action, data: action.data?.result, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as unknown as UseMutationResult<TRes, Error, TVars>;
 }
 
 /** Donnée indispensable à un envoi : sans elle, rien ne part (un formulaire vide effacerait le contenu enregistré). */
@@ -118,6 +105,7 @@ export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> 
     try {
       await step();
     } catch (e) {
+      if (e instanceof AlreadyDone) continue;
       if (!done) throw e;
       const doubt = isDoubt(e);
       throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s)${doubt ? '. Pour la suivante : ' : ', les suivantes non. '}${explain(e)}`, doubt ? { doubt } : undefined);
@@ -130,6 +118,7 @@ export async function thenStep<T>(savedText: string, step: () => Promise<T>): Pr
   try {
     return await step();
   } catch (e) {
+    if (e instanceof AlreadyDone) return e.body as T;
     if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw new ApiError(e.status, e.code, `${savedText} ${e.message}`, { ...(e.details as object | undefined), saved: true });
     throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${isDoubt(e) ? savedText.replace(' non ', ' peut-être non ') : savedText} ${explain(e)}`, isDoubt(e) ? { doubt: true } : undefined);
   }

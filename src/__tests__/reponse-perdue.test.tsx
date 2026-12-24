@@ -198,6 +198,46 @@ describe('écran relu', { timeout: 90_000 }, () => {
     expect(await screen.findByText('Nouveau solde : 25', {}, { timeout: 20_000 })).toBeTruthy();
     expect(new Set(cles()).size).toBe(2);
   });
+  it('Q2 : deux actions au même instant, corps vide et réponse transformée : seule la rejouée est dite « déjà enregistrée »', async () => {
+    const { useAction } = await import('@/lib/hooks');
+    let lache: () => void = () => undefined;
+    function Ecran() {
+      const lente = useAction(() => api('/api/lent', { body: {} }), { success: 'Lente faite' });
+      const vide = useAction(() => api('/api/vide', { method: 'POST' }), { success: 'Invitation renvoyée' });
+      const transforme = useAction(() => api<{ id: string }>('/api/transforme', { body: {} }).then((r) => ({ ...r, plus: 1 })), { success: 'Créée' });
+      return <><button onClick={() => lente.mutate(undefined)}>Lente</button><button onClick={() => vide.mutate(undefined)}>Vide</button><button onClick={() => transforme.mutate(undefined)}>Transforme</button></>;
+    }
+    s.ecriture = () => {
+      const { path } = s.envois.at(-1)!;
+      if (path === '/api/lent') return new Promise((ok) => (lache = () => ok(new Response('{}', { status: 200 }))));
+      return new Response(path === '/api/vide' ? null : '{"id":"1"}', { status: path === '/api/vide' ? 204 : 200, headers: { 'Idempotent-Replayed': 'true' } });
+    };
+    montrer(<Ecran />);
+    fireEvent.click(await screen.findByText('Lente'));
+    await waitFor(() => expect(s.envois.some((e) => e.path === '/api/lent')).toBe(true));
+    fireEvent.click(screen.getByText('Vide'));
+    fireEvent.click(screen.getByText('Transforme'));
+    await waitFor(() => expect(screen.getAllByText(/Déjà enregistré/)).toHaveLength(2), { timeout: 20_000 });
+    expect(screen.queryByText('Invitation renvoyée')).toBeNull();
+    expect(screen.queryByText('Créée')).toBeNull();
+    lache();
+    expect(await screen.findByText('Lente faite', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(screen.getAllByText(/Déjà enregistré/)).toHaveLength(2);
+  });
+  it('Q2 : réponse rejouée : la fenêtre se ferme comme après un enregistrement', async () => {
+    const { saved, useAction } = await import('@/lib/hooks');
+    const fait = vi.fn();
+    let fini: Promise<boolean> | undefined;
+    function Ecran() {
+      const a = useAction(() => api('/api/x', { method: 'POST' }), { onSuccess: fait });
+      return <button onClick={() => (fini = saved(a.mutateAsync(undefined)))}>Agir</button>;
+    }
+    s.ecriture = () => new Response(null, { status: 204, headers: { 'Idempotent-Replayed': 'true' } });
+    montrer(<Ecran />);
+    fireEvent.click(await screen.findByText('Agir'));
+    expect(await fini).toBe(true);
+    expect(fait).toHaveBeenCalledTimes(1);
+  });
   it('crédits : relecture impossible aussi : solde inconnu, jamais l’ancien', async () => {
     let coupe = false;
     s.lecture = (p) => (coupe ? coupure : json(200, p === CREDITS ? { balance: 5, history: [] } : {}));
