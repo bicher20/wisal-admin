@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { afficher, installerNavigateur } from './aide/ecran';
@@ -113,6 +113,20 @@ describe('chaque réglage : le travail d’un collègue reste, le même champ es
     collegue(r.cle, r.sien);
     enregistrer(r.id);
     await refusNomme(r.libelle);
+    expect(envois()).toEqual([]);
+  });
+});
+
+describe('heures ouvrées : jour fermé par un collègue pendant que j’en change l’heure (E18)', { timeout: 120_000 }, () => {
+  it('conflit dit, au lieu de « Aucune modification »', async () => {
+    etat.donnees = { [REGLAGES]: reglages() };
+    afficher(await PARAMETRES());
+    await cliquer('CRM et délais');
+    await pret('heures_from_1');
+    saisir('heures_from_1', '8');
+    collegue('leads.businessHours', { days: { 2: [9, 18] } });
+    enregistrer('heures_from_1');
+    expect(await screen.findByText(/votre changement n’a plus d’effet/, {}, { timeout: 20_000 })).toBeTruthy();
     expect(envois()).toEqual([]);
   });
 });

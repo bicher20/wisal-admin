@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Form } from 'antd';
 import { useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
 import { same } from '@/lib/fields';
 import { inOrder, loaded, useAction } from '@/lib/hooks';
@@ -39,7 +39,7 @@ export function SettingForm({ name, s, toForm, toEntries, success = 'Paramètres
   const [first] = useState(values);
   const kept = useKeptForm(form, name, values, labels);
   const save = useAction(
-    async (onto: OntoFresh) => {
+    async ({ onto, typed }: { onto: OntoFresh; typed: Values }) => {
       const now = await api<Settings>('/api/admin/settings');
       // Réglage absent de la réponse : rien ne part, des valeurs vides écraseraient les siennes
       for (const key of Object.keys(toEntries(values, s))) loaded(now[key]);
@@ -47,7 +47,13 @@ export function SettingForm({ name, s, toForm, toEntries, success = 'Paramètres
       if (!merged) return null;
       const before = toEntries(toForm(now), now);
       const changed = Object.entries(toEntries(merged, now)).filter(([key, value]) => !same(value, before[key]));
-      if (!changed.length) return null;
+      if (!changed.length) {
+        // Jour fermé par un collègue pendant que j'en change l'heure : ma saisie ne compte plus, ce n'est pas « rien à enregistrer »
+        const mine = toEntries(typed, s);
+        if (same(mine, toEntries(toForm(s), s)) || same(mine, before)) return null;
+        qc.setQueryData(['settings'], now);
+        throw new ApiError(409, 'CHANGED_ELSEWHERE', 'Rien n’a été enregistré : quelqu’un d’autre a modifié ce réglage depuis l’ouverture, et votre changement n’a plus d’effet. Sa version est maintenant affichée.');
+      }
       await inOrder(changed.map(([key, value]) => () => api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } })));
       return changed.length;
     },
@@ -56,7 +62,7 @@ export function SettingForm({ name, s, toForm, toEntries, success = 'Paramètres
   return (
     <>
       {kept.notice()}
-      <ProForm {...rest} form={form} name={name} initialValues={first} submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }} onFinish={() => kept.save(save.mutateAsync(kept.edit()))}>
+      <ProForm {...rest} form={form} name={name} initialValues={first} submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }} onFinish={() => kept.save(save.mutateAsync({ onto: kept.edit(), typed: form.getFieldsValue(true) as Values }))}>
         {children}
       </ProForm>
     </>
