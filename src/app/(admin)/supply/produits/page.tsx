@@ -84,7 +84,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
       </ProFormGroup>
       <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 4, maxLength: 20000 }} />
       <ProFormGroup>
-        <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        <ProFormSelect name="status" allowClear={false} label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
         <ProFormSwitch name="featured" label="Mis en avant" />
         <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
       </ProFormGroup>
@@ -208,7 +208,7 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
               </ProFormGroup>
               <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 6, maxLength: 20000 }} />
               <ProFormGroup>
-                <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+                <ProFormSelect name="status" allowClear={false} label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
                 <ProFormSwitch name="featured" label="Mis en avant" />
                 <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
               </ProFormGroup>

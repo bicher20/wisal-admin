@@ -47,6 +47,9 @@ jobs:
     # Runner auto-hébergé (wisal-deploy : scripts/installer-runner-github.sh) si la variable de dépôt RUNNER vaut « self-hosted » ;
     # sinon machines GitHub. Une PR venant d'un fork ne tourne jamais sur le serveur.
     runs-on: ${{ vars.RUNNER == 'self-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","wisal"]') || 'ubuntu-latest' }}
+    env:
+      # Propre à chaque exécution : sur un serveur partagé, deux contrôles ne se remplacent pas l'image
+      IMAGE: wisal-image:${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       contents: read
       packages: write
@@ -66,13 +69,34 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Même modèle pour le site, l'admin et l'API : construire et charger, contrôler, puis seulement publier.
       # Image générique : les URL publiques du domaine final se passent en --build-arg au déploiement
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Construire et charger l'image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          push: ${{ github.ref == 'refs/heads/main' }}
+          load: true
+          build-args: |
+            WISAL_COMMIT=${{ github.sha }}
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Version inscrite dans l'image, aucun reste de Git
+        run: bash scripts/verifier-image.sh "$IMAGE" "$GITHUB_SHA"
+      # Mêmes entrées, même constructeur : les couches contrôlées ci-dessus sont reprises du cache
+      - if: github.ref == 'refs/heads/main'
+        name: Publier l'image contrôlée
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: true
+          build-args: |
+            WISAL_COMMIT=${{ github.sha }}
           tags: |
             ghcr.io/bicher20/wisal-admin:${{ github.sha }}
             ${{ steps.main.outputs.dernier == 'oui' && 'ghcr.io/bicher20/wisal-admin:latest' || '' }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+      # Le serveur partagé ne garde pas les images de contrôle ; absente si la construction a échoué
+      - if: always()
+        name: Retirer l'image de contrôle
+        run: docker image rm "$IMAGE" || true

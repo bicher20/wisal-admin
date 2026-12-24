@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ApiError } from './api';
+import { at, same as sameField } from './fields';
 
 export const NOTHING = 'Aucune modification à enregistrer';
 
@@ -80,3 +81,6 @@ export function useWholeEdit<T extends object>(initial: T | undefined, labels: P
     },
   };
 }
+
+/** Noms des champs qui diffèrent entre la version affichée et celle relue juste avant de publier. */
+export const differences = (shown: object, now: object, labels: Record<string, string>): string[] => Object.keys(labels).filter((k) => !sameField(at(shown, [k]), at(now, [k]))).map((k) => labels[k]!);

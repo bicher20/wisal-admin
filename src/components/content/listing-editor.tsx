@@ -3,11 +3,12 @@
 import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
-import { LocationPicker } from '@/components/geo/location-picker';
+import { hasUnconfirmedPin, LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
-import { useKeptForm } from '@/components/kept-form';
-import { api, explain } from '@/lib/api';
-import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { api, ApiError, explain } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
+import { immoPriceProblem, listingChanges, listingProblem, refusedClears, RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
@@ -58,9 +59,18 @@ type Detail = ContentListing & {
 
 const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value, label]) => ({ value, label }));
 
+/** Unité du prix (Immobilier) : revue quand le prix ou la transaction change. */
+const PRICE_UNIT_RULE = ({ getFieldsValue }: { getFieldsValue: (all: true) => object }) => ({
+  validator: () => {
+    const problem = immoPriceProblem(getFieldsValue(true));
+    return problem ? Promise.reject(new Error(problem)) : Promise.resolve();
+  },
+});
+
 function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
   const name = prefix ? [prefix, f.name] : f.name;
   const rules = f.required ? [{ required: true, message: `${f.label} : obligatoire.` }] : [];
+  if (f.name === 'priceUnit') return <ProFormSelect name={name} label={f.label} options={opts(f.options)} dependencies={['price', 'transaction']} rules={[PRICE_UNIT_RULE]} tooltip={f.help} allowClear />;
   switch (f.kind) {
     case 'bool':
       return <ProFormSwitch name={name} label={f.label} tooltip={f.help} />;
@@ -141,7 +151,7 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey, savedPin }: { s
                   draftKey={draftKey}
                   city={form.getFieldValue('city') as string | undefined}
                   value={{ lat: form.getFieldValue('lat') as number | undefined, lng: form.getFieldValue('lng') as number | undefined, placeId: form.getFieldValue('placeId') as string | undefined, locationConfirmed: form.getFieldValue('locationConfirmed') as boolean | undefined }}
-                  onChange={(v) => form.setFieldsValue(v.locationConfirmed ? v : { ...v, lat: form.getFieldValue('lat'), lng: form.getFieldValue('lng'), locationConfirmed: false })}
+                  onChange={(v) => form.setFieldsValue(v)}
                 />
               </ProForm.Item>
             )}
@@ -174,6 +184,9 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey, savedPin }: { s
   );
 }
 
+/** Une position se garde ou se remplace en entier : jamais la latitude de l'un avec la longitude de l'autre. */
+const POSITION = { 'Position sur la carte': ['lat', 'lng', 'placeId', 'locationConfirmed'] };
+
 /** Valeurs initiales du formulaire à partir de la fiche de l'API. */
 function initialValues(l: Detail) {
   return {
@@ -199,14 +212,19 @@ function initialValues(l: Detail) {
 /** Création d'une annonce au nom d'un utilisateur (étape 1 : compte et fiche ; les photos viennent ensuite). */
 export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; onCreated: (id: string) => void }) {
   const spec = RUBRIC_SPECS[rubric];
-  const create = useAction((body: object) => api<{ id: string }>('/api/admin/content/listings', { body }), { success: 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
+  const create = useAction(
+    async ({ body, problem }: { body: object; problem: string | null }) => {
+      if (problem) throw new ApiError(400, 'LISTING_INVALID', `Rien n’a été enregistré. ${problem}`);
+      return api<{ id: string }>('/api/admin/content/listings', { body });
+    },
+    { success: () => (hasUnconfirmedPin(`nouvelle:${rubric}`) ? 'Annonce créée en brouillon, sauf l’épingle : confirmez la position dans la fiche.' : 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.'), onSuccess: (r) => onCreated(r.id) });
   const [owner, setOwner] = useState<Owner | null>(null);
   return (
     <ProForm
       dateFormatter={(d) => d.format('YYYY-MM-DD')}
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
-      onFinish={(v) => saved(create.mutateAsync({ rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }))}
+      onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
     >
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
@@ -280,7 +298,7 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/listings/${l.id}/restore`, { body: {} }), { success: 'Annonce restaurée', onSuccess: onChange });
   const i = l.impact;
@@ -366,9 +384,31 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
     void qc.invalidateQueries({ queryKey: ['content-history', 'listing', id] });
     onChanged();
   };
-  const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } }), { success: 'Annonce enregistrée', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Detail>(`/api/admin/content/listings/${id}`);
+      const before = initialValues(now);
+      const after = onto(before, () => qc.setQueryData(['content-listing', id], now));
+      const data = after ? listingChanges(RUBRIC_SPECS[now.rubric], before, after) : {};
+      const pin = hasUnconfirmedPin(`listing:${id}`);
+      if (!Object.keys(data).length) {
+        if (pin) throw new ApiError(400, 'PIN_NOT_CONFIRMED', 'Rien n’a été enregistré : l’épingle déplacée n’est pas confirmée. Cliquez sur « Confirmer la position », puis enregistrez.');
+        return null;
+      }
+      const problem = listingProblem(RUBRIC_SPECS[now.rubric], after!);
+      if (problem) throw new ApiError(400, 'LISTING_INVALID', `Rien n’a été enregistré. ${problem}`);
+      try {
+        await api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } });
+        return pin ? 'Annonce enregistrée, sauf l’épingle déplacée : confirmez la position, puis enregistrez de nouveau.' : 'Annonce enregistrée';
+      } catch (e) {
+        const kept = e instanceof ApiError && e.status === 400 && Array.isArray(e.details) ? refusedClears(RUBRIC_SPECS[now.rubric], e.details, data) : [];
+        throw kept.length ? new ApiError(400, 'CLEAR_REFUSED', `Rien n’a été enregistré : ${kept.map((l) => `« ${l} »`).join(', ')} ne peut pas être vidé pour cette rubrique. Remettez une valeur, puis enregistrez.`) : e;
+      }
+    },
+    { success: (r) => r ?? NOTHING, onSuccess: refresh },
+  );
   const [form] = Form.useForm();
-  const kept = useKeptForm(form, id, res.data && initialValues(res.data));
+  const kept = useKeptForm(form, id, res.data && initialValues(res.data), {}, POSITION);
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
   // Relecture en échec après un premier chargement : la fiche et la saisie restent
   if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
@@ -392,17 +432,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 dateFormatter={(d) => d.format('YYYY-MM-DD')}
                 initialValues={initialValues(l)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={async (v) => {
-                  const data = toApiData(spec, v, { keepEmptyArrays: true });
-                  // Coordonnées inchangées : on ne les renvoie pas (pas de nouvelle confirmation nécessaire)
-                  if (data.lat === l.lat && data.lng === l.lng && (data.placeId ?? null) === l.placeId) {
-                    delete data.lat;
-                    delete data.lng;
-                    delete data.placeId;
-                    delete data.locationConfirmed;
-                  }
-                  return kept.save(edit.mutateAsync(data));
-                }}
+                onFinish={(v) => kept.save(edit.mutateAsync(kept.edit(v)))}
               >
                 <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} savedPin={`${l.lat},${l.lng}`} />
               </ProForm>

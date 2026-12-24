@@ -9,7 +9,7 @@ type Refresh = 'normal' | 'refused' | 'down' | 'hang';
 
 function createServer() {
   const jar = { access: 'expired', refresh: 'r1', csrf: '' };
-  const server = { jar, refreshes: 0, reuse: false, clearsCookies: true, mode: 'normal' as Refresh, calls: [] as string[] };
+  const server = { jar, refreshes: 0, reuse: false, clearsCookies: true, mode: 'normal' as Refresh, toujours401: false, calls: [] as string[] };
   const used = new Set<string>();
   let n = 1;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -41,7 +41,7 @@ function createServer() {
       jar.access = 'valid';
       return json(200, { ok: true });
     }
-    if (sent.access !== 'valid' || server.reuse) return json(401, { code: 'TOKEN_EXPIRED', message: 'Session expirée.' });
+    if (server.toujours401 || sent.access !== 'valid' || server.reuse) return json(401, { code: 'TOKEN_EXPIRED', message: 'Session expirée.' });
     return json(200, { path });
   };
   return { ...server, server, handler };
@@ -189,6 +189,17 @@ describe('renouvellement de session (A15-6)', () => {
     // Verrou rendu : la session est toujours bonne
     vi.stubGlobal('navigator', { locks: fakeLocks() });
     await expect(tab.api('/api/admin/chat')).resolves.toBeTruthy();
+  });
+
+  it.each(['lecture', 'écriture'])('401 juste après un renouvellement réussi (compte désactivé) : fin de session signalée, aucune boucle (%s)', async (kind) => {
+    const tab = await openTab();
+    const end = vi.fn();
+    tab.onSessionEnded(end);
+    s.toujours401 = true;
+    await expect(tab.api('/api/admin/chat', kind === 'écriture' ? { body: {} } : {})).rejects.toMatchObject({ status: 401 });
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(s.refreshes).toBe(1);
+    expect(s.calls.filter((c) => c.endsWith('/api/admin/chat'))).toHaveLength(2);
   });
 
   it('« Moi » au retour après 15 minutes : session renouvelée, pas de renvoi vers la connexion', async () => {

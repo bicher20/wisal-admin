@@ -65,7 +65,7 @@ describe('onglets selon le rôle (A10-4)', { timeout: 60_000 }, () => {
     const { default: Page } = await import('@/app/(admin)/equip/produits/page');
     afficher(<Page />);
     expect(await screen.findByText('Décision de la modération')).toBeTruthy();
-    expect(screen.queryByText('Vérifier et publier')).toBeNull();
+    expect(screen.queryByText('Examiner')).toBeNull();
     expect(screen.queryByTestId('new-resale')).toBeNull();
   });
 });

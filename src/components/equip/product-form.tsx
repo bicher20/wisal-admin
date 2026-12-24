@@ -101,8 +101,8 @@ export function ProductForm({ product, trigger, onSaved }: { product?: AdminProd
       <ProFormSelect name="categoryId" label="Catégorie" colProps={{ md: 12 }} rules={[{ required: !product, message: 'Choisissez une catégorie.' }]} fieldProps={{ options: cats.options, showSearch: true }} />
       <ProFormText name="brand" label="Marque" colProps={{ md: 6 }} />
       <ProFormText name="model" label="Modèle" colProps={{ md: 6 }} />
-      <ProFormSelect name="condition" label="État" colProps={{ md: 6 }} options={opts(CONDITIONS)} />
-      <ProFormSelect name="priceMode" label="Affichage du prix" colProps={{ md: 6 }} options={opts(PRICE_MODES)} />
+      <ProFormSelect name="condition" allowClear={false} label="État" colProps={{ md: 6 }} options={opts(CONDITIONS)} />
+      <ProFormSelect name="priceMode" allowClear={false} label="Affichage du prix" colProps={{ md: 6 }} options={opts(PRICE_MODES)} />
       <ProFormDigit name="basePrice" label="Prix de base (MAD HT)" colProps={{ md: 6 }} min={0} max={100_000_000} tooltip="Le prix affiché applique le coefficient de la catégorie ou du produit." />
       <ProFormDigit name="coefficient" label="Coefficient propre" colProps={{ md: 6 }} min={0.1} max={10} fieldProps={{ step: 0.05 }} tooltip="Vide : coefficient de la catégorie, sinon coefficient général." />
       <ProFormDigit name="warrantyMonths" label="Garantie (mois)" colProps={{ md: 6 }} min={0} max={120} />

@@ -94,7 +94,7 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
       />
       <ProFormText name="organizer" label="Organisateur" rules={[{ max: 160 }]} />
       <ProFormText name="externalUrl" label="Lien d’inscription ou d’information" rules={[{ type: 'url', message: 'Adresse http(s) attendue.' }]} />
-      <ProFormSelect name="status" label="Statut" options={Object.entries(EVENT_STATUS).map(([value, s]) => ({ value, label: s.label }))} tooltip="Seuls les événements publiés et à venir sont visibles sur le site." />
+      <ProFormSelect name="status" allowClear={false} label="Statut" options={Object.entries(EVENT_STATUS).map(([value, s]) => ({ value, label: s.label }))} tooltip="Seuls les événements publiés et à venir sont visibles sur le site." />
     </ModalForm>
   );
 }

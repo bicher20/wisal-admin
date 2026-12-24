@@ -9,12 +9,11 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDateTime, fullName } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { CREDIT_CHANNELS } from '@/lib/labels';
+import { CREDIT_CHANNELS, CREDIT_REASONS } from '@/lib/labels';
 import type { AdminUser } from '@/lib/users';
 
 type Tx = { id: string; amount: number; reason: string; note: string | null; channel: string | null; createdAt: string };
 type Pack = { key: string; label: string; credits: number; priceMad: number };
-const REASONS: Record<string, string> = { welcome: 'Bienvenue', referral_sponsor: 'Parrainage (parrain)', referral_referee: 'Parrainage (filleul)', purchase: 'Pack', admin_adjustment: 'Ajustement équipe', spend: 'CV consulté' };
 
 function Account({ user }: { user: AdminUser }) {
   const [form] = Form.useForm();
@@ -75,7 +74,7 @@ function Account({ user }: { user: AdminUser }) {
               columns={[
                 { title: 'Date', dataIndex: 'createdAt', render: (d: string) => fmtDateTime(d), width: 150 },
                 { title: 'Mouvement', dataIndex: 'amount', width: 100, render: (a: number) => <Tag color={a > 0 ? 'success' : 'default'}>{a > 0 ? `+${a}` : a}</Tag> },
-                { title: 'Motif', dataIndex: 'reason', render: (r: string) => REASONS[r] ?? r },
+                { title: 'Motif', dataIndex: 'reason', render: (r: string) => CREDIT_REASONS[r] ?? r },
                 { title: 'Canal', dataIndex: 'channel', render: (c: string | null) => (c ? CREDIT_CHANNELS[c] ?? c : '—') },
                 { title: 'Note', dataIndex: 'note' },
               ]}

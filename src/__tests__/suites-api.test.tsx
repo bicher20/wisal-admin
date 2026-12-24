@@ -135,8 +135,7 @@ describe('Équipement ouvert à la modération', { timeout: 120_000 }, () => {
     role = ['can_moderate'];
     donnees[LISTE] = { items: [produit('a', 'pending_review'), produit('b', 'draft'), produit('c', 'published')] };
     await page(import('@/app/(admin)/equip/produits/page'));
-    expect(await trouver('Vérifier et publier')).toBeTruthy();
-    expect(screen.getByText('Refuser')).toBeTruthy();
+    expect(await trouver('Examiner')).toBeTruthy();
     for (const t of ['Nouveau produit', 'Corbeille', 'Modifier / photos', 'Envoyer en vérification']) expect(screen.queryByText(t), t).toBeNull();
     expect(appels.filter((a) => a.path === LISTE).every((a) => a.query?.seller !== 'wisal')).toBe(true);
   });

@@ -127,7 +127,7 @@ function renewedSince(t: number): boolean {
 }
 
 const ended = new Set<() => void>();
-/** Prévient l'écran quand l'API a refusé de renouveler la session (expirée, révoquée). Rend la fonction de désabonnement. */
+/** Prévient l'écran quand la session est finie (renouvellement refusé, ou 401 juste après), pour une lecture comme pour une action. Rend la fonction de désabonnement. */
 export function onSessionEnded(fn: () => void): () => void {
   ended.add(fn);
   return () => void ended.delete(fn);
@@ -175,7 +175,12 @@ export async function fetchWithSession(method: string, run: (csrf?: string) => P
   if (res.status !== 401 || opts.renew === false) return res;
   const renewal = await renewSession(sentAt);
   if (renewal === 'unavailable') throw new Error('SESSION_RENEWAL_UNAVAILABLE');
-  if (renewal === 'ok') return send();
+  if (renewal === 'ok') {
+    // Encore 401 avec une session toute neuve (compte désactivé, session révoquée à l'instant) : c'est bien la fin
+    const again = await send();
+    if (again.status === 401) ended.forEach((fn) => fn());
+    return again;
+  }
   const body = (await res.clone().json().catch(() => null)) as { code?: string } | null;
   return body?.code === 'TOKEN_EXPIRED' ? send() : res;
 }
