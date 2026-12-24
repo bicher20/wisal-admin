@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable } from '@ant-design/pro-components';
+import { PageContainer } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Badge, Button, Card, Col, Empty, Form, List, Row, Segmented, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';

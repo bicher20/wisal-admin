@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Form, Tag } from 'antd';
 import { MediaInput } from '@/components/cms/media-input';
@@ -77,7 +78,7 @@ function CampaignForm({ initial, placements, trigger }: { initial?: Campaign; pl
         <MediaInput />
       </Form.Item>
       <ProFormDateTimeRangePicker name="period" label="Période de diffusion" rules={[{ required: true, message: 'Choisissez les dates.' }]} />
-      <ProFormDigit name="priority" label="Priorité (0 à 100)" min={0} max={100} />
+      <ProFormDigit name="priority" label="Priorité (0 à 100)" min={0} max={100} rules={[{ required: true, message: 'Indiquez une priorité.' }]} />
       <ProFormSwitch name="active" label="Active" />
     </ModalForm>
   );

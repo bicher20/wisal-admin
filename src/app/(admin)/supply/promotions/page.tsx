@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useProductChoices } from '@/components/supply/api';

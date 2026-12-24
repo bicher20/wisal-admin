@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
@@ -85,7 +86,7 @@ function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; tri
         />
       )}
       <ProFormSelect name="kind" label="Type" rules={[{ required: true }]} options={[{ value: 'sponsored', label: 'Sponsorisée (payante, affichée « Sponsorisé »)' }, { value: 'editorial', label: 'Sélection Wisal (choix éditorial)' }]} />
-      <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} />
+      <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} rules={[{ required: true, message: 'Indiquez une priorité.' }]} />
       <ProFormDateTimeRangePicker name="period" label="Période" rules={[{ required: true }]} />
       <ProFormTextArea name="note" label="Note interne" fieldProps={{ maxLength: 500 }} />
     </ModalForm>

@@ -2,7 +2,8 @@
 
 import { TagSelect } from '@/components/tags/tag-select';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { PageContainer, ProFormDigit, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Drawer, Form, Input, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';

@@ -2,7 +2,8 @@
 
 import { useCrmLabels } from '@/components/tags/api';
 import { CrmLabelTags } from '@/components/tags/crm-label-select';
-import { PageContainer, ProTable, type ActionType, type ProColumns } from '@ant-design/pro-components';
+import { PageContainer, type ActionType, type ProColumns } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Badge, Button, Select, Space, Tag, Typography } from 'antd';
 import { ExportButton, useBulk } from '@/components/content/shared';
 import Link from 'next/link';

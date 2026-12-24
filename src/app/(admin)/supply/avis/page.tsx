@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Rate, Tag } from 'antd';
 import { useRef } from 'react';
 import { api } from '@/lib/api';

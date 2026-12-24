@@ -68,7 +68,7 @@ function requiredMark(label: React.ReactNode, { required }: { required: boolean 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     // Aucune relecture spontanée (fenêtre, retour du réseau) : elle remplacerait un texte en cours de saisie
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false, refetchOnReconnect: false } } }),
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, networkMode: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false } } }),
   );
   return (
     <QueryClientProvider client={client}>

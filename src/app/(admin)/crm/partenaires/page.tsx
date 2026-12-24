@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormSelect, ProFormSwitch, ProFormText, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormSelect, ProFormSwitch, ProFormText } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Popconfirm, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
