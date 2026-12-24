@@ -50,7 +50,8 @@ export function setLeaveHandler(fn: ((url: string) => void) | null) {
 }
 /** Quitte la page en la vidant d'abord : rien du compte ne reste visible pendant le chargement de la suivante. */
 export const leavePage = (url: string) => (onLeave ?? hardRedirect)(url);
-export const currentUrl = () => window.location.pathname + window.location.search;
+/** Page affichée, à retrouver après rechargement ou connexion (« https://admin//hote » compris : ramené à l'accueil). */
+export const currentUrl = () => safeNext(window.location.pathname + window.location.search);
 
 /** Utilisateur connecté ; null si personne (les cookies httpOnly sont lus par l'API seulement). */
 export function useMe() {
@@ -64,7 +65,8 @@ export function useMe() {
         rememberAccount(me.id);
         return me;
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
+        // Seul un 401 veut dire « personne » : une panne ou un refus n'efface pas l'écran (G1, G4)
+        if (e instanceof ApiError && e.status === 401) return null;
         throw e;
       }
     },
@@ -101,15 +103,28 @@ export function useLogout() {
   };
 }
 
-/** Chemin interne uniquement pour la redirection après connexion. */
+/**
+ * Adresse venue de l'URL (retour après connexion, page courante) : chemin de l'admin seulement. Elle est jugée une fois résolue
+ * (« /.//hote » devient « //hote », une autre machine) et sous toutes ses formes décodées, comme le ferait un routeur.
+ */
 export function safeNext(v: string | null | undefined, fallback = '/'): string {
-  if (!v || !v.startsWith('/') || v.startsWith('//') || v.startsWith('/\\')) return fallback;
-  // Tabulations et retours à la ligne sont ignorés par les navigateurs : « /\t/evil.test » deviendrait « //evil.test »
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\\]/.test(v)) return fallback;
+  if (!v || !v.startsWith('/')) return fallback;
+  const base = 'https://wisal.invalid';
+  const inside = (path: string) => {
+    // Barre inverse, tabulation, retour à la ligne : lus comme « / » ou ignorés par les navigateurs
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u001f\u007f\\]/.test(path)) return false;
+    const u = new URL(path, base);
+    return u.origin === base && !u.pathname.startsWith('//');
+  };
   try {
-    const base = 'https://wisal.invalid';
-    if (new URL(v, base).origin !== base) return fallback;
+    if (!inside(v)) return fallback;
+    let path = v.split(/[?#]/)[0]!;
+    // Encodé une ou plusieurs fois (« %2F », « %252F ») ; un « % » isolé fait échouer le décodage, donc refuser
+    for (let decoded = decodeURIComponent(path); decoded !== path; decoded = decodeURIComponent(path)) {
+      if (!inside(decoded)) return fallback;
+      path = decoded;
+    }
   } catch {
     return fallback;
   }
