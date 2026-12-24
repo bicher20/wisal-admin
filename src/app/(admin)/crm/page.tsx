@@ -152,6 +152,7 @@ export default function Pipeline() {
       </QueryState>
       <StageChangeModal
         open={!!pending}
+        leadId={pending?.lead.id}
         stage={pending?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={move.isPending}

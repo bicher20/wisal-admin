@@ -48,6 +48,13 @@ describe('safeNext / publicPath', () => {
     for (const v of ['/\t/evil.com', '/\n/evil.com', '/\r/evil.com', '/a\\b']) expect(safeNext(v)).toBe('/');
     expect(safeNext('/crm/leads?etape=nouveau')).toBe('/crm/leads?etape=nouveau');
   });
+  it('refuse ce qui sort de l’admin une fois résolu ou décodé, partout où cela se cache (G2)', () => {
+    for (const v of ['/.//evil.test', '/x/..//evil.test', '/%2e//evil.test', '/%2F%2Fevil.test', '/%252F%252Fevil.test', '/%5Cevil.test', '/%5c%5cevil.test', '/%09/evil.test', '/%0d%0a/evil.test', '/a/%2e%2e//evil.test', '/%', 'javascript:alert(1)', 'crm', '///evil.test', '/\u0000/evil.test'])
+      expect(safeNext(v), v).toBe('/');
+  });
+  it('garde une adresse interne ordinaire, paramètres compris (G2)', () => {
+    for (const v of ['/', '/crm/12?onglet=notes', '/credits?user=1&nom=L%C3%A9a%20K&email=a%2Bb%40c.ma', '/cms/pages/12#blocs', '/recherche?q=a%5Cb%2F%2Fc', '/statistiques?suite=//x']) expect(safeNext(v), v).toBe(v);
+  });
   it('construit l’adresse publique selon le type', () => {
     expect(publicPath({ type: 'article', slug: 'bien-choisir' })).toBe('/media/bien-choisir');
     expect(publicPath({ type: 'legal', slug: 'conditions' })).toBe('/conditions');

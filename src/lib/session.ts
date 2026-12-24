@@ -5,6 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, resetCsrf } from './api';
 import { hardRedirect } from './navigation';
 import { canAny, permissionsOf } from './permissions';
+import { clearDrafts, setDraftAccount } from './form-drafts';
+import { safeNext } from './session-url';
+
+export { safeNext };
 
 export type Me = {
   id: string;
@@ -26,12 +30,15 @@ const LAST_ACCOUNT_KEY = 'wisal-admin.dernier-compte';
 /** Brouillons gardés sur ce poste (épingles non enregistrées, location-picker). */
 export const LOCAL_DRAFT_PREFIX = 'wisal-admin:epingle:';
 
+/** Valeur partagée quand la session a expiré : les autres onglets gardent alors leur saisie, contrairement à une déconnexion voulue. */
+export const SESSION_EXPIRED = 'finie';
+
 function clearLocalDrafts() {
   for (const k of Object.keys(localStorage)) if (k.startsWith(LOCAL_DRAFT_PREFIX)) localStorage.removeItem(k);
 }
-export function rememberAccount(id: string | null) {
+export function rememberAccount(id: string) {
+  setDraftAccount(id);
   try {
-    if (id === null) return localStorage.removeItem(SESSION_ACCOUNT_KEY);
     if (localStorage.getItem(LAST_ACCOUNT_KEY) !== id) {
       // Premier passage de cette version : le propriétaire des brouillons est inconnu, ils sont gardés
       if (localStorage.getItem(LAST_ACCOUNT_KEY)) clearLocalDrafts();
@@ -42,6 +49,17 @@ export function rememberAccount(id: string | null) {
     // stockage indisponible (navigation privée stricte) : les autres onglets ne sont pas prévenus
   }
 }
+/** Plus personne de connecté : session `expirée` (les saisies restent pour la même personne) ou déconnexion voulue (tout est effacé). */
+export function forgetAccount(expired: boolean) {
+  if (!expired) clearDrafts();
+  try {
+    if (expired) return localStorage.setItem(SESSION_ACCOUNT_KEY, SESSION_EXPIRED);
+    localStorage.removeItem(SESSION_ACCOUNT_KEY);
+    clearLocalDrafts();
+  } catch {
+    // stockage indisponible : rien n'y était gardé
+  }
+}
 
 let onLeave: ((url: string) => void) | null = null;
 /** Écran à vider avant de quitter la page (SessionGuard). */
@@ -50,7 +68,8 @@ export function setLeaveHandler(fn: ((url: string) => void) | null) {
 }
 /** Quitte la page en la vidant d'abord : rien du compte ne reste visible pendant le chargement de la suivante. */
 export const leavePage = (url: string) => (onLeave ?? hardRedirect)(url);
-export const currentUrl = () => window.location.pathname + window.location.search;
+/** Page affichée, à retrouver après rechargement ou connexion (« https://admin//hote » compris : ramené à l'accueil). */
+export const currentUrl = () => safeNext(window.location.pathname + window.location.search);
 
 /** Utilisateur connecté ; null si personne (les cookies httpOnly sont lus par l'API seulement). */
 export function useMe() {
@@ -64,7 +83,8 @@ export function useMe() {
         rememberAccount(me.id);
         return me;
       } catch (e) {
-        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
+        // Seul un 401 veut dire « personne » : une panne ou un refus n'efface pas l'écran (G1, G4)
+        if (e instanceof ApiError && e.status === 401) return null;
         throw e;
       }
     },
@@ -91,27 +111,7 @@ export function useLogout() {
       }
     }
     resetCsrf();
-    rememberAccount(null);
-    try {
-      clearLocalDrafts();
-    } catch {
-      // stockage indisponible : rien n'y était gardé
-    }
+    forgetAccount(false);
     leavePage('/connexion');
   };
-}
-
-/** Chemin interne uniquement pour la redirection après connexion. */
-export function safeNext(v: string | null | undefined, fallback = '/'): string {
-  if (!v || !v.startsWith('/') || v.startsWith('//') || v.startsWith('/\\')) return fallback;
-  // Tabulations et retours à la ligne sont ignorés par les navigateurs : « /\t/evil.test » deviendrait « //evil.test »
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f\\]/.test(v)) return fallback;
-  try {
-    const base = 'https://wisal.invalid';
-    if (new URL(v, base).origin !== base) return fallback;
-  } catch {
-    return fallback;
-  }
-  return v;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiResponse, errorMessage } from '@/lib/api';
@@ -199,7 +199,7 @@ export function SelectedBar({ count, children, onClear }: { count: number; child
   );
 }
 
-type Bulk = { title: string; content?: React.ReactNode; okText: string; danger?: boolean; path: string; body: () => object; onDone: () => void };
+type Bulk = { /** Contrôle fait juste avant l'envoi : un refus arrête tout. */ check?: () => Promise<void>; title: string; content?: React.ReactNode; okText: string; danger?: boolean; path: string; body: () => object; onDone: () => void };
 type BulkResult = { done: number; failed: number; results: { ok: boolean; error?: string }[] };
 
 /**
@@ -207,7 +207,10 @@ type BulkResult = { done: number; failed: number; results: { ok: boolean; error?
  */
 export function useBulk() {
   const { modal, message } = App.useApp();
-  const run = useAction((o: Bulk) => api<BulkResult>(o.path, { body: o.body() }), {
+  const run = useAction(async (o: Bulk) => {
+    await o.check?.();
+    return api<BulkResult>(o.path, { body: o.body() });
+  }, {
     onSuccess: (r, o) => {
       if (r.failed) void message.warning(`${r.done} traité(s), ${r.failed} refusé(s) : ${r.results.find((x) => !x.ok)?.error ?? ''}`);
       else void message.success(`${r.done} élément(s) traité(s)`);
@@ -234,4 +237,36 @@ export function ExportButton({ path, filters, selected, name, testId = 'export-c
       {n ? `Exporter la sélection (${n})` : 'Exporter (CSV)'}
     </Button>
   );
+}
+
+/** Compteurs et suivi : ils bougent sans que le contenu publié change. */
+const COUNTERS = new Set(['viewsCount', 'contactsCount', 'impact', 'forwards', 'seatsTaken', 'members']);
+const published = (x: unknown) => JSON.stringify(x, (k, v: unknown) => (COUNTERS.has(k) ? undefined : v));
+
+/**
+ * « Publier » porte sur ce qui est à l'écran : la fiche est relue juste avant. Si elle a changé, rien ne part et la nouvelle version
+ * s'affiche (la saisie en cours est gardée par le formulaire).
+ */
+export function useSeenBeforePublish<T extends object>(key: QueryKey, shown: T, path: string) {
+  const qc = useQueryClient();
+  return async () => {
+    const now = await api<T>(path);
+    if (published(now) === published(shown)) return;
+    qc.setQueryData(key, now);
+    throw new ApiError(409, 'CHANGED_SINCE', 'Rien n’a été publié : cette fiche a changé depuis son affichage. La nouvelle version est maintenant à l’écran : relisez-la, puis publiez.');
+  };
+}
+
+type SeenRow = { id: string; updatedAt: string; title?: string; organizationName?: string | null };
+/** Publication groupée : chaque fiche cochée est relue ; une seule changée depuis l'affichage de la liste arrête tout. */
+export async function rowsSeen(rows: SeenRow[], path: string): Promise<void> {
+  const changed: string[] = [];
+  for (let i = 0; i < rows.length; i += 5) {
+    const now = await Promise.all(rows.slice(i, i + 5).map((r) => api<SeenRow>(`${path}/${r.id}`)));
+    now.forEach((n, j) => {
+      const r = rows[i + j]!;
+      if (n.updatedAt !== r.updatedAt) changed.push(r.title ?? r.organizationName ?? r.id);
+    });
+  }
+  if (changed.length) throw new ApiError(409, 'CHANGED_SINCE', `Rien n’a été publié : ${changed.map((t) => `« ${t} »`).join(', ')} ${changed.length > 1 ? 'ont' : 'a'} changé depuis l’affichage de la liste. Actualisez-la et relisez avant de publier.`);
 }

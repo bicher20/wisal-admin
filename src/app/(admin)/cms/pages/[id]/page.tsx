@@ -19,6 +19,7 @@ import { loaded, thenStep, useAction } from '@/lib/hooks';
 import { CMS_TYPES, RUBRICS } from '@/lib/labels';
 import { useMe } from '@/lib/session';
 import { useStaff } from '@/lib/staff';
+import { KeepDraft } from '@/components/keep-draft';
 
 /** État de la page sur lequel le rédacteur travaille : renvoyé à l'enregistrement, pour ne pas effacer le travail d'un autre (A10-7). */
 type Base = { version: number; draftUpdatedAt: string | null };
@@ -130,7 +131,7 @@ export default function CmsEditor() {
       base.current = baseOf(page);
       return page;
     },
-    { once: true, success: 'Publié : le site est à jour', onSuccess: (page, v) => written(page, v.sent), onError },
+    { success: 'Publié : le site est à jour', onSuccess: (page, v) => written(page, v.sent), onError },
   );
   /** « Programmer » : enregistre d'abord le formulaire, puis programme ; la page sort avec son dernier brouillon (A04-1). */
   const schedule = useAction(
@@ -288,6 +289,8 @@ export default function CmsEditor() {
           />
         )}
         <Form<Values> form={form} layout="vertical">
+          {/* La page se charge après l'affichage : la saisie se compare à la version chargée */}
+          <KeepDraft id="page" label={q.data ? `Page « ${q.data.title} »` : undefined} baseline={() => (clean.current ? (JSON.parse(clean.current) as Record<string, unknown>) : null)} />
           <Row gutter={16}>
             <Col xs={24} xl={16}>
               <Card title="Contenu">

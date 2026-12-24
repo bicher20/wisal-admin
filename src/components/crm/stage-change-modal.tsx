@@ -3,10 +3,12 @@
 import { Form, Input, Modal, Select } from 'antd';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
+import { KeepDraft } from '@/components/keep-draft';
 
 /** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », note facultative. */
 export function StageChangeModal({
   open,
+  leadId,
   stage,
   lostReasons,
   pending,
@@ -14,6 +16,8 @@ export function StageChangeModal({
   onConfirm,
 }: {
   open: boolean;
+  /** Demande déplacée : sa note ne doit pas être proposée pour une autre. */
+  leadId?: string;
   stage: Stage | null;
   lostReasons: LostReason[];
   pending: boolean;
@@ -36,6 +40,7 @@ export function StageChangeModal({
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
+        <KeepDraft id={`etape#${leadId}:${stage?.key}`} />
         {stage?.kind === 'lost' && (
           <Form.Item name="lostReason" label="Motif" rules={[{ required: true, message: 'Choisissez un motif.' }]}>
             <Select options={lostReasons.filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} placeholder="Motif de perte" />

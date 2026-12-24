@@ -1,12 +1,14 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentCourses } from '@/components/content/content-courses';
 import { QueryState } from '@/components/query-state';
-import { api } from '@/lib/api';
+import { ChangedNotice } from '@/components/review-photos';
+import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
+import { differences } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -35,6 +37,9 @@ type Course = {
   theme: string;
   audiences: string[];
   level: string;
+  language: string;
+  elearningUrl: string | null;
+  updatedAt?: string;
   format: string;
   durationHours: number | null;
   trainers: string | null;
@@ -85,9 +90,12 @@ const sessionColumns = {
   status: { title: 'Statut', dataIndex: 'status', width: 120, render: (_: unknown, s: AdminSession) => (s.status === 'scheduled' ? <Tag color="success">Programmée</Tag> : <Tag>Annulée</Tag>) },
 };
 
+const readSessions = (courseId: string) => api<{ items: AdminSession[] }>('/api/admin/academy/sessions', { query: { courseId, when: 'all', limit: 100 } });
+const useSessions = (courseId: string) => useQuery({ queryKey: ['academy-admin-sessions', courseId], queryFn: () => readSessions(courseId) });
+
 /** Sessions d'une formation (liste admin de l'API : aussi pour une formation non publiée). */
 function Sessions({ c }: { c: Course }) {
-  const q = useQuery({ queryKey: ['academy-admin-sessions', c.id], queryFn: () => api<{ items: AdminSession[] }>('/api/admin/academy/sessions', { query: { courseId: c.id, when: 'all', limit: 100 } }) });
+  const q = useSessions(c.id);
   return (
     <QueryState isPending={q.isPending} error={q.error}>
       {(q.data?.items ?? []).length === 0 ? (
@@ -97,6 +105,24 @@ function Sessions({ c }: { c: Course }) {
       )}
     </QueryState>
   );
+}
+
+/** Tout ce que le site publie d'une formation (API : `getCourse`), montré ici : si l'un change, il est à relire. */
+const COURSE_LABELS = { title: 'Titre', organizationName: 'Organisme', organizationVerified: 'Vérification', theme: 'Thème', audiences: 'Public', level: 'Niveau', language: 'Langue', format: 'Format', durationHours: 'Durée', trainers: 'Formateurs', accreditation: 'Accréditation', elearningPrice: 'Prix e-learning', elearningUrl: 'Lien e-learning', summary: 'Résumé', description: 'Programme', objectives: 'Objectifs', sessions: 'Sessions' };
+type Seen = Course & { sessions: unknown };
+const withSessions = (c: Course, sessions: AdminSession[]): Seen => ({ ...c, sessions: sessions.map((s) => [s.id, s.startsAt, s.endsAt, s.city, s.venue, s.online, s.capacity, s.price, s.status]) });
+/** Champs changés entre deux versions. Seule la date a bougé : ce que l'écran ne montre pas a changé, à signaler aussi. */
+function courseChanges(shown: Seen, now: Seen): string[] {
+  const names = differences(shown, now, COURSE_LABELS);
+  return names.length || shown.updatedAt === now.updatedAt ? names : ['une information non affichée ici'];
+}
+/** Formation relue dans sa file, ou null si elle n'y est plus. */
+async function readCourse(c: Course): Promise<Course | null> {
+  for (let offset = 0; ; offset += 100) {
+    const { items } = await api<{ items: Course[] }>('/api/admin/academy/courses', { query: { status: c.status, limit: 100, offset } });
+    const found = items.find((x) => x.id === c.id);
+    if (found || items.length < 100) return found ?? null;
+  }
 }
 
 const WHEN: Record<string, string> = { upcoming: 'À venir', past: 'Passées', all: 'Toutes' };
@@ -155,15 +181,55 @@ function AllSessions() {
   );
 }
 
-function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
-  const { modal } = App.useApp();
+type AcademyMeta = Record<'themes' | 'audiences' | 'levels' | 'languages', Record<string, string>>;
+
+function Detail({ c: opened, onDone }: { c: Course; onDone: () => void }) {
+  const { modal, message } = App.useApp();
+  const qc = useQueryClient();
   const [reason, setReason] = useState('');
-  const decide = useAction((v: { decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/academy/courses/${c.id}/decision`, { body: v }), {
-    success: (r) => ((r as { status?: string }).status === 'published' ? 'Formation publiée' : 'Formation refusée'),
-    onSuccess: onDone,
-  });
+  const [c, setShown] = useState(opened);
+  const [changed, setChanged] = useState<string[]>([]);
+  const sessions = useSessions(c.id);
+  const meta = useQuery({ queryKey: ['academy-meta'], staleTime: 3600_000, queryFn: () => api<AcademyMeta>('/api/academy/meta') }).data;
+  const label = (list: keyof AcademyMeta, k: string) => meta?.[list]?.[k] ?? k;
+  /** Relit la formation et ses sessions ; `names` : ce qui a changé, null si elle n'est plus dans la file. */
+  const reread = async () => {
+    const [now, s] = await Promise.all([readCourse(c), readSessions(c.id)]);
+    return { now, s, names: now && courseChanges(withSessions(c, sessions.data?.items ?? []), withSessions(now, s.items)) };
+  };
+  const show = ({ now, s, names }: Awaited<ReturnType<typeof reread>>) => {
+    if (!now || !names) {
+      void message.warning('Rien n’a été publié : cette formation n’est plus dans cette file, elle a été modifiée ou traitée entre-temps.', 6);
+      return onDone();
+    }
+    setChanged(names.length ? names : ['une information non affichée ici']);
+    setShown(now);
+    qc.setQueryData(['academy-admin-sessions', c.id], s);
+  };
+  const decide = useAction(
+    async (v: { decision: 'approve' | 'reject'; reason?: string }) => {
+      if (v.decision === 'approve') {
+        const fresh = await reread();
+        if (!fresh.names || fresh.names.length) throw new ApiError(409, 'COURSE_CHANGED', 'Formation modifiée depuis son affichage.', fresh);
+      }
+      // Version affichée, contrôlée par l'API quand elle connaîtra ce champ ; en attendant, envoi sans lui
+      return apiWithNewFields(`/api/admin/academy/courses/${c.id}/decision`, { body: { ...v, updatedAt: c.updatedAt } }, ['updatedAt']);
+    },
+    {
+      success: (r) => ((r as { status?: string }).status === 'published' ? 'Formation publiée' : 'Formation refusée'),
+      onSuccess: onDone,
+      onError: (e) => {
+        if (!(e instanceof ApiError) || e.code !== 'COURSE_CHANGED') return false;
+        const fresh = e.details as Awaited<ReturnType<typeof reread>> | undefined;
+        if (fresh && 'now' in fresh) show(fresh);
+        else void reread().then(show, (err: unknown) => void message.error(explain(err)));
+        return true;
+      },
+    },
+  );
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+      <ChangedNotice labels={changed} />
       <Descriptions
         column={1}
         size="small"
@@ -172,11 +238,17 @@ function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
           { key: 's', label: 'Statut', children: <Tag color={STATUS[c.status]?.color}>{STATUS[c.status]?.label ?? c.status}</Tag> },
           { key: 'o', label: 'Organisme', children: <Space>{c.organizationName}{c.organizationVerified ? <Tag color="success">Vérifié</Tag> : <Tag color="warning">Non vérifié</Tag>}</Space> },
           { key: 'a', label: 'Auteur', children: c.authorEmail },
+          { key: 'ti', label: 'Titre', children: c.title },
+          { key: 'th', label: 'Thème', children: label('themes', c.theme) },
+          { key: 'pu', label: 'Public', children: c.audiences.map((x) => label('audiences', x)).join(', ') || '—' },
+          { key: 'ni', label: 'Niveau', children: label('levels', c.level) },
+          { key: 'la', label: 'Langue', children: label('languages', c.language) },
           { key: 'f', label: 'Format', children: FORMATS[c.format] ?? c.format },
           { key: 'd', label: 'Durée', children: c.durationHours ? `${c.durationHours} h` : '—' },
           { key: 'ac', label: 'Accréditation', children: c.accreditation ?? '—' },
           { key: 't', label: 'Formateurs', children: c.trainers || '—' },
           ...(c.elearningPrice !== null ? [{ key: 'p', label: 'Prix e-learning', children: fmtMad(c.elearningPrice) }] : []),
+          ...(c.elearningUrl ? [{ key: 'u', label: 'Lien e-learning (envoyé aux inscrits)', children: <Typography.Text copyable>{c.elearningUrl}</Typography.Text> }] : []),
           { key: 'sub', label: 'Soumise le', children: fmtDateTime(c.submittedAt) },
           ...(c.rejectionReason ? [{ key: 'r', label: 'Motif de refus', children: c.rejectionReason }] : []),
         ]}
@@ -204,7 +276,7 @@ function Detail({ c, onDone }: { c: Course; onDone: () => void }) {
       )}
       {c.status === 'pending_review' && (
         <Space orientation="vertical" style={{ width: '100%' }}>
-          <Button type="primary" block loading={decide.isPending} onClick={() => decide.mutate({ decision: 'approve' })}>
+          <Button type="primary" block disabled={!sessions.data} title={sessions.data ? undefined : 'Les sessions doivent être affichées avant d’approuver'} loading={decide.isPending} onClick={() => decide.mutate({ decision: 'approve' })}>
             Approuver et publier
           </Button>
           <Input.TextArea rows={3} placeholder="Motif du refus (envoyé à l’organisme)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} showCount />
@@ -279,6 +351,7 @@ function Courses() {
       <Drawer open={!!open} onClose={() => setOpen(null)} size={640} title={open?.title}>
         {open && (
           <Detail
+            key={open.id}
             c={open}
             onDone={() => {
               setOpen(null);

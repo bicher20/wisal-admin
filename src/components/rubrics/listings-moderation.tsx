@@ -55,7 +55,7 @@ function Sheet({ l, detail, error, reload, onDone }: { l: ModListing; detail?: L
   const [reason, setReason] = useState('');
   const [days, setDays] = useState<number | null>(7);
   const decide = useAction((v: { decision: 'approve' | 'reject'; reason?: string }) => apiWithNewFields(`/api/admin/moderation/listings/${l.id}/decision`, { body: { ...v, updatedAt: l.updatedAt } }, ['updatedAt']), {
-    once: true, success: (r) => ((r as { status?: string }).status === 'published' ? 'Annonce publiée' : 'Annonce refusée'),
+    success: (r) => ((r as { status?: string }).status === 'published' ? 'Annonce publiée' : 'Annonce refusée'),
     invalidate: [['overview']],
     onSuccess: onDone,
     // A01-10 : l'annonceur a modifié son annonce pendant la lecture : la nouvelle version s'affiche, rien n'est décidé

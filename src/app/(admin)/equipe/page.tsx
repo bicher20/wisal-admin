@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormCheckbox, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormCheckbox, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import { useAccountStatus } from '@/components/accounts/account-status';
@@ -11,6 +11,7 @@ import { fmtDateTime, fullName } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { PLATFORM_RELATIONS, USER_STATUS } from '@/lib/labels';
 import type { Role, Staff } from '@/lib/types';
+import { ModalForm } from '@/components/keep-draft';
 
 const relationOptions = Object.entries(PLATFORM_RELATIONS).map(([value, label]) => ({ value, label }));
 
@@ -60,6 +61,7 @@ function AccessForm({ member, roles }: { member: Staff; roles: Role[] }) {
   );
   return (
     <ModalForm<{ relations: string[]; roleIds: string[] }>
+      draftId={member.id}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={`Droits de ${fullName(member)}`}
       trigger={<a>Droits</a>}

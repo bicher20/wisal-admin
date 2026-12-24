@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -8,6 +8,7 @@ import { env } from '@/lib/env';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
+import { ModalForm } from '@/components/keep-draft';
 
 type Promotion = {
   id: string;

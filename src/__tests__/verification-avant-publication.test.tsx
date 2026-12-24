@@ -153,19 +153,25 @@ describe('revente d’un praticien (E17)', { timeout: 120_000 }, () => {
   it('revente introuvable pour qui gère le catalogue : dit comme telle, sans parler de droits (F8)', async () => {
     await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
     expect(await trouver('Revente introuvable')).toBeTruthy();
-    expect(screen.queryByText(/non affichées/)).toBeNull();
+    expect(screen.queryByText(/Votre rôle/)).toBeNull();
     expect(bouton('Vérifier et publier').disabled).toBe(true);
   });
 
   it('modérateur à qui l’API ne donne pas le détail : ce qui manque est nommé, publication bloquée, refus possible', async () => {
     etat.droits = ['can_moderate'];
     await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
-    expect(await trouver('Description, caractéristiques et photos non affichées')).toBeTruthy();
+    expect(await trouver('Description, caractéristiques et photos introuvables')).toBeTruthy();
     expect(document.body.textContent).not.toContain('l’API');
     expect(bouton('Vérifier et publier').disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/Motif/), { target: { value: 'Prix manquant' } });
     fireEvent.click(bouton('Refuser'));
     await waitFor(() => expect(envois()).toEqual([['POST', VERIFIER, { decision: 'reject', reason: 'Prix manquant' }]]), { timeout: 20_000 });
+  });
+
+  it('introuvable pour un modérateur seul : les deux raisons possibles sont dites, sans en affirmer une (G5)', async () => {
+    etat.droits = ['can_moderate'];
+    await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
+    expect((await trouver(/retirée par son vendeur/)).textContent).toMatch(/ou .*votre rôle/i);
   });
 
   it('panne : dite comme une panne, nouvel essai proposé, publication bloquée', async () => {

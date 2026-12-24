@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Tag, Typography } from 'antd';
 import { useCategories, type Category } from '@/components/equip/use-categories';
@@ -8,6 +8,7 @@ import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { ModalForm } from '@/components/keep-draft';
 
 type CatForm = Omit<Category, 'id' | 'children' | 'description'> & { description?: string };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProCard, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProCard, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Col, Row, Tag } from 'antd';
 import { useRef } from 'react';
@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
+import { ModalForm } from '@/components/keep-draft';
 
 type City = { id: string; city: string; feeCents: number; active: boolean };
 type Seller = { name: string; legalMentions: string; contactEmail: string; contactPhone: string };
@@ -33,6 +34,7 @@ function CityModal({ initial, trigger, onDone }: { initial?: City; trigger: Reac
   );
   return (
     <ModalForm<F>
+      draftId={initial?.id}
       title={initial ? `Livraison à ${initial.city}` : 'Nouvelle ville'}
       trigger={trigger}
       onOpenChange={edit.onOpenChange}

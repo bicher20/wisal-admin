@@ -15,7 +15,12 @@ export const etat = {
   adresse: '',
   /** API d'avant : ne connaît pas les champs nouveaux, ses schémas stricts les refusent. */
   ancienne: false,
+  /** Compte connecté. */
+  moi: 'u',
   droits: null as string[] | null,
+  /** Lectures d'une adresse depuis le début du test. */
+  lues: [] as string[],
+  lectures: (path: string): number => etat.lues.filter((x) => x === path).length,
   refus: null as ((path: string, body: unknown) => Error | null) | null,
 };
 const DROITS = ['can_manage_settings', 'can_manage_users', 'can_erase_accounts', 'can_moderate', 'can_manage_content', 'can_edit_content', 'can_view_stats', 'can_manage_catalog', 'can_manage_notifications', 'can_manage_accounts', 'can_manage_leads', 'can_manage_orders'];
@@ -29,7 +34,8 @@ export function fausseApi(real: typeof import('@/lib/api')) {
       if (path.startsWith(`${REGLAGES}/`)) (etat.donnees[REGLAGES] as Doc)[path.slice(REGLAGES.length + 1)] = structuredClone((init.body as { value: unknown }).value);
       return {};
     }
-    if (path === '/api/auth/me') return { id: 'u', kind: 'staff', mfaEnabled: true, staffPermissions: etat.droits ?? DROITS };
+    etat.lues.push(path);
+    if (path === '/api/auth/me') return { id: etat.moi, kind: 'staff', mfaEnabled: true, staffPermissions: etat.droits ?? DROITS };
     if (path === '/api/content/dictionary') return { texts: {}, lists: {} };
     if (path === '/api/lab/meta') return { workCategories: {}, workTypes: {}, materials: {} };
     if (path === '/api/admin/stockage/usage') return { measuredAt: '2026-12-20T08:00:00Z', totals: { public: 1, private: 1, quarantine: 0 }, folders: [], documents: { count: 0, originalBytes: 0, storedBytes: 0, sharedFiles: 0 } };

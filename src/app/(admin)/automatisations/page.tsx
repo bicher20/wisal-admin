@@ -27,10 +27,11 @@ import { EmailFrame } from '@/components/emails/email-frame';
 import { PRIORITY } from '@/components/emails/api';
 import { QueryState } from '@/components/query-state';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
-import { api } from '@/lib/api';
-import { ChangedElsewhere, changedFields, mergeChanges, NOTHING, stillThere } from '@/lib/changes';
+import { api, ApiError } from '@/lib/api';
+import { ChangedElsewhere, changedFields, differences, mergeChanges, NOTHING, stillThere } from '@/lib/changes';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
-import { inOrder, useAction } from '@/lib/hooks';
+import { inOrder, saved, useAction } from '@/lib/hooks';
+import { KeepDraft } from '@/components/keep-draft';
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)} %` : '—');
 
@@ -505,16 +506,39 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
       onSuccess: () => setEditing(null),
       // Un second enregistrement garde la saisie ; la liste derrière la fenêtre montre déjà la version du collègue
       onError: (e) => {
+        sending(e);
         if (!(e instanceof ChangedElsewhere)) return;
         setEditing((d) => d && { ...d, ...(e.seen as { subject: string; body: string }) });
         void qc.invalidateQueries({ queryKey: ['automations-newsletter'] });
       },
     },
   );
-  const decide = useAction((v: { id: string; decision: 'approve' | 'discard' | 'send' }) => api(`/api/admin/automations/newsletter/${v.id}/${v.decision}`, { body: {} }), {
-    success: (r) => ((r as NewsletterDraft).status === 'sent' ? 'Newsletter envoyée' : (r as NewsletterDraft).status === 'approved' ? 'Newsletter validée' : 'Brouillon écarté'),
-    invalidate: [['automations-newsletter']],
-  });
+  const readDrafts = () => api<{ items: NewsletterDraft[] }>('/api/admin/automations/newsletter');
+  /** Envoi commencé entre-temps : la liste relue le montre, et la fenêtre de modification n'a plus d'objet. */
+  const sending = (e: unknown) => {
+    if (!(e instanceof ApiError) || e.code !== 'NEWSLETTER_SENDING') return;
+    setEditing(null);
+    void qc.invalidateQueries({ queryKey: ['automations-newsletter'] });
+  };
+  const decide = useAction(
+    async ({ d, decision }: { d: NewsletterDraft; decision: 'approve' | 'discard' | 'send' }) => {
+      if (decision !== 'discard') {
+        // Ce qui part aux abonnés est le texte affiché, pas celui qu'un collègue vient d'enregistrer
+        const now = await readDrafts();
+        const names = differences(d, stillThere(now.items, d.id), { subject: 'Objet', body: 'Contenu' });
+        if (names.length) {
+          qc.setQueryData(['automations-newsletter'], now);
+          throw new ApiError(409, 'CHANGED_SINCE', `Rien n’a été validé ni envoyé : ${names.join(' et ').toLowerCase()} modifié par quelqu’un d’autre depuis l’affichage. Relisez l’aperçu, puis recommencez.`);
+        }
+      }
+      return api(`/api/admin/automations/newsletter/${d.id}/${decision}`, { body: {} });
+    },
+    {
+      success: (r) => ((r as NewsletterDraft).status === 'sent' ? 'Newsletter envoyée' : (r as NewsletterDraft).status === 'approved' ? 'Newsletter validée' : 'Brouillon écarté'),
+      invalidate: [['automations-newsletter']],
+      onError: sending,
+    },
+  );
   const show = useAction((d: NewsletterDraft) => api<RulePreview>('/api/admin/automations/newsletter_monthly/preview', { body: { subject: d.subject, body: d.body } }), { onSuccess: (p) => setPreview(p) });
   return (
     <QueryState isPending={q.isPending} error={q.error}>
@@ -534,14 +558,14 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
           columns={[
             { title: 'Mois', dataIndex: 'period', width: 90 },
             { title: 'Objet', dataIndex: 'subject', ellipsis: true },
-            { title: 'Statut', dataIndex: 'status', width: 110, render: (s: NewsletterDraft['status']) => <Tag color={NEWSLETTER_STATUS[s].color}>{NEWSLETTER_STATUS[s].label}</Tag> },
+            { title: 'Statut', dataIndex: 'status', width: 130, render: (s: NewsletterDraft['status'], d: NewsletterDraft) => (d.sending ? <Tag color="processing">Envoi en cours</Tag> : <Tag color={NEWSLETTER_STATUS[s].color}>{NEWSLETTER_STATUS[s].label}</Tag>) },
             { title: 'Envoyée', key: 'sent', width: 170, render: (_: unknown, d) => (d.sentAt ? `${fmtDateTime(d.sentAt)} (${fmtNumber(d.recipients)})` : '—') },
             {
               title: '',
               key: 'a',
               width: 360,
               render: (_: unknown, d) =>
-                d.status === 'sent' || d.status === 'discarded' ? (
+                d.sending || d.status === 'sent' || d.status === 'discarded' ? (
                   <Button size="small" onClick={() => show.mutate(d)}>
                     Aperçu
                   </Button>
@@ -560,18 +584,18 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
                       Modifier
                     </Button>
                     {d.status === 'draft' && (
-                      <Button size="small" onClick={() => decide.mutate({ id: d.id, decision: 'approve' })}>
+                      <Button size="small" onClick={() => decide.mutate({ d, decision: 'approve' })}>
                         Valider
                       </Button>
                     )}
-                    <Popconfirm title="Envoyer maintenant aux abonnés ?" okText="Envoyer" cancelText="Annuler" onConfirm={() => decide.mutateAsync({ id: d.id, decision: 'send' })} disabled={!proMode}>
+                    <Popconfirm title="Envoyer maintenant aux abonnés ?" okText="Envoyer" cancelText="Annuler" onConfirm={() => saved(decide.mutateAsync({ d, decision: 'send' }))} disabled={!proMode}>
                       <Tooltip title={proMode ? '' : 'Disponible en mode Pro'}>
                         <Button size="small" type="primary" disabled={!proMode}>
                           Valider et envoyer
                         </Button>
                       </Tooltip>
                     </Popconfirm>
-                    <Popconfirm title="Écarter ce brouillon ?" okText="Écarter" cancelText="Annuler" onConfirm={() => decide.mutateAsync({ id: d.id, decision: 'discard' })}>
+                    <Popconfirm title="Écarter ce brouillon ?" okText="Écarter" cancelText="Annuler" onConfirm={() => saved(decide.mutateAsync({ d, decision: 'discard' }))}>
                       <Button size="small" type="link" danger>
                         Écarter
                       </Button>
@@ -584,6 +608,7 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
       </Space>
       <Modal open={!!editing} onCancel={() => setEditing(null)} title={`Newsletter ${editing?.period ?? ''}`} width={760} okText="Enregistrer" cancelText="Annuler" onOk={() => form.submit()} confirmLoading={save.isPending} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+          <KeepDraft id={`newsletter#${editing?.id}`} label={`Newsletter ${editing?.period ?? ''}`} />
           <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
             <Input />
           </Form.Item>

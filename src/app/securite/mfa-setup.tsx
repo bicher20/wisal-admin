@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { useEffect, useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
+import { Unreachable } from '@/components/unreachable';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { safeNext, useMe } from '@/lib/session';
 
@@ -17,7 +18,8 @@ export function MfaSetup() {
   const router = useRouter();
   const next = safeNext(useSearchParams().get('suite'));
   const qc = useQueryClient();
-  const { data: me, isPending } = useMe();
+  const { data: me, isPending, error: meError, refetch } = useMe();
+  const unreachable = me === undefined && !!meError;
   const [setup, setSetup] = useState<{ secret: string; qr: string } | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,12 +27,13 @@ export function MfaSetup() {
   // Une seule préparation par affichage : chaque appel génère une nouvelle clé côté API, et React StrictMode
   // rejoue les effets en développement (deux clés, l'affichée n'était plus celle attendue → « Code invalide »).
   const setupRequested = useRef(false);
+  const busy = useRef(false);
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || unreachable) return;
     if (!me) router.replace(`/connexion?suite=${encodeURIComponent('/securite')}`);
     else if (me.mfaEnabled && !codes) router.replace(next);
-  }, [isPending, me, codes, next, router]);
+  }, [isPending, unreachable, me, codes, next, router]);
 
   useEffect(() => {
     if (!me || me.mfaEnabled || setup || setupRequested.current) return;
@@ -40,6 +43,7 @@ export function MfaSetup() {
       .catch((e) => setError(e instanceof ApiError ? e.message : errorMessage(e)));
   }, [me, setup]);
 
+  if (unreachable) return <Unreachable error={meError} retry={() => void refetch()} />;
   if (codes)
     return (
       <AuthCard title="Codes de secours">
@@ -76,6 +80,8 @@ export function MfaSetup() {
           <Form
             layout="vertical"
             onFinish={async (v: { code: string }) => {
+              if (busy.current) return; // second clic avant que le bouton ne se grise
+              busy.current = true;
               setPending(true);
               setError(null);
               try {
@@ -85,6 +91,7 @@ export function MfaSetup() {
               } catch (e) {
                 setError(errorMessage(e));
               } finally {
+                busy.current = false;
                 setPending(false);
               }
             }}

@@ -2,7 +2,7 @@
 
 import { Alert, Button, Form, Input } from 'antd';
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
 import { api, errorMessage } from '@/lib/api';
 import { hardRedirect } from '@/lib/navigation';
@@ -26,7 +26,10 @@ export function LoginForm() {
     else hardRedirect(next);
   };
 
+  const busy = useRef(false);
   const run = async (fn: () => Promise<void>) => {
+    if (busy.current) return; // second clic avant que le bouton ne se grise
+    busy.current = true;
     setPending(true);
     setError(null);
     try {
@@ -34,6 +37,7 @@ export function LoginForm() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      busy.current = false;
       setPending(false);
     }
   };

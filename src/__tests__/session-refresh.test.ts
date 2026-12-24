@@ -9,7 +9,7 @@ type Refresh = 'normal' | 'refused' | 'down' | 'hang';
 
 function createServer() {
   const jar = { access: 'expired', refresh: 'r1', csrf: '' };
-  const server = { jar, refreshes: 0, reuse: false, clearsCookies: true, mode: 'normal' as Refresh, toujours401: false, calls: [] as string[] };
+  const server = { jar, refreshes: 0, reuse: false, clearsCookies: true, mode: 'normal' as Refresh, toujours401: null as string | null, refreshStatus: 0, calls: [] as string[] };
   const used = new Set<string>();
   let n = 1;
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -28,7 +28,14 @@ function createServer() {
     if (method !== 'GET' && (init.headers as Record<string, string>)['X-CSRF-Token'] !== sent.csrf) return json(403, { code: 'CSRF_INVALID', message: 'Jeton invalide.' });
     if (path === '/api/auth/refresh') {
       server.refreshes++;
-      if (server.mode === 'hang') return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason)));
+      // Comme fetch : un signal déjà abandonné rejette tout de suite (l'événement « abort » ne revient pas)
+      if (server.mode === 'hang') {
+        return new Promise((_, reject) => {
+          if (init.signal?.aborted) reject(init.signal.reason);
+          else init.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+        });
+      }
+      if (server.refreshStatus) return json(server.refreshStatus, { code: 'ERROR', message: 'Refus.' });
       if (server.mode === 'down') return json(503, { code: 'ERROR', message: 'Panne' });
       if (server.mode === 'refused' || used.has(sent.refresh) || server.reuse) {
         if (used.has(sent.refresh)) server.reuse = true;
@@ -41,7 +48,8 @@ function createServer() {
       jar.access = 'valid';
       return json(200, { ok: true });
     }
-    if (server.toujours401 || sent.access !== 'valid' || server.reuse) return json(401, { code: 'TOKEN_EXPIRED', message: 'Session expirée.' });
+    if (server.toujours401) return json(401, { code: server.toujours401, message: 'Refus.' });
+    if (sent.access !== 'valid' || server.reuse) return json(401, { code: 'TOKEN_EXPIRED', message: 'Session expirée.' });
     return json(200, { path });
   };
   return { ...server, server, handler };
@@ -195,11 +203,31 @@ describe('renouvellement de session (A15-6)', () => {
     const tab = await openTab();
     const end = vi.fn();
     tab.onSessionEnded(end);
-    s.toujours401 = true;
+    s.toujours401 = 'UNAUTHORIZED';
     await expect(tab.api('/api/admin/chat', kind === 'écriture' ? { body: {} } : {})).rejects.toMatchObject({ status: 401 });
     expect(end).toHaveBeenCalledTimes(1);
     expect(s.refreshes).toBe(1);
     expect(s.calls.filter((c) => c.endsWith('/api/admin/chat'))).toHaveLength(2);
+  });
+
+  it.each(['lecture', 'écriture'])('panne de l’API vue comme un jeton expiré après un renouvellement réussi : erreur, jamais une fin de session (G1, %s)', async (kind) => {
+    const tab = await openTab();
+    const end = vi.fn();
+    tab.onSessionEnded(end);
+    s.toujours401 = 'TOKEN_EXPIRED';
+    await expect(tab.api('/api/admin/chat', kind === 'écriture' ? { body: {} } : {})).rejects.toThrow('SESSION_RENEWAL_UNAVAILABLE');
+    expect(end).not.toHaveBeenCalled();
+    s.toujours401 = null;
+    await expect(tab.api('/api/admin/chat')).resolves.toBeTruthy();
+  });
+
+  it.each([404, 403, 400])('renouvellement en %i (mise à jour du serveur…) : panne, pas une fin de session (G1, G4)', async (status) => {
+    const tab = await openTab();
+    const end = vi.fn();
+    tab.onSessionEnded(end);
+    s.refreshStatus = status;
+    await expect(tab.api('/api/auth/me')).rejects.toThrow('SESSION_RENEWAL_UNAVAILABLE');
+    expect(end).not.toHaveBeenCalled();
   });
 
   it('« Moi » au retour après 15 minutes : session renouvelée, pas de renvoi vers la connexion', async () => {

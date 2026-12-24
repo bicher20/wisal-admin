@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { PageContainer, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { Alert, App, Form, Button, Card, Col, Descriptions, Empty, InputNumber, Menu, Modal, Row, Select, Space, Tag, Tree, Typography } from 'antd';
 import type { TreeProps } from 'antd';
 import Link from 'next/link';
@@ -11,6 +11,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
+import { ModalForm } from '@/components/keep-draft';
 
 /** Champ propre à une liste (ex. coefficient de prix des catégories Équipement), enregistré dans `extra`. */
 type ExtraField = { key: string; label: string; type: 'number'; min: number; max: number; step?: number; help?: string };

@@ -2,7 +2,9 @@
 
 import { Alert, Button, type FormInstance } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { DraftOffer, typedPaths } from '@/components/keep-draft';
 import { ChangedElsewhere } from '@/lib/changes';
+import { readDraft, registerCapture, removeDraft, screenLabel, thaw, type StoredDraft } from '@/lib/form-drafts';
 import { at, isPlain, leaves, pathKey as key, plain, put, same, type Path } from '@/lib/fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { loaded, saved } from '@/lib/hooks';
@@ -80,6 +82,18 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   useEffect(() => {
     shown.current = kept;
   }, [kept]);
+  /** Saisie d'avant une session expirée, proposée par l'avis. */
+  const [found, setFound] = useState<StoredDraft | null>(null);
+  useEffect(
+    () =>
+      registerCapture(() => {
+        if (!last.current) return [];
+        const label = screenLabel();
+        const here = { id: last.current.id, values: form.getFieldsValue(true) as Record<string, unknown>, base: last.current.values as Record<string, unknown>, label };
+        return [here, ...[...drafts.current].map(([other, d]) => ({ id: other, values: d.form as Record<string, unknown>, base: d.values as Record<string, unknown>, label }))];
+      }),
+    [form],
+  );
   const json = values && JSON.stringify(values);
   useEffect(() => {
     if (!json) return;
@@ -88,6 +102,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     last.current = { id, values: next };
     let reference = prev?.values;
     if (!prev || prev.id !== id) {
+      setFound(readDraft(id));
       if (prev) {
         const left = plain(form.getFieldsValue(true));
         if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values, kept: shown.current });
@@ -113,6 +128,21 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     const holds = (k: Kept) => k.fields.every((f) => same(at(next, f.path), f.value)) && k.fields.some((f) => !same(at(now, f.path), f.value));
     setKept((old) => [...old.filter((o) => !clashes.some((c) => idOf(c) === idOf(o)) && holds(o)), ...clashes]);
   }, [form, id, json, groups]);
+
+  /** Repose la saisie retrouvée sur la version actuelle ; un champ changé entre-temps par quelqu'un d'autre est signalé, comme d'habitude. */
+  const takeFound = () => {
+    if (!found || !last.current) return;
+    const current = last.current.values;
+    const units = unitsOf(typedPaths(found), groups);
+    for (const p of units.flatMap((u) => u.paths)) form.setFieldValue(p, thaw(at(found.values, p)));
+    const clashes = units.filter((u) => u.paths.some((p) => !same(at(current, p), at(found.base, p))) && u.paths.some((p) => !same(at(current, p), at(found.values, p))));
+    setKept(clashes.map((u) => ({ fields: u.paths.map((path) => ({ path, value: at(current, path) })), label: u.label ?? labelOf(u.paths[0]!, id) })));
+    dropFound();
+  };
+  const dropFound = () => {
+    removeDraft(id);
+    setFound(null);
+  };
 
   /** Reprend la version enregistrée, partout ou sous les chemins donnés. */
   const replace = (under?: string[]) => {
@@ -141,6 +171,8 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     const known = kept;
     const ok = await saved(write);
     if (!ok) return false;
+    // Une autre saisie vient d'être enregistrée : l'ancienne n'a plus d'objet
+    if (found) dropFound();
     if (last.current?.id === id) {
       const read = last.current.values;
       const now = form.getFieldsValue(true);
@@ -172,7 +204,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     const typed = plain(form.getFieldsValue(true)) as Record<string, unknown>;
     for (const p of leaves(finished, undefined)) if (p.length && at(finished, p) !== undefined) put(typed, p, at(finished, p));
     const units = unitsOf(leaves(opened, typed).filter((p) => p.length && !same(at(opened, p), at(typed, p))), groups).map((u) => ({ ...u, label: u.label ?? labelOf(u.paths[0]!, id) ?? labels[u.paths[0]![0]!] ?? 'Un champ' }));
-    return (now, show) => {
+    const onto: OntoFresh = (now, show) => {
       loaded(opened); // fiche jamais chargée : rien à comparer, un formulaire vide écraserait tout
       if (!units.length) return null;
       const clash = units.filter((u) => u.paths.some((p) => !same(at(now, p), at(opened, p))) && u.paths.some((p) => !same(at(now, p), at(typed, p))));
@@ -184,9 +216,17 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       for (const p of units.flatMap((u) => u.paths)) put(merged, p, at(typed, p));
       return merged as typeof now;
     };
+    // Deux envois de la même saisie se reconnaissent (useAction)
+    return Object.assign(onto, { signature: JSON.stringify(typed) });
   };
   /** `show` : affichage propre à l'écran d'une valeur qui ne se résume pas en texte (liens d'un menu), par nom de champ. */
-  const notice = (names: Names = {}, show: Record<string, (value: unknown) => React.ReactNode> = {}) => kept.length > 0 && (
+  const notice = (names: Names = {}, show: Record<string, (value: unknown) => React.ReactNode> = {}) => (
+    <>
+      {found && <DraftOffer draft={found} onTake={takeFound} onDrop={dropFound} />}
+      {conflicts(names, show)}
+    </>
+  );
+  const conflicts = (names: Names, show: Record<string, (value: unknown) => React.ReactNode>) => kept.length > 0 && (
     <Alert
       type="warning"
       showIcon

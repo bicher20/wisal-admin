@@ -141,8 +141,9 @@ async function refresh(): Promise<Renewal> {
     write(REFRESHED_AT, String(refreshedAt));
     return 'ok';
   }
-  if (res.status >= 500 || res.status === 429 || res.status === 408) return 'unavailable';
-  if (res.status === 401) ended.forEach((fn) => fn());
+  // Seul un 401 dit que la session n'existe plus. Le reste (panne, limite de débit, serveur en cours de mise à jour) ne dit rien d'elle
+  if (res.status !== 401) return 'unavailable';
+  ended.forEach((fn) => fn());
   return 'refused';
 }
 
@@ -176,9 +177,13 @@ export async function fetchWithSession(method: string, run: (csrf?: string) => P
   const renewal = await renewSession(sentAt);
   if (renewal === 'unavailable') throw new Error('SESSION_RENEWAL_UNAVAILABLE');
   if (renewal === 'ok') {
-    // Encore 401 avec une session toute neuve (compte désactivé, session révoquée à l'instant) : c'est bien la fin
     const again = await send();
-    if (again.status === 401) ended.forEach((fn) => fn());
+    if (again.status !== 401) return again;
+    // Jeton neuf jugé « expiré » : l'API répond ainsi à une panne de sa base (503 dans les versions suivantes), pas une fin de session
+    const code = ((await again.clone().json().catch(() => null)) as { code?: string } | null)?.code;
+    if (code === 'TOKEN_EXPIRED') throw new Error('SESSION_RENEWAL_UNAVAILABLE');
+    // Encore 401 avec une session toute neuve (compte désactivé, session révoquée à l'instant) : c'est bien la fin
+    ended.forEach((fn) => fn());
     return again;
   }
   const body = (await res.clone().json().catch(() => null)) as { code?: string } | null;

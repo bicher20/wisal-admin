@@ -36,6 +36,8 @@ import { Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo } from 'react';
+import { DraftsBanner } from '@/components/keep-draft';
+import { Unreachable } from '@/components/unreachable';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
@@ -150,7 +152,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const logout = useLogout();
-  const { data: me, isPending } = useMe();
+  const { data: me, isPending, error, refetch } = useMe();
+  const unreachable = me === undefined && !!error;
   const ready = !!me && me.kind === 'staff' && me.mfaEnabled;
   const unread = useQuery({
     queryKey: ['chat-unread-staff'],
@@ -167,12 +170,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const allowed = canOpen(pathname, perms);
 
   useEffect(() => {
-    if (isPending) return;
+    if (isPending || unreachable) return;
     if (!me) router.replace(`/connexion?suite=${encodeURIComponent(pathname)}`);
     else if (me.kind !== 'staff') router.replace('/acces-refuse');
     else if (!me.mfaEnabled) router.replace(`/securite?suite=${encodeURIComponent(pathname)}`);
-  }, [isPending, me, pathname, router]);
+  }, [isPending, unreachable, me, pathname, router]);
 
+  if (unreachable) return <Unreachable error={error} retry={() => void refetch()} />;
   if (!ready) return <Spin fullscreen description="Chargement…" />;
 
   return (
@@ -199,8 +203,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
         ),
       }}
-      menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px' }}>Connecté : {me.email}</div>)}
+      menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px', overflowWrap: 'anywhere' }}>Connecté : {me.email}</div>)}
     >
+      <DraftsBanner />
       {allowed ? (
         children
       ) : (

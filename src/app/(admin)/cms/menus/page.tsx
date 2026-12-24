@@ -202,7 +202,7 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
       await putDraft((mine ?? current).items);
       return thenStep('Brouillon enregistré, mais menu non publié :', () => api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' }));
     },
-    { once: true, success: 'Menu publié : visible sur le site', invalidate: inv },
+    { success: 'Menu publié : visible sur le site', invalidate: inv },
   );
   const discard = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' })), { success: 'Brouillon abandonné', invalidate: inv });
   const submitPublish = () =>

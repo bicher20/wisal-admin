@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Descriptions, Empty, Form, Input, List, Pagination, Progress, Radio, Select, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { ModalForm } from '@/components/keep-draft';
 
 /** Studio visuel : génération d'images par IA, toujours validées par un membre de l'équipe avant d'entrer dans la médiathèque. */
 
@@ -233,6 +234,7 @@ export function GenerationDetail({ id, devise }: { id: string; devise: string })
                     </Typography.Text>
                     {g.statut === 'proposee' && (
                       <ModalForm<{ alt: string; titre?: string }>
+                        draftId={`${id}:${v.numero}`}
                         title={`Valider la variante ${v.numero}`}
                         trigger={<Button type="primary" block data-testid={`visuels-valider-${v.numero}`}>Valider cette variante</Button>}
                         submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
@@ -263,6 +265,7 @@ export function GenerationDetail({ id, devise }: { id: string; devise: string })
             )}
             {g.statut === 'proposee' && (
               <ModalForm<{ motif: string }>
+                draftId={id}
                 title="Rejeter la proposition"
                 trigger={<Button danger data-testid="visuels-rejeter">Rejeter toutes les variantes</Button>}
                 submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

@@ -12,6 +12,7 @@ import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { NOTHING, useWholeEdit } from '@/lib/changes';
 import { loaded, useAction } from '@/lib/hooks';
+import { KeepDraft } from '@/components/keep-draft';
 
 type Parts = { subject: string; preheader: string; body: string; buttonLabel: string };
 type Item = {
@@ -170,6 +171,7 @@ function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
           <Typography.Paragraph type="secondary">{item.when}</Typography.Paragraph>
           {errors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title="À corriger avant d’enregistrer" description={<ul style={{ margin: 0 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>} />}
           <Form form={form} layout="vertical" initialValues={initial} onFinish={() => save.mutate(values())}>
+            <KeepDraft id={`modele#${item.key}`} label={item.label} />
             <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
               <Input />
             </Form.Item>

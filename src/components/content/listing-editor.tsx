@@ -13,8 +13,9 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
-import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
+import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useSeenBeforePublish, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
+import { KeepDraft } from '@/components/keep-draft';
 
 export type ContentListing = {
   id: string;
@@ -226,6 +227,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
       onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
     >
+      <KeepDraft id="creation" label="Nouvelle annonce" />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
         <OwnerSelect onOwner={setOwner} />
@@ -298,7 +300,11 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const seen = useSeenBeforePublish(['content-listing', l.id], l, `/api/admin/content/listings/${l.id}`);
+  const act = useAction(async (v: { action: string; reason?: string }) => {
+    if (v.action === 'publish') await seen();
+    return api(`/api/admin/content/listings/${l.id}/status`, { body: v });
+  }, { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/listings/${l.id}/restore`, { body: {} }), { success: 'Annonce restaurée', onSuccess: onChange });
   const i = l.impact;
