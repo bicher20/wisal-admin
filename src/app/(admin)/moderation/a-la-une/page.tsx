@@ -4,7 +4,8 @@ import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect,
 import { ProTable } from '@/components/pro-table';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api, ApiError, apiWithVersion } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { apiWithVersion } from '@/lib/api-version';
 import { differences, NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';

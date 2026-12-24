@@ -45,11 +45,7 @@ export function fausseApi(real: typeof import('@/lib/api')) {
   };
   const apiWithNewFields = (path: string, init: { method?: string; body: Doc }, fields: string[]) =>
     api(path, { ...init, method: init.method ?? 'POST', body: etat.ancienne ? Object.fromEntries(Object.entries(init.body).filter(([k]) => !fields.includes(k))) : init.body });
-  const apiWithVersion = (path: string, init: { method?: string; body: Doc }, version: Doc) => {
-    const connus = Object.fromEntries(Object.entries(version).filter(([, v]) => v !== undefined));
-    return apiWithNewFields(path, { ...init, body: { ...init.body, ...connus } }, Object.keys(connus));
-  };
-  return { ...real, api, apiWithNewFields, apiWithVersion };
+  return { ...real, api, apiWithNewFields };
 }
 export const fausseNavigation = { useSearchParams: () => new URLSearchParams(etat.adresse), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => '/', useParams: () => ({}) };
 

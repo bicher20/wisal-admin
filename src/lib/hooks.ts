@@ -92,7 +92,7 @@ export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> 
     } catch (e) {
       if (!done) throw e;
       const doubt = isDoubt(e);
-      throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s)${doubt ? '.' : ', les suivantes non.'} Pour la suivante : ${explain(e)}`, doubt ? { doubt } : undefined);
+      throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s)${doubt ? '. Pour la suivante : ' : ', les suivantes non. '}${explain(e)}`, doubt ? { doubt } : undefined);
     }
   }
 }
