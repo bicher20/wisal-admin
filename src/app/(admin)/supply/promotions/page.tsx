@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useProductChoices } from '@/components/supply/api';
@@ -9,6 +9,7 @@ import { ChangedElsewhere, mergeChanges, NOTHING, stillThere, useOutdatedList } 
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
+import { ModalForm } from '@/components/keep-draft';
 
 type Promo = { id: string; code: string; kind: 'percent' | 'fixed'; value: number; minSubtotalCents: number; maxUses: number | null; usedCount: number; oncePerCustomer: boolean; startsAt: string | null; expiresAt: string | null; active: boolean };
 type PromoForm = { code: string; kind: 'percent' | 'fixed'; percent?: number; amountMad?: number; minSubtotalMad?: number; maxUses?: number | null; oncePerCustomer?: boolean; startsAt?: string | null; expiresAt?: string | null; active?: boolean };

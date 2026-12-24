@@ -13,6 +13,8 @@ import { ACCOUNT_TYPES } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 import type { Conversation, Message } from '@/lib/types';
 import { BRAND } from '@/lib/brand';
+import { DraftOffer } from '@/components/keep-draft';
+import { readDraft, registerCapture, removeDraft } from '@/lib/form-drafts';
 
 type Row = { c: Conversation; user: { id: string; firstName: string; lastName: string; email: string; accountType: string } };
 type Filter = 'open' | 'unread' | 'mine' | 'unassigned' | 'closed';
@@ -20,6 +22,17 @@ type Filter = 'open' | 'unread' | 'mine' | 'unassigned' | 'closed';
 function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
   const staff = useStaff();
   const [body, setBody] = useState('');
+  const draftId = `reponse#${row.c.id}`;
+  const typed = useRef(body);
+  useEffect(() => {
+    typed.current = body;
+  }, [body]);
+  const [found, setFound] = useState(() => readDraft(draftId));
+  useEffect(() => registerCapture(() => [{ id: draftId, values: { body: typed.current }, base: { body: '' }, label: `Réponse à ${row.user.firstName} ${row.user.lastName}` }]), [draftId, row.user.firstName, row.user.lastName]);
+  const dropFound = () => {
+    removeDraft(draftId);
+    setFound(null);
+  };
   const end = useRef<HTMLDivElement>(null);
   const q = useQuery({ queryKey: ['admin-chat', row.c.id], refetchInterval: 10_000, queryFn: () => api<{ conversation: Conversation; messages: Message[] }>(`/api/admin/chat/${row.c.id}`) });
   const send = useAction((text: string) => api(`/api/admin/chat/${row.c.id}/messages`, { body: { body: text } }), {
@@ -70,6 +83,7 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
         ))}
         <div ref={end} />
       </div>
+      {found && conv.status === 'open' && <DraftOffer draft={found} onTake={() => { setBody(String(found.values.body ?? '')); dropFound(); }} onDrop={dropFound} />}
       {conv.status === 'open' ? (
         <Space.Compact style={{ width: '100%' }}>
           <Input.TextArea

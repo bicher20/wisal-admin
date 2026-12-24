@@ -12,6 +12,7 @@ import { saved, useAction } from '@/lib/hooks';
 import { useCan } from '@/lib/session';
 import { ACCOUNT_TYPES, ORG_TYPES, USER_STATUS } from '@/lib/labels';
 import { ExportButton, History, OwnerSelect } from '@/components/content/shared';
+import { KeepDraft } from '@/components/keep-draft';
 
 type Account = {
   id: string;
@@ -42,7 +43,7 @@ const typeOptions = Object.entries(ACCOUNT_TYPES)
 
 // ======================================================================= Comptes
 
-function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
+export function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
   const [type, setType] = useState<string | undefined>();
   const create = useAction((v: Record<string, unknown>) => api<{ id: string }>('/api/admin/accounts/users', { body: v }).then((r) => ({ ...r, invited: !!v.sendInvite })), {
     success: (r) => (r.invited ? 'Compte créé : invitation envoyée au client' : 'Compte créé'),
@@ -54,6 +55,7 @@ function AccountCreate({ onCreated }: { onCreated: (id: string) => void }) {
       submitter={{ searchConfig: { submitText: 'Créer le compte' }, resetButtonProps: false }}
       onFinish={(v: Record<string, unknown>) => saved(create.mutateAsync(v))}
     >
+      <KeepDraft id="creation-compte" label="Nouveau compte" />
       <Alert
         type="info"
         showIcon
@@ -484,6 +486,7 @@ export function OrganizationsTable() {
             submitter={{ searchConfig: { submitText: 'Créer' }, resetButtonProps: false }}
             onFinish={(v: Record<string, unknown>) => saved(create.mutateAsync(v))}
           >
+            <KeepDraft id="creation-structure" label="Nouvelle structure" />
             <ProForm.Item name="ownerId" label="Propriétaire (compte client)" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
               <OwnerSelect />
             </ProForm.Item>

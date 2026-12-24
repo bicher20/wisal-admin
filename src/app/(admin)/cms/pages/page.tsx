@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormSelect, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormSelect, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Tag } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -12,6 +12,7 @@ import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { CMS_TYPES } from '@/lib/labels';
 import { ExampleTag } from '@/components/example-tag';
+import { ModalForm } from '@/components/keep-draft';
 
 /** Pages, articles, guides, FAQ, pages ville et pages légales du site. */
 export default function CmsPages() {

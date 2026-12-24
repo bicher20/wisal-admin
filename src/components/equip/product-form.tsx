@@ -1,12 +1,13 @@
 'use client';
 
-import { ModalForm, ProFormDigit, ProFormList, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormList, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { App, Upload, type UploadFile } from 'antd';
 import { useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { loaded, useAction } from '@/lib/hooks';
 import { CONDITIONS, PRICE_MODES, SERVICES } from '@/lib/labels';
 import { useCategories } from './use-categories';
+import { ModalForm } from '@/components/keep-draft';
 
 export type AdminProduct = { id: string; slug: string; name: string; brand: string | null; model: string | null; condition: string; priceMode: string; price: number | null; sellerType: 'wisal' | 'practitioner'; verifiedByWisal: boolean; featured: boolean; photo: string | null; sku: string | null; status: string; basePrice: number | null; coefficient: number | null; source: string; sellerName: string | null };
 
@@ -58,6 +59,7 @@ export function ProductForm({ product, trigger, onSaved }: { product?: AdminProd
 
   return (
     <ModalForm<FormValues>
+      draftId={product?.id}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={product ? `Modifier « ${product.name} »` : 'Nouveau produit'}
       trigger={trigger}

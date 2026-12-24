@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProTable } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useLostReasons, useStages } from '@/components/crm/use-crm';
@@ -11,6 +11,7 @@ import { useAction } from '@/lib/hooks';
 import { LEAD_RUBRICS } from '@/lib/labels';
 import { useCrmStaff } from '@/lib/staff';
 import type { LostReason, RoutingRule, Stage } from '@/lib/types';
+import { ModalForm } from '@/components/keep-draft';
 
 const KIND: Record<string, string> = { open: 'En cours', won: 'Gagnée', lost: 'Perdue' };
 const keyRule = { pattern: /^[a-z_]{2,40}$/, message: 'Minuscules et « _ » uniquement (2 à 40 caractères).' };

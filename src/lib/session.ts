@@ -5,6 +5,10 @@ import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, resetCsrf } from './api';
 import { hardRedirect } from './navigation';
 import { canAny, permissionsOf } from './permissions';
+import { clearDrafts, setDraftAccount } from './form-drafts';
+import { safeNext } from './session-url';
+
+export { safeNext };
 
 export type Me = {
   id: string;
@@ -26,12 +30,15 @@ const LAST_ACCOUNT_KEY = 'wisal-admin.dernier-compte';
 /** Brouillons gardés sur ce poste (épingles non enregistrées, location-picker). */
 export const LOCAL_DRAFT_PREFIX = 'wisal-admin:epingle:';
 
+/** Valeur partagée quand la session a expiré : les autres onglets gardent alors leur saisie, contrairement à une déconnexion voulue. */
+export const SESSION_EXPIRED = 'finie';
+
 function clearLocalDrafts() {
   for (const k of Object.keys(localStorage)) if (k.startsWith(LOCAL_DRAFT_PREFIX)) localStorage.removeItem(k);
 }
-export function rememberAccount(id: string | null) {
+export function rememberAccount(id: string) {
+  setDraftAccount(id);
   try {
-    if (id === null) return localStorage.removeItem(SESSION_ACCOUNT_KEY);
     if (localStorage.getItem(LAST_ACCOUNT_KEY) !== id) {
       // Premier passage de cette version : le propriétaire des brouillons est inconnu, ils sont gardés
       if (localStorage.getItem(LAST_ACCOUNT_KEY)) clearLocalDrafts();
@@ -40,6 +47,17 @@ export function rememberAccount(id: string | null) {
     if (localStorage.getItem(SESSION_ACCOUNT_KEY) !== id) localStorage.setItem(SESSION_ACCOUNT_KEY, id);
   } catch {
     // stockage indisponible (navigation privée stricte) : les autres onglets ne sont pas prévenus
+  }
+}
+/** Plus personne de connecté : session `expirée` (les saisies restent pour la même personne) ou déconnexion voulue (tout est effacé). */
+export function forgetAccount(expired: boolean) {
+  if (!expired) clearDrafts();
+  try {
+    if (expired) return localStorage.setItem(SESSION_ACCOUNT_KEY, SESSION_EXPIRED);
+    localStorage.removeItem(SESSION_ACCOUNT_KEY);
+    clearLocalDrafts();
+  } catch {
+    // stockage indisponible : rien n'y était gardé
   }
 }
 
@@ -93,40 +111,7 @@ export function useLogout() {
       }
     }
     resetCsrf();
-    rememberAccount(null);
-    try {
-      clearLocalDrafts();
-    } catch {
-      // stockage indisponible : rien n'y était gardé
-    }
+    forgetAccount(false);
     leavePage('/connexion');
   };
-}
-
-/**
- * Adresse venue de l'URL (retour après connexion, page courante) : chemin de l'admin seulement. Elle est jugée une fois résolue
- * (« /.//hote » devient « //hote », une autre machine) et sous toutes ses formes décodées, comme le ferait un routeur.
- */
-export function safeNext(v: string | null | undefined, fallback = '/'): string {
-  if (!v || !v.startsWith('/')) return fallback;
-  const base = 'https://wisal.invalid';
-  const inside = (path: string) => {
-    // Barre inverse, tabulation, retour à la ligne : lus comme « / » ou ignorés par les navigateurs
-    // eslint-disable-next-line no-control-regex
-    if (/[\u0000-\u001f\u007f\\]/.test(path)) return false;
-    const u = new URL(path, base);
-    return u.origin === base && !u.pathname.startsWith('//');
-  };
-  try {
-    if (!inside(v)) return fallback;
-    let path = v.split(/[?#]/)[0]!;
-    // Encodé une ou plusieurs fois (« %2F », « %252F ») ; un « % » isolé fait échouer le décodage, donc refuser
-    for (let decoded = decodeURIComponent(path); decoded !== path; decoded = decodeURIComponent(path)) {
-      if (!inside(decoded)) return fallback;
-      path = decoded;
-    }
-  } catch {
-    return fallback;
-  }
-  return v;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { Alert, App, Form, Button, Descriptions, Input, Modal, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -8,6 +8,7 @@ import { QueryState } from '@/components/query-state';
 import { CRM_COLORS, FACET_COLORS, FACET_LABELS, TARGET_LABELS, useAdminTags, useCrmLabels, type AdminTag, type CrmColor, type CrmLabel, type TagFacet, type TagTarget } from '@/components/tags/api';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { ModalForm } from '@/components/keep-draft';
 
 type TagForm = { labelFr: string; labelAr?: string; description?: string; synonyms?: string[]; facet: TagFacet; slug?: string; sortOrder?: number };
 const facetOptions = (Object.keys(FACET_LABELS) as TagFacet[]).map((f) => ({ value: f, label: FACET_LABELS[f] }));
@@ -23,6 +24,7 @@ function TagFormModal({ initial, facet, trigger }: { initial?: AdminTag; facet?:
   );
   return (
     <ModalForm<TagForm>
+      draftId={initial?.id}
       form={form}
       // Formulaire vide à chaque nouvelle création (sinon la saisie précédente réapparaît)
       onOpenChange={(open) => open && !initial && form.resetFields()}

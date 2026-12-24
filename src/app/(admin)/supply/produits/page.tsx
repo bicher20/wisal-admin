@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ModalForm,
   PageContainer,
   ProFormDigit,
   ProFormGroup,
@@ -26,6 +25,7 @@ import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { fmtCents } from '@/lib/rubrics';
 import { ExampleTag } from '@/components/example-tag';
+import { ModalForm } from '@/components/keep-draft';
 
 type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; vatRateBp?: number; variants?: VariantForm[] };
 
@@ -125,6 +125,7 @@ function VariantModal({ productId, initial, trigger, onDone }: { productId: stri
   );
   return (
     <ModalForm<VariantForm>
+      draftId={initial?.id ?? productId}
       title={initial ? `Variante ${initial.sku}` : 'Nouvelle variante'}
       width={640}
       trigger={trigger}
@@ -194,6 +195,7 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
           />
           <Space>
             <ModalForm<ProductForm>
+              draftId={p.id}
               title="Modifier le produit"
               width={720}
               trigger={<Button>Modifier le produit</Button>}

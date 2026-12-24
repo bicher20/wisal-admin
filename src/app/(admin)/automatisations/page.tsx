@@ -30,7 +30,8 @@ import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api, ApiError } from '@/lib/api';
 import { ChangedElsewhere, changedFields, differences, mergeChanges, NOTHING, stillThere } from '@/lib/changes';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
-import { inOrder, useAction } from '@/lib/hooks';
+import { inOrder, saved, useAction } from '@/lib/hooks';
+import { KeepDraft } from '@/components/keep-draft';
 
 const pct = (n: number, d: number) => (d > 0 ? `${Math.round((n / d) * 100)} %` : '—');
 
@@ -587,14 +588,14 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
                         Valider
                       </Button>
                     )}
-                    <Popconfirm title="Envoyer maintenant aux abonnés ?" okText="Envoyer" cancelText="Annuler" onConfirm={() => decide.mutateAsync({ d, decision: 'send' })} disabled={!proMode}>
+                    <Popconfirm title="Envoyer maintenant aux abonnés ?" okText="Envoyer" cancelText="Annuler" onConfirm={() => saved(decide.mutateAsync({ d, decision: 'send' }))} disabled={!proMode}>
                       <Tooltip title={proMode ? '' : 'Disponible en mode Pro'}>
                         <Button size="small" type="primary" disabled={!proMode}>
                           Valider et envoyer
                         </Button>
                       </Tooltip>
                     </Popconfirm>
-                    <Popconfirm title="Écarter ce brouillon ?" okText="Écarter" cancelText="Annuler" onConfirm={() => decide.mutateAsync({ d, decision: 'discard' })}>
+                    <Popconfirm title="Écarter ce brouillon ?" okText="Écarter" cancelText="Annuler" onConfirm={() => saved(decide.mutateAsync({ d, decision: 'discard' }))}>
                       <Button size="small" type="link" danger>
                         Écarter
                       </Button>
@@ -607,6 +608,7 @@ function NewsletterTab({ proMode }: { proMode: boolean }) {
       </Space>
       <Modal open={!!editing} onCancel={() => setEditing(null)} title={`Newsletter ${editing?.period ?? ''}`} width={760} okText="Enregistrer" cancelText="Annuler" onOk={() => form.submit()} confirmLoading={save.isPending} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+          <KeepDraft id={`newsletter#${editing?.id}`} label={`Newsletter ${editing?.period ?? ''}`} />
           <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
             <Input />
           </Form.Item>

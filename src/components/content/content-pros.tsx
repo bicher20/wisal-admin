@@ -11,6 +11,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { env } from '@/lib/env';
 import { ExportButton, History, OwnerSelect, trashDuration, TrashTag, useBulk, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
+import { KeepDraft } from '@/components/keep-draft';
 
 type Meta = { designServices: Record<string, string>; buildTrades: Record<string, string>; priceUnits: Record<string, string> };
 type Pro = {
@@ -123,6 +124,7 @@ function ProCreate({ onCreated }: { onCreated: (id: string) => void }) {
         return saved(create.mutateAsync(body));
       }}
     >
+      <KeepDraft id="creation" label="Nouvelle fiche professionnelle" />
       <Radio.Group value={mode} onChange={(e) => setMode(e.target.value as typeof mode)} style={{ marginBottom: 16 }} optionType="button" options={[{ value: 'new', label: 'Nouvelle structure pour un compte' }, { value: 'existing', label: 'Structure existante' }]} />
       {mode === 'new' ? (
         <>

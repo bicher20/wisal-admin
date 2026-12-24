@@ -15,6 +15,7 @@ import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
 import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useSeenBeforePublish, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
+import { KeepDraft } from '@/components/keep-draft';
 
 export type ContentListing = {
   id: string;
@@ -226,6 +227,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
       onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
     >
+      <KeepDraft id="creation" label="Nouvelle annonce" />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
         <OwnerSelect onOwner={setOwner} />

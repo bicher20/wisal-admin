@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import { useAction } from '@/lib/hooks';
 import { allowedTabs } from '@/lib/permissions';
 import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
+import { ModalForm } from '@/components/keep-draft';
 
 const KINDS: Record<string, string> = { fair: 'Salon / forum', open_day: 'Journée portes ouvertes', congress: 'Congrès / journée scientifique', workshop: 'Atelier', other: 'Autre' };
 const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: { label: 'Brouillon', color: 'default' }, published: { label: 'Publié', color: 'success' }, archived: { label: 'Archivé', color: 'default' } };

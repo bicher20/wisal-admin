@@ -1,7 +1,7 @@
 'use client';
 
 import { TagSelect } from '@/components/tags/tag-select';
-import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
 import Link from 'next/link';
@@ -17,6 +17,7 @@ import { allowedTabs } from '@/lib/permissions';
 import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 import { ContentPros } from '@/components/content/content-pros';
+import { ModalForm } from '@/components/keep-draft';
 
 const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 type Rubric = keyof typeof RUBRIC;

@@ -36,6 +36,7 @@ import { Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo } from 'react';
+import { DraftsBanner } from '@/components/keep-draft';
 import { Unreachable } from '@/components/unreachable';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
@@ -204,6 +205,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       }}
       menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px' }}>Connecté : {me.email}</div>)}
     >
+      <DraftsBanner />
       {allowed ? (
         children
       ) : (

@@ -1,6 +1,6 @@
 'use client';
 
-import { ModalForm, ProForm, ProFormDateTimePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { ProForm, ProFormDateTimePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Form, Input, Row, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
@@ -12,6 +12,7 @@ import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
 import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
+import { KeepDraft, ModalForm } from '@/components/keep-draft';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
@@ -152,6 +153,7 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
   );
   return (
     <ModalForm
+      draftId={initial?.id ?? courseId}
       title={initial ? 'Modifier la session' : 'Nouvelle session'}
       trigger={trigger}
       onOpenChange={edit.onOpenChange}
@@ -354,7 +356,7 @@ export function CourseEditor({ id, onChanged }: { id: string; onChanged: () => v
   );
 }
 
-function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
+export function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
   const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/courses', { body }), { success: 'Formation créée : ajoutez une session puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
   return (
     <ProForm
@@ -362,6 +364,7 @@ function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
       initialValues={{ level: 'all', language: 'fr', format: 'in_person' }}
       onFinish={(v) => saved(create.mutateAsync(courseBody(v as Record<string, unknown>, false)))}
     >
+      <KeepDraft id="creation" label="Nouvelle formation" />
       <CourseFields />
     </ProForm>
   );

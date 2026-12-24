@@ -1,12 +1,13 @@
 'use client';
 
-import { ModalForm, PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProTable } from '@ant-design/pro-components';
 import { App, Button, Typography } from 'antd';
 import { useSupplyCategories, type SupplyCategory } from '@/components/supply/api';
 import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
+import { ModalForm } from '@/components/keep-draft';
 
 type F = { name: string; slug?: string; parentId?: string | null; position?: number };
 
@@ -21,6 +22,7 @@ function CategoryForm({ initial, parentId, trigger }: { initial?: SupplyCategory
   );
   return (
     <ModalForm<F>
+      draftId={initial?.id}
       title={initial ? `Modifier « ${initial.name} »` : 'Nouvelle catégorie'}
       trigger={trigger}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}

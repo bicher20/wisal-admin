@@ -37,6 +37,8 @@ Wisal est une plateforme web pour les professionnels du dentaire au Maroc, dont 
 - `src/lib/session-refresh.ts` : jeton CSRF et renouvellement de session, un seul à la fois pour toute la page et tous les onglets (même fichier que le site).
 - `src/lib/hooks.ts` : `useAction` pour toute écriture (message de succès / d'erreur, rafraîchissement).
 - Donnée que l'API remplace en entier (réglage, rôle, étape…) : jamais renvoyée telle que lue à l'ouverture. Réglages : `src/components/settings/setting-form.tsx` ; formulaire d'écran : `edit()` de `src/components/kept-form.tsx` ; fenêtre : `useWholeEdit` de `src/lib/changes.ts`. La fiche est relue juste avant l'envoi, seuls les champs changés y sont posés, un conflit est nommé.
+- `src/components/keep-draft.tsx` : `ModalForm` à utiliser à la place de celui de ProComponents, et `<KeepDraft>` à placer dans tout autre formulaire de création ou de modification. Si la session expire, la saisie est gardée dans l'onglet et proposée à la même personne (`src/lib/form-drafts.ts`) ; jamais un mot de passe, un code à usage unique ou un secret.
+- Publier : la fiche est relue juste avant, et rien ne part si elle a changé depuis son affichage (`useSeenBeforePublish`, `refuseUnseen`, `differences`).
 - `src/components/admin-shell.tsx` : menu et garde d'accès (équipe + double authentification obligatoires).
 - `src/components/query-state.tsx` : chargement, refus 403 et erreurs, à utiliser sur chaque écran.
 - Une route par écran dans `src/app/(admin)/…` ; l'API reste la seule source des droits : un écran refusé affiche « Accès refusé ».

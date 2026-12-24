@@ -21,6 +21,7 @@ import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, LEAD_RUBRICS } from '@/lib/lab
 import { useDisplay } from '@/lib/display';
 import { useCrmStaff } from '@/lib/staff';
 import type { LeadDetail, Stage } from '@/lib/types';
+import { KeepDraft } from '@/components/keep-draft';
 
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
@@ -87,6 +88,7 @@ export default function LeadPage() {
               )}
               <Card title="Historique" style={{ marginTop: 16 }}>
                 <Form form={form} layout="vertical" initialValues={{ type: 'call' }} onFinish={(v) => addActivity.mutate({ type: v.type, body: v.body.trim() })}>
+                  <KeepDraft id="activite" label="Compte rendu d’une demande" />
                   <Space.Compact style={{ width: '100%' }}>
                     <Form.Item name="type" noStyle>
                       <Select style={{ width: 200 }} options={Object.entries(ACTIVITY_TYPES).map(([value, label]) => ({ value, label }))} />
@@ -208,6 +210,7 @@ export default function LeadPage() {
       </QueryState>
       <StageChangeModal
         open={!!target}
+        leadId={id}
         stage={target?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={changeStage.isPending}
