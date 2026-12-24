@@ -74,7 +74,7 @@ const onglet = async () => {
 };
 const CAS: [nom: string, p: Publication][] = [
   ['annonce, depuis sa fiche', { chemin: '/api/admin/content/listings/a1', doc: annonce, rendre: () => composant(import('@/components/content/listing-editor'), 'ListingEditor', { id: 'a1', onChanged }), publier: onglet, changer: (d) => Object.assign(d, { description: 'Texte nouveau', updatedAt: 'v2' }), compteur: (d) => void (d.viewsCount = 99), envoi: ['POST', '/api/admin/content/listings/a1/status'] }],
-  ['formation, depuis sa fiche', { chemin: '/api/admin/content/courses/c1', doc: cours, rendre: () => composant(import('@/components/content/content-courses'), 'CourseEditor', { id: 'c1', onChanged }), publier: onglet, changer: (d) => Object.assign(d, { description: 'Texte nouveau', updatedAt: 'v2' }), compteur: (d) => void (d.impact = { registrations: 4 }), envoi: ['POST', '/api/admin/content/courses/c1/status'] }],
+  ['formation, depuis sa fiche', { chemin: '/api/admin/content/courses/c1', doc: cours, rendre: () => composant(import('@/components/content/content-courses'), 'CourseEditor', { id: 'c1', onChanged }), publier: onglet, changer: (d) => Object.assign(d, { description: 'Texte nouveau', updatedAt: 'v2' }), compteur: (d) => void Object.assign(d, { impact: { registrations: 4 }, registrations: 4, upcomingSessions: 1 }), envoi: ['POST', '/api/admin/content/courses/c1/status'] }],
   ['professionnel, depuis sa fiche', { chemin: '/api/admin/content/pros/p1', doc: pro, rendre: () => composant(import('@/components/content/content-pros'), 'ProEditor', { id: 'p1', onChanged }), publier: onglet, changer: (d) => void (d.photoItems = [{ id: 'ph', small: 's', large: 'l', caption: null }]), compteur: (d) => void (d.forwards = 3), envoi: ['POST', '/api/admin/content/pros/p1/status'] }],
   [
     'laboratoire',
@@ -106,6 +106,28 @@ const CAS: [nom: string, p: Publication][] = [
     {
       chemin: '/api/admin/automations/newsletter', doc: () => un({ id: 'n1', period: '2026-12', subject: 'Objet A', body: '<p>Texte A</p>', status: 'draft', sentAt: null, recipients: 0 }), rendre: () => ((etat.adresse = 'onglet=newsletter'), page(import('@/app/(admin)/automatisations/page'))),
       publier: () => cliquer('Valider'), changer: (d) => void (premier(d).body = '<p>Texte nouveau</p>'), envoi: ['POST', '/api/admin/automations/newsletter/n1/approve'],
+    },
+  ],
+  [
+    'publicité activée',
+    {
+      chemin: '/api/admin/ads', doc: () => ({ placements: { home: 'Accueil' }, ...un({ id: 'ad1', advertiserName: 'Annonceur', organizationId: 'org1', placement: 'home', title: 'Campagne A', text: 'Texte lu', imageKey: null, href: 'https://a.test', rubric: null, startsAt: '2027-01-01T00:00:00.123Z', endsAt: '2027-02-01T00:00:00.000Z', priority: 0, active: false, impressions: 1 }) }),
+      rendre: () => page(import('@/app/(admin)/publicites/page')),
+      publier: async () => {
+        await cliquer('Modifier');
+        await waitFor(() => champ('title'), { timeout: 40_000 });
+        fireEvent.click(document.querySelector('button[role=switch][id$="active"]')!);
+        enregistrer('title');
+      },
+      changer: (d) => void (premier(d).text = 'Texte du collègue'), envoi: ['PATCH', '/api/admin/ads/ad1'],
+    },
+  ],
+  [
+    'mise à la une reprise',
+    {
+      chemin: '/api/admin/promotions', doc: () => un({ id: 'm1', listingId: 'a1', kind: 'editorial', priority: 5, startsAt: '2027-01-01T00:00:00.000Z', endsAt: '2027-02-01T00:00:00.000Z', status: 'paused', note: null, listing: { id: 'a1', title: 'Cabinet', slug: 's', rubric: 'immo', city: 'Fès', status: 'published', expiresAt: null }, eligible: true, live: false, impressions: 0, clicks: 0 }),
+      rendre: () => page(import('@/app/(admin)/moderation/a-la-une/page')), publier: () => cliquer('Reprendre'),
+      changer: (d) => void (premier(d).endsAt = '2027-06-01T00:00:00.000Z'), envoi: ['PATCH', '/api/admin/promotions/m1'],
     },
   ],
 ];
@@ -145,6 +167,64 @@ describe('publication depuis un écran d’édition', { timeout: 120_000 }, () =
     await waitFor(() => expect(document.querySelector('.ant-modal-confirm-btns .ant-btn-primary, .ant-modal-confirm-btns .ant-btn-color-primary')).toBeTruthy(), { timeout: 20_000 });
     fireEvent.click(document.querySelector('.ant-modal-confirm-btns button:last-child')!);
     expect((await trouver(/Rien n’a été publié/)).textContent).toContain('Cabinet de Fès');
+    expect(envois()).toEqual([]);
+  });
+});
+
+describe('fenêtres de publicité et de mise à la une : seuls les champs changés partent', { timeout: 120_000 }, () => {
+  it('publicité : le texte d’un collègue et la structure de l’annonceur sont gardés', async () => {
+    const c = CAS.find(([n]) => n === 'publicité activée')![1];
+    etat.donnees = { [c.chemin]: c.doc() };
+    afficher(await c.rendre());
+    await cliquer('Modifier');
+    await waitFor(() => champ('title'), { timeout: 40_000 });
+    premier(etat.donnees[c.chemin] as Doc).text = 'Texte du collègue';
+    fireEvent.change(champ('title'), { target: { value: 'Campagne B' } });
+    enregistrer('title');
+    await waitFor(() => expect(envois()).toEqual([['PATCH', '/api/admin/ads/ad1', { title: 'Campagne B' }]]), { timeout: 20_000 });
+  });
+  it('mise à la une : la priorité d’un collègue est gardée ; même champ changé, c’est nommé', async () => {
+    const c = CAS.find(([n]) => n === 'mise à la une reprise')![1];
+    etat.donnees = { [c.chemin]: c.doc() };
+    afficher(await c.rendre());
+    await cliquer('Modifier');
+    await waitFor(() => champ('note'), { timeout: 40_000 });
+    premier(etat.donnees[c.chemin] as Doc).priority = 9;
+    fireEvent.change(champ('note'), { target: { value: 'Ma note' } });
+    enregistrer('note');
+    await waitFor(() => expect(envois()).toEqual([['PATCH', '/api/admin/promotions/m1', { note: 'Ma note' }]]), { timeout: 20_000 });
+  });
+});
+
+describe('produit d’équipement Wisal', { timeout: 120_000 }, () => {
+  const LISTE = '/api/admin/equip/products';
+  const FICHE = '/api/equip/products/autoclave';
+  const ligne = { id: 'q1', slug: 'autoclave', name: 'Autoclave B', brand: 'Marque', model: 'M1', condition: 'new', priceMode: 'fixed', price: 1000, sellerType: 'wisal', verifiedByWisal: true, featured: false, photo: null, sku: 'S1', status: 'draft', basePrice: 1000, coefficient: null, source: 'wisal', sellerName: null };
+  const fiche = (over: Doc = {}) => ({ ...ligne, description: 'Description lue', specs: { Volume: '18 L' }, warrantyMonths: 24, services: [], breadcrumb: [{ slug: 's', name: 'Stérilisation' }], photos: [{ id: 'f1', caption: 'Face avant', small: 's.webp', large: 'l.webp' }], updatedAt: 'v1', ...over });
+  const ouvrir = async () => {
+    etat.donnees = { [LISTE]: un(ligne), [FICHE]: fiche() };
+    afficher(await page(import('@/app/(admin)/equip/produits/page')));
+    const tr = (await trouver('Autoclave B')).closest('tr')!;
+    fireEvent.mouseEnter([...tr.querySelectorAll('a')].find((x) => x.textContent === 'Statut')!);
+    fireEvent.click(await trouver('Publier'));
+  };
+  it('description et photos montrées avant de publier', async () => {
+    await ouvrir();
+    for (const t of ['Description lue', 'Face avant', '18 L']) expect(await trouver(t)).toBeTruthy();
+    expect(envois()).toEqual([]);
+    fireEvent.click(await screen.findByTestId('publier-produit'));
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LISTE}/q1/status`, { status: 'published' }]]), { timeout: 20_000 });
+  });
+  it.each([
+    ['description', { description: 'Description du collègue' }, 'Description', 'Description du collègue'],
+    ['photo', { photos: [{ id: 'f2', caption: 'Autre photo', small: 's2.webp', large: 'l2.webp' }] }, 'Photos', 'Autre photo'],
+  ])('%s changée après l’affichage : rien n’est publié, nouvelle version montrée', async (_n, over, nom, texte) => {
+    await ouvrir();
+    await trouver('Description lue');
+    etat.donnees[FICHE] = fiche({ ...over, updatedAt: 'v2' });
+    fireEvent.click(await screen.findByTestId('publier-produit'));
+    expect((await trouver(/Rien n’a été publié/)).textContent).toContain(nom);
+    expect(await trouver(texte)).toBeTruthy();
     expect(envois()).toEqual([]);
   });
 });

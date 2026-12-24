@@ -1,20 +1,15 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Descriptions, Input, Skeleton, Space, Typography } from 'antd';
+import { Alert, Button, Input, Skeleton, Space } from 'antd';
 import { useState } from 'react';
-import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
+import { LABELS, ProductSheet, type Detail } from './product-sheet';
+import { ChangedNotice } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, errorMessage } from '@/lib/api';
 import { differences } from '@/lib/changes';
-import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { CONDITIONS, PRICE_MODES, SERVICES } from '@/lib/labels';
 import { useCan } from '@/lib/session';
 import type { AdminProduct } from './product-form';
-
-type Detail = Pick<AdminProduct, 'name' | 'brand' | 'model' | 'condition' | 'priceMode' | 'price'> & { description: string | null; specs: Record<string, string> | null; warrantyMonths: number | null; services?: string[]; breadcrumb?: { slug: string; name: string }[]; photos: ReviewPhoto[]; updatedAt?: string };
-/** Tout ce que le site publie d'un produit (API : `getProduct`), montré ici. Les produits proches ne dépendent pas du vendeur. */
-const LABELS = { breadcrumb: 'Catégorie', name: 'Nom', brand: 'Marque', model: 'Modèle', condition: 'État', priceMode: 'Mode de prix', price: 'Prix', description: 'Description', specs: 'Caractéristiques', warrantyMonths: 'Garantie', services: 'Services', photos: 'Photos' };
 
 /**
  * Vérification d'une revente : tout ce que le site affichera est montré avant la décision. L'API ne donne pas encore ce détail à
@@ -60,34 +55,11 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
       },
     },
   );
-  const x = d ?? p;
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <ChangedNotice labels={changed} />
-      <Descriptions
-        bordered
-        size="small"
-        column={1}
-        items={[
-          { key: 'n', label: 'Matériel', children: [x.name, x.brand, x.model].filter(Boolean).join(' · ') },
-          ...(d ? [{ key: 'c', label: 'Catégorie', children: d.breadcrumb?.map((c) => c.name).join(' › ') || '—' }] : []),
-          { key: 'v', label: 'Vendeur', children: p.sellerName ?? 'Praticien' },
-          { key: 'e', label: 'État', children: CONDITIONS[x.condition] ?? x.condition },
-          { key: 'p', label: 'Prix', children: x.priceMode === 'quote' ? PRICE_MODES.quote : fmtMad(x.price) },
-          ...(d?.warrantyMonths ? [{ key: 'g', label: 'Garantie', children: `${d.warrantyMonths} mois` }] : []),
-          ...(d?.services?.length ? [{ key: 'z', label: 'Services', children: d.services.map((x) => SERVICES[x] ?? x).join(', ') }] : []),
-          ...Object.entries(d?.specs ?? {}).map(([k, value]) => ({ key: `s-${k}`, label: k, children: value })),
-        ]}
-      />
-      {d ? (
-        <>
-          <div>
-            <Typography.Title level={5}>Description</Typography.Title>
-            <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{d.description || 'Aucune description.'}</Typography.Paragraph>
-          </div>
-          <ReviewPhotos photos={d.photos} of="de la revente" fresh={new Set(d.photos.filter((ph) => first && !first.has(ph.id)).map((ph) => ph.id))} />
-        </>
-      ) : missing && catalog ? (
+      <ProductSheet p={p} d={d} of="de la revente" fresh={new Set(d?.photos.filter((ph) => first && !first.has(ph.id)).map((ph) => ph.id))} />
+      {d ? null : missing && catalog ? (
         <Alert type="warning" showIcon title="Revente introuvable" description="Elle a été supprimée ou retirée entre-temps. Fermez cette fiche et actualisez la liste." />
       ) : missing ? (
         <Alert type="warning" showIcon title="Description, caractéristiques et photos introuvables" description="Cette revente a peut-être été retirée par son vendeur, ou alors votre rôle ne permet pas encore d’en voir le détail. Actualisez la liste : si elle y est toujours, une personne qui gère aussi le catalogue peut la vérifier en entier et la publier. Vous pouvez la refuser." />

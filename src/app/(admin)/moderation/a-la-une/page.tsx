@@ -3,7 +3,8 @@
 import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { differences, NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -41,18 +42,28 @@ async function searchListings(q?: string) {
 
 type FormValues = { listingId: string; kind: 'sponsored' | 'editorial'; priority: number; period: [string, string]; note?: string };
 
+const LABELS = { kind: 'Type', priority: 'Priorité', startsAt: 'Début', endsAt: 'Fin', note: 'Note interne' };
+/** Secondes entières : le champ de date n'a pas les millisecondes, qui passeraient pour un changement. */
+const iso = (d: string) => dayjs(d).millisecond(0).toISOString();
+const fields = (p: Pick<Promotion, 'kind' | 'priority' | 'startsAt' | 'endsAt'> & { note?: string | null }) => ({ kind: p.kind, priority: p.priority, startsAt: iso(p.startsAt), endsAt: iso(p.endsAt), note: p.note?.trim() || null });
+const reread = async (p: Promotion) => stillThere((await api<{ items: Promotion[] }>('/api/admin/promotions', { query: { listingId: p.listingId, limit: 100 } })).items, p.id);
+
 function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; trigger: React.ReactElement; onSaved: () => void }) {
+  const edit = useWholeEdit(initial && fields(initial), LABELS, onSaved);
   const save = useAction(
-    (v: FormValues) => {
-      const body = { kind: v.kind, priority: v.priority, startsAt: dayjs(v.period[0]).toISOString(), endsAt: dayjs(v.period[1]).toISOString(), note: v.note?.trim() || (initial ? null : undefined) };
-      return initial ? api(`/api/admin/promotions/${initial.id}`, { method: 'PATCH', body }) : api('/api/admin/promotions', { body: { ...body, listingId: v.listingId.trim() } });
+    async (v: FormValues) => {
+      const after = fields({ ...v, startsAt: v.period[0], endsAt: v.period[1] });
+      if (!initial) return api('/api/admin/promotions', { body: { ...after, note: after.note ?? undefined, listingId: v.listingId.trim() } });
+      const diff = await edit.merge(after, async () => fields(await reread(initial)));
+      return diff && api(`/api/admin/promotions/${initial.id}`, { method: 'PATCH', body: diff.changes });
     },
-    { success: 'Mise en avant enregistrée', onSuccess: onSaved },
+    { success: (r) => (r === null ? NOTHING : 'Mise en avant enregistrée'), onSuccess: onSaved, onError: edit.onError },
   );
   return (
     <ModalForm<FormValues>
       title={initial ? `Mise en avant — ${initial.listing.title}` : 'Nouvelle mise en avant'}
       trigger={trigger}
+      onOpenChange={edit.onOpenChange}
       modalProps={{ destroyOnHidden: true }}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       initialValues={initial ? { ...initial, note: initial.note ?? undefined, period: [initial.startsAt, initial.endsAt] } : { kind: 'editorial', priority: 5, period: [dayjs().toISOString(), dayjs().add(7, 'day').toISOString()] }}
@@ -89,7 +100,20 @@ export default function Featured() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<'live' | 'active' | 'paused' | 'ended'>('live');
   const reload = () => ref.current?.reload();
-  const patch = useAction((v: { id: string; status: 'active' | 'paused' | 'ended' }) => api(`/api/admin/promotions/${v.id}`, { method: 'PATCH', body: { status: v.status } }), { success: 'Mise à jour', onSuccess: reload });
+  const patch = useAction((v: { id: string; status: 'paused' | 'ended' }) => api(`/api/admin/promotions/${v.id}`, { method: 'PATCH', body: { status: v.status } }), { success: 'Mise à jour', onSuccess: reload });
+  /** Remise en diffusion : telle qu'affichée, pas telle qu'un collègue vient de la changer. */
+  const resume = useAction(
+    async (p: Promotion) => {
+      const now = await reread(p);
+      const names = differences({ ...fields(p), status: p.status }, { ...fields(now), status: now.status }, { ...LABELS, status: 'Statut' });
+      if (names.length) {
+        reload();
+        throw new ApiError(409, 'CHANGED_SINCE', `Rien n’a été publié : ${names.map((n) => `« ${n} »`).join(', ')} ${names.length > 1 ? 'ont' : 'a'} changé depuis l’affichage. La liste est actualisée : relisez, puis recommencez.`);
+      }
+      return api(`/api/admin/promotions/${p.id}`, { method: 'PATCH', body: { status: 'active' } });
+    },
+    { success: 'Mise à jour', onSuccess: reload },
+  );
   const del = useAction((id: string) => api(`/api/admin/promotions/${id}`, { method: 'DELETE' }), { success: 'Supprimée', onSuccess: reload });
   return (
     <PageContainer title="Annonces à la une" content={<Typography.Text type="secondary">Encart séparé des résultats : le tri choisi par le visiteur (prix, date) n’est jamais modifié.</Typography.Text>}>
@@ -141,7 +165,7 @@ export default function Featured() {
             valueType: 'option',
             render: (_, p) => [
               <PromotionForm key="e" initial={p} trigger={<a>Modifier</a>} onSaved={reload} />,
-              p.status === 'active' ? <a key="p" onClick={() => patch.mutate({ id: p.id, status: 'paused' })}>Pause</a> : p.status === 'paused' ? <a key="r" onClick={() => patch.mutate({ id: p.id, status: 'active' })}>Reprendre</a> : null,
+              p.status === 'active' ? <a key="p" onClick={() => patch.mutate({ id: p.id, status: 'paused' })}>Pause</a> : p.status === 'paused' ? <a key="r" onClick={() => resume.mutate(p)}>Reprendre</a> : null,
               p.status !== 'ended' && (
                 <Popconfirm key="x" title="Arrêter cette mise en avant ?" okText="Arrêter" cancelText="Annuler" onConfirm={() => patch.mutateAsync({ id: p.id, status: 'ended' })}>
                   <a>Arrêter</a>
