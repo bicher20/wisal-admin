@@ -33,12 +33,16 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Chaque lecture de /csrf remplace le cookie : un seul jeton pour toute la page, sinon les clients s'annulent entre eux. */
 let csrfToken: Promise<string> | undefined;
+/** L'API annonce avec le jeton qu'elle accepte l'en-tête `Idempotency-Key` ; sinon son CORS bloquerait toute écriture. */
+let keys = false;
+export const acceptsKeys = () => keys;
 
 export function csrf(): Promise<string> {
   if (csrfToken) return csrfToken;
   const mine = fetch(url('/api/auth/csrf'), { credentials: 'include', signal: AbortSignal.timeout(CSRF_TIMEOUT) }).then(async (res) => {
-    const body = (await res.json().catch(() => null)) as { csrfToken?: string } | null;
+    const body = (await res.json().catch(() => null)) as { csrfToken?: string; idempotency?: boolean } | null;
     if (!res.ok || !body?.csrfToken) throw new Error('CSRF');
+    keys = body.idempotency === true;
     return body.csrfToken;
   });
   csrfToken = mine;

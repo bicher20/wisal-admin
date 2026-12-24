@@ -1,11 +1,13 @@
 'use client';
 
-import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Form, Tag } from 'antd';
 import { MediaInput } from '@/components/cms/media-input';
 import { QueryState } from '@/components/query-state';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { apiWithVersion } from '@/lib/api-version';
 import { NOTHING, refuseUnseen, stillThere, useWholeEdit } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -26,6 +28,7 @@ type Campaign = {
   endsAt: string;
   priority: number;
   active: boolean;
+  updatedAt?: string;
   impressions?: number;
   clicks?: number;
 };
@@ -46,12 +49,17 @@ function CampaignForm({ initial, placements, trigger }: { initial?: Campaign; pl
       const after = fields({ ...rest, startsAt: period[0], endsAt: period[1] });
       if (!initial) return api('/api/admin/ads', { body: { ...after, organizationId: null } });
       let now = after;
-      const diff = await edit.merge(after, async () => (now = fields(stillThere((await api<{ items: Campaign[] }>('/api/admin/ads')).items, initial.id))));
+      let version: string | undefined;
+      const diff = await edit.merge(after, async () => {
+        const c = stillThere((await api<{ items: Campaign[] }>('/api/admin/ads')).items, initial.id);
+        version = c.updatedAt;
+        return (now = fields(c));
+      });
       // Mise en diffusion : jamais avec un texte ou un visuel qu'un collègue vient de changer
       if (diff?.changes.active) refuseUnseen(fields(initial), now, LABELS);
-      return diff && api(`/api/admin/ads/${initial.id}`, { method: 'PATCH', body: diff.changes });
+      return diff && apiWithVersion(`/api/admin/ads/${initial.id}`, { method: 'PATCH', body: diff.changes }, { updatedAt: version });
     },
-    { success: (r) => (r === null ? NOTHING : 'Campagne enregistrée'), invalidate: [['ads']], onError: edit.onError },
+    { success: (r) => (r === null ? NOTHING : 'Campagne enregistrée'), invalidate: [['ads']], onError: (e) => { edit.onError(e); if (e instanceof ApiError && e.code === 'CAMPAIGN_CHANGED') void qc.invalidateQueries({ queryKey: ['ads'] }); } },
   );
   return (
     <ModalForm<FormValues>
@@ -77,7 +85,7 @@ function CampaignForm({ initial, placements, trigger }: { initial?: Campaign; pl
         <MediaInput />
       </Form.Item>
       <ProFormDateTimeRangePicker name="period" label="Période de diffusion" rules={[{ required: true, message: 'Choisissez les dates.' }]} />
-      <ProFormDigit name="priority" label="Priorité (0 à 100)" min={0} max={100} />
+      <ProFormDigit name="priority" label="Priorité (0 à 100)" min={0} max={100} rules={[{ required: true, message: 'Indiquez une priorité.' }]} />
       <ProFormSwitch name="active" label="Active" />
     </ModalForm>
   );

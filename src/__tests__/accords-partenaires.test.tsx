@@ -271,7 +271,7 @@ describe('projet : accord du client par professionnel', { timeout: 120_000 }, ()
   it('accord et date de chacun ; retrait visible', async () => {
     await montrer(projet(), demande({ rubric: 'design', consents: [accord('x1', 'Atelier Un'), accord('x3', 'Atelier Trois', '2026-12-21T10:00:00Z')], consentRequests: [], events: [] }));
     expect(screen.getByText('Atelier Un').closest('tr')!.textContent).toMatch(/20\/12\/2026/);
-    expect(screen.getByText('Atelier Deux').closest('tr')!.textContent).toMatch(/En attente/);
+    expect(screen.getByText('Atelier Deux').closest('tr')!.textContent).toMatch(/Pas d’accord en cours/);
     expect((await ligne('Atelier Trois')).textContent).toMatch(/Retiré le/);
     expect(await trouver(/son accord lui est demandé/i)).toBeTruthy();
   });
@@ -282,7 +282,7 @@ describe('projet : accord du client par professionnel', { timeout: 120_000 }, ()
     const vieille = sansAccords(demande());
     await montrer(p, vieille);
     expect(await trouver(/accepte que ses coordonnées soient partagées/)).toBeTruthy();
-    expect(screen.queryByText('En attente')).toBeNull();
+    expect(screen.queryByText('Pas d’accord en cours')).toBeNull();
   });
 });
 

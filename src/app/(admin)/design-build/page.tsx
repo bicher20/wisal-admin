@@ -1,7 +1,8 @@
 'use client';
 
 import { TagSelect } from '@/components/tags/tag-select';
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
 import Link from 'next/link';
@@ -189,7 +190,7 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               columns={[
                 { title: 'Professionnel', render: (_, f) => <Space>{f.proName}{f.verified && <Tag color="success">Vérifié</Tag>}</Space> },
                 { title: 'Suivi', render: (_, f) => FORWARD_STATUS[f.forwardStatus] ?? f.forwardStatus },
-                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag color="processing">En attente</Tag>) }] : []),
+                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag>Pas d’accord en cours</Tag>) }] : []),
                 { title: 'Devis', render: (_, f) => (f.quoteId ? `${fmtMad(f.amountMad)}${f.delayWeeks ? ` · ${f.delayWeeks} sem.` : ''}` : '—') },
               ]}
             />

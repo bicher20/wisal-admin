@@ -59,6 +59,8 @@ const DATA_KEYS: Record<string, string> = {
   sessionStartsAt: 'Début de la session',
   registrationStatus: 'Inscription',
   organizationId: 'Structure',
+  organizationName: 'Structure',
+  onBehalfOf: 'Cède au nom de',
   ownerId: 'Annonceur',
 };
 
@@ -67,6 +69,7 @@ const VALUE_LISTS: Record<string, { dict?: string; values: Record<string, string
   situation: { dict: 'option.situation_financement', values: { installed: 'Déjà installé', installing: 'En cours d’installation', student: 'Étudiant / jeune diplômé' } },
   financingType: { dict: 'option.type_financement', values: { credit: 'Crédit bancaire', leasing: 'Leasing (crédit-bail)', unknown: 'Je ne sais pas encore' } },
   object: { values: { premises: 'Achat du local', transfer: 'Reprise de cabinet', equipment: 'Équipement', works: 'Travaux d’aménagement', cash: 'Trésorerie d’installation' } },
+  onBehalfOf: { values: { self: 'La personne', organization: 'Sa structure' } },
   paymentMethod: { values: { cod: 'À la livraison', cmi: 'Carte bancaire (CMI)' } },
   timeline: { dict: 'option.delai_projet', values: { asap: 'Dès que possible', within_3_months: 'Dans les 3 mois', within_6_months: 'Dans les 6 mois', later: 'Plus tard', immediate: 'Immédiate', lt_6_months: 'Moins de 6 mois', '6_12_months': '6 à 12 mois', gt_12_months: 'Plus de 12 mois' } },
   premises: { dict: 'option.local_projet', values: { found_on_wisal: 'Local trouvé sur Wisal', found_elsewhere: 'Local trouvé ailleurs', searching: 'Je cherche encore un local', existing_cabinet: 'Cabinet existant à réaménager', lease: 'En location', owned: 'En propriété' } },

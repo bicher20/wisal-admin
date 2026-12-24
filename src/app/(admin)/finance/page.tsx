@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable } from '@ant-design/pro-components';
+import { PageContainer } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Drawer, Space, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useState } from 'react';

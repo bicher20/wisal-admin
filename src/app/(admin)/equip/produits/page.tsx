@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Alert, Button, Drawer, Dropdown, Segmented, Space, Tag, Typography } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';

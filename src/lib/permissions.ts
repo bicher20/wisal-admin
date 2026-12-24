@@ -15,6 +15,7 @@ export const SECTION_PERMISSIONS: [prefix: string, any: string[]][] = [
   ['/crm', ['can_manage_leads']],
   ['/statistiques', ['can_view_stats']],
   ['/moderation/a-la-une', ['can_manage_promotions']],
+  ['/moderation/a-attribuer', ['can_manage_content']],
   ['/moderation', ['can_moderate']],
   ['/verifications', ['can_moderate']],
   // tech-01 (CORRECTIFS-A) : annonces, cessions, emploi et fiches pros = modération ; formations Wisal = rédaction aussi

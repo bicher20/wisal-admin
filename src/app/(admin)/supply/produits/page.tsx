@@ -1,17 +1,7 @@
 'use client';
 
-import {
-  PageContainer,
-  ProFormDigit,
-  ProFormGroup,
-  ProFormList,
-  ProFormSelect,
-  ProFormSwitch,
-  ProFormText,
-  ProFormTextArea,
-  ProTable,
-  type ActionType,
-} from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormGroup, ProFormList, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Descriptions, Drawer, Image, Segmented, Space, Table, Tag, Typography, Upload } from 'antd';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';

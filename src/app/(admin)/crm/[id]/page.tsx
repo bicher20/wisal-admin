@@ -88,7 +88,7 @@ export default function LeadPage() {
                   { title: 'Premier contact', dataIndex: 'firstContactAt', render: () => fmtDateTime(l.firstContactAt) },
                   { title: 'Source', dataIndex: 'source', render: () => [l.source?.utmSource, l.source?.utmMedium, l.source?.utmCampaign].filter(Boolean).join(' / ') || 'Accès direct' },
                   ...Object.entries(l.data ?? {})
-                    .filter(([k]) => !['listingSlug', 'ownerId'].includes(k))
+                    .filter(([k]) => !['listingSlug', 'ownerId', ...(l.data.organizationName ? ['organizationId'] : [])].includes(k))
                     .map(([k, v]) => ({ title: show.dataLabel(k), dataIndex: `data_${k}`, render: () => show.value(k, v) })),
                 ]} />
                 {listingSlug && (

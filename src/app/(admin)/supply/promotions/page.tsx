@@ -1,19 +1,21 @@
 'use client';
 
-import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useProductChoices } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
+import { apiWithVersion } from '@/lib/api-version';
 import { ChangedElsewhere, mergeChanges, NOTHING, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
 import { ModalForm } from '@/components/keep-draft';
 
-type Promo = { id: string; code: string; kind: 'percent' | 'fixed'; value: number; minSubtotalCents: number; maxUses: number | null; usedCount: number; oncePerCustomer: boolean; startsAt: string | null; expiresAt: string | null; active: boolean };
+type Promo = { /** Version, pour refuser d'écraser un changement fait dans l'instant. */ revision?: number; id: string; code: string; kind: 'percent' | 'fixed'; value: number; minSubtotalCents: number; maxUses: number | null; usedCount: number; oncePerCustomer: boolean; startsAt: string | null; expiresAt: string | null; active: boolean };
 type PromoForm = { code: string; kind: 'percent' | 'fixed'; percent?: number; amountMad?: number; minSubtotalMad?: number; maxUses?: number | null; oncePerCustomer?: boolean; startsAt?: string | null; expiresAt?: string | null; active?: boolean };
-type Flash = { id: string; name: string; discountPercent: number; startsAt: string; endsAt: string; active: boolean; productIds: string[] };
+type Flash = { /** Version, pour refuser d'écraser un changement fait dans l'instant. */ revision?: number; id: string; name: string; discountPercent: number; startsAt: string; endsAt: string; active: boolean; productIds: string[] };
 type FlashForm = { name: string; discountPercent: number; range: [string, string]; active?: boolean; productIds: string[] };
 
 /** Dates rendues en ISO par les formulaires : sans cela, l'affichage JJ/MM/AAAA devient la valeur (05/12 lu « 12 mai »). */
@@ -57,7 +59,7 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
       // L'API remplace tout le code : il est relu juste avant, et seuls les champs changés ici sont posés dessus
       const now = stillThere((await api<{ items: Promo[] }>('/api/admin/supply/promos')).items, initial.id);
       const diff = mergeChanges(opened, promoFields(now), after, PROMO_LABELS);
-      return diff && api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body: promoBody(diff.merged) });
+      return diff && apiWithVersion(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body: promoBody(diff.merged) }, { revision: now.revision });
     },
     { success: (r) => (r === null ? NOTHING : 'Code promo enregistré'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setOpened(e.seen as PromoFields); } },
   );
@@ -145,7 +147,7 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
       if (!initial || !seen) return api('/api/admin/supply/flash-sales', { body: after });
       const now = stillThere((await api<{ items: Flash[] }>('/api/admin/supply/flash-sales')).items, initial.id);
       const diff = mergeChanges(seen, flashFields(now), after, FLASH_LABELS);
-      return diff && api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body: diff.merged });
+      return diff && apiWithVersion(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body: diff.merged }, { revision: now.revision });
     },
     { success: (r) => (r === null ? NOTHING : 'Vente flash enregistrée'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setSeen(e.seen as FlashFields); } },
   );

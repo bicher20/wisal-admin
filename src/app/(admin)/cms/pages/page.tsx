@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormSelect, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormSelect, ProFormText, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Tag } from 'antd';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';

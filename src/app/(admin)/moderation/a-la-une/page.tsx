@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { apiWithVersion } from '@/lib/api-version';
 import { differences, NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
@@ -20,6 +22,7 @@ type Promotion = {
   endsAt: string;
   status: 'active' | 'paused' | 'ended';
   note: string | null;
+  updatedAt?: string;
   listing: { id: string; title: string; slug: string; rubric: string; city: string; status: string; expiresAt: string | null };
   eligible: boolean;
   live: boolean;
@@ -54,8 +57,13 @@ function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; tri
     async (v: FormValues) => {
       const after = fields({ ...v, startsAt: v.period[0], endsAt: v.period[1] });
       if (!initial) return api('/api/admin/promotions', { body: { ...after, note: after.note ?? undefined, listingId: v.listingId.trim() } });
-      const diff = await edit.merge(after, async () => fields(await reread(initial)));
-      return diff && api(`/api/admin/promotions/${initial.id}`, { method: 'PATCH', body: diff.changes });
+      let version: string | undefined;
+      const diff = await edit.merge(after, async () => {
+        const now = await reread(initial);
+        version = now.updatedAt;
+        return fields(now);
+      });
+      return diff && apiWithVersion(`/api/admin/promotions/${initial.id}`, { method: 'PATCH', body: diff.changes }, { updatedAt: version });
     },
     { success: (r) => (r === null ? NOTHING : 'Mise en avant enregistrée'), onSuccess: onSaved, onError: edit.onError },
   );
@@ -85,7 +93,7 @@ function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; tri
         />
       )}
       <ProFormSelect name="kind" label="Type" rules={[{ required: true }]} options={[{ value: 'sponsored', label: 'Sponsorisée (payante, affichée « Sponsorisé »)' }, { value: 'editorial', label: 'Sélection Wisal (choix éditorial)' }]} />
-      <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} />
+      <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} rules={[{ required: true, message: 'Indiquez une priorité.' }]} />
       <ProFormDateTimeRangePicker name="period" label="Période" rules={[{ required: true }]} />
       <ProFormTextArea name="note" label="Note interne" fieldProps={{ maxLength: 500 }} />
     </ModalForm>
@@ -110,9 +118,15 @@ export default function Featured() {
         reload();
         throw new ApiError(409, 'CHANGED_SINCE', `Rien n’a été publié : ${names.map((n) => `« ${n} »`).join(', ')} ${names.length > 1 ? 'ont' : 'a'} changé depuis l’affichage. La liste est actualisée : relisez, puis recommencez.`);
       }
-      return api(`/api/admin/promotions/${p.id}`, { method: 'PATCH', body: { status: 'active' } });
+      return apiWithVersion(`/api/admin/promotions/${p.id}`, { method: 'PATCH', body: { status: 'active' } }, { updatedAt: now.updatedAt });
     },
-    { success: 'Mise à jour', onSuccess: reload },
+    {
+      success: 'Mise à jour',
+      onSuccess: reload,
+      onError: (e) => {
+        if (e instanceof ApiError && e.code === 'PROMOTION_CHANGED') reload();
+      },
+    },
   );
   const del = useAction((id: string) => api(`/api/admin/promotions/${id}`, { method: 'DELETE' }), { success: 'Supprimée', onSuccess: reload });
   return (

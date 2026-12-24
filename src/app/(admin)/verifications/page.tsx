@@ -1,18 +1,22 @@
 'use client';
 
-import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Segmented, Tabs, Tag } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
-import { DecisionButtons, pendingOrganizations, useIdentityDecision } from '@/components/identity-decision';
+import { DecisionButtons, pendingOrganizations, useIdentityDecision, VerifiedBefore } from '@/components/identity-decision';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { ORG_TYPES } from '@/lib/labels';
 
 type Status = 'pending' | 'approved' | 'rejected';
 const STATUS: Record<Status, string> = { pending: 'À traiter', approved: 'Validées', rejected: 'Refusées' };
-type Practitioner = { id: string; firstName: string; lastName: string; email: string; phone: string; professionalNumber: string | null; city?: string | null; createdAt: string; updatedAt?: string };
-type Org = { id: string; type: string; name: string; city: string | null; verificationStatus: Status; rejectionReason: string | null; createdAt: string; updatedAt?: string };
+type Practitioner = { id: string; firstName: string; lastName: string; email: string; phone: string; professionalNumber: string | null; city?: string | null; createdAt: string; updatedAt?: string; /** Identité vérifiée avant un changement ; null pour une première demande. */ previous?: Record<string, string | null> | null };
+type Org = { id: string; type: string; name: string; city: string | null; verificationStatus: Status; rejectionReason: string | null; createdAt: string; updatedAt?: string; previous?: Record<string, string | null> | null };
+
+const PRACTITIONER = { firstName: 'Prénom', lastName: 'Nom', professionalNumber: 'N° d’inscription', city: 'Ville d’exercice' };
+const ORG = { name: 'Nom', type: 'Type', city: 'Ville' };
 
 function Practitioners() {
   const ref = useRef<ActionType>(null);
@@ -21,7 +25,7 @@ function Practitioners() {
   const identity = useIdentityDecision<Practitioner>({
     read: () => read('pending'),
     path: (id) => `/api/admin/verifications/${id}`,
-    labels: { firstName: 'Prénom', lastName: 'Nom', professionalNumber: 'N° d’inscription', city: 'Ville d’exercice' },
+    labels: PRACTITIONER,
     name: (p) => `${p.firstName} ${p.lastName}`,
     reload: () => void ref.current?.reload(),
   });
@@ -38,8 +42,9 @@ function Practitioners() {
       toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(v as Status)} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />]}
       request={async () => ({ data: await read(status), success: true })}
       columns={[
-        { title: 'Praticien', dataIndex: 'lastName', render: (_, p) => `${p.firstName} ${p.lastName}` },
+        { title: 'Praticien', dataIndex: 'lastName', render: (_, p) => <>{`${p.firstName} ${p.lastName}`}<VerifiedBefore row={p} previous={p.previous} labels={PRACTITIONER} /></> },
         { title: 'N° d’inscription', dataIndex: 'professionalNumber', copyable: true },
+        { title: 'Ville d’exercice', dataIndex: 'city' },
         { title: 'Email', dataIndex: 'email' },
         { title: 'Téléphone', dataIndex: 'phone' },
         { title: 'Inscrit le', dataIndex: 'createdAt', render: (_, p) => fmtDateTime(p.createdAt) },
@@ -60,7 +65,7 @@ function Organizations() {
   const identity = useIdentityDecision<Org>({
     read: (id) => pendingOrganizations<Org>(id),
     path: (id) => `/api/admin/organizations/${id}/decision`,
-    labels: { name: 'Nom', type: 'Type', city: 'Ville' },
+    labels: ORG,
     show: { type: ORG_TYPES },
     name: (o) => o.name,
     reload: () => void ref.current?.reload(),
@@ -84,7 +89,7 @@ function Organizations() {
       }}
       pagination={{ pageSize: 25, showSizeChanger: false }}
       columns={[
-        { title: 'Nom', dataIndex: 'name' },
+        { title: 'Nom', dataIndex: 'name', render: (_, o) => <>{o.name}<VerifiedBefore row={o} previous={o.previous} labels={ORG} show={{ type: ORG_TYPES }} /></> },
         { title: 'Type', dataIndex: 'type', render: (_, o) => <Tag>{ORG_TYPES[o.type] ?? o.type}</Tag> },
         { title: 'Ville', dataIndex: 'city' },
         { title: 'Créée le', dataIndex: 'createdAt', render: (_, o) => fmtDateTime(o.createdAt) },

@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable } from '@ant-design/pro-components';
+import { PageContainer } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Tabs, Typography } from 'antd';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime, fullName } from '@/lib/format';

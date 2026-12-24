@@ -28,7 +28,7 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
     typed.current = body;
   }, [body]);
   const [found, setFound] = useState(() => readDraft(draftId));
-  useEffect(() => registerCapture(() => [{ id: draftId, values: { body: typed.current }, base: { body: '' }, label: `Réponse à ${row.user.firstName} ${row.user.lastName}` }]), [draftId, row.user.firstName, row.user.lastName]);
+  useEffect(() => registerCapture(() => [{ id: draftId, values: { body: typed.current }, base: { body: '' }, label: 'Réponse dans la messagerie' }]), [draftId]);
   const dropFound = () => {
     removeDraft(draftId);
     setFound(null);

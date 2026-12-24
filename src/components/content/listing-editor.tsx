@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
@@ -20,6 +21,9 @@ import { removeDraft } from '@/lib/form-drafts';
 
 export type ContentListing = {
   id: string;
+  /** En attente d'une décision de l'équipe (écran « Annonces à attribuer ») ; absents des API antérieures. */
+  heldAt?: string | null;
+  heldOrganizationId?: string | null;
   slug: string;
   rubric: ListingRubric;
   status: string;
@@ -211,6 +215,9 @@ function initialValues(l: Detail) {
   };
 }
 
+/** Choix « en son nom » : envoyé `null` (une absence ferait choisir l'API). */
+const OWN_NAME = 'self';
+
 /** Création d'une annonce au nom d'un utilisateur (étape 1 : compte et fiche ; les photos viennent ensuite). */
 export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; onCreated: (id: string) => void }) {
   const spec = RUBRIC_SPECS[rubric];
@@ -226,7 +233,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
       dateFormatter={(d) => d.format('YYYY-MM-DD')}
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
-      onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
+      onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId === OWN_NAME ? null : (v.organizationId ?? undefined), data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
     >
       <KeepDraft id="creation" label="Nouvelle annonce" />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
@@ -234,7 +241,7 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
         <OwnerSelect onOwner={setOwner} />
       </ProForm.Item>
       {owner && owner.organizations.length > 0 && (
-        <ProFormSelect name="organizationId" label="Structure" options={owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))} tooltip="Par défaut : la structure que le compte administre." allowClear />
+        <ProFormSelect name="organizationId" label={rubric === 'transfer' ? 'Au nom de' : 'Structure'} rules={rubric === 'transfer' ? [{ required: true, message: 'Dites au nom de qui la cession est publiée : une structure la lirait.' }] : []} options={[...(rubric === 'transfer' ? [{ value: OWN_NAME, label: 'La personne, en son nom' }] : []), ...owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))]} tooltip={rubric === 'transfer' ? 'Une cession au nom de la structure est visible de ses responsables. Une demande de cession dit ce que la personne a choisi.' : 'Par défaut : la structure que le compte administre.'} allowClear />
       )}
       <ListingFields spec={spec} rubric={rubric} draftKey={`nouvelle:${rubric}`} />
     </ProForm>
@@ -319,6 +326,7 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
         </Button>
       </Space>
     );
+  if (l.heldAt) return <Alert type="warning" showIcon title={`À attribuer depuis le ${fmtDateTime(l.heldAt)}`} description="Son auteur a quitté la structure. Tant qu’elle n’est pas attribuée, elle ne se publie pas et ne va pas à la corbeille." action={<Link href="/moderation/a-attribuer">Attribuer</Link>} />;
   return (
     <Space orientation="vertical" style={{ width: '100%' }} size="middle">
       <Descriptions

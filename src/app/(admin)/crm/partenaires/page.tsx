@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormSelect, ProFormSwitch, ProFormText, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormSelect, ProFormSwitch, ProFormText } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Popconfirm, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
@@ -19,6 +20,16 @@ const read = async (id: string) => stillThere((await api<{ items: Partner[] }>(L
 const fields = (p: Pick<Partner, 'name' | 'rubrics' | 'active'> & { organizationId?: string | null }) => ({ name: p.name.trim(), organizationId: p.organizationId ?? null, rubrics: [...p.rubrics].sort(), active: p.active });
 const options = Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }));
 
+type OrgChoice = { id: string; name: string; city: string | null };
+/** Structures, avec le droit commercial. API d'avant : liste des contenus, qui demande un autre droit. */
+const searchOrganizations = async (q: string): Promise<OrgChoice[]> =>
+  (
+    await api<{ items: OrgChoice[] }>('/api/admin/partners/organizations', { query: { q } }).catch((e: unknown) => {
+      if (!notYet(e)) throw e;
+      return api<{ items: OrgChoice[] }>('/api/admin/content/organizations', { query: { q, limit: 50 } });
+    })
+  ).items;
+
 function PartnerForm({ initial, trigger }: { initial?: Partner; trigger: React.ReactElement }) {
   const qc = useQueryClient();
   const [form] = Form.useForm();
@@ -27,7 +38,7 @@ function PartnerForm({ initial, trigger }: { initial?: Partner; trigger: React.R
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const locked = !!initial?.accepted;
-  const orgs = useQuery({ queryKey: ['partner-orgs', q], enabled: open && !locked, retry: false, queryFn: async () => (await api<{ items: { id: string; name: string; city: string | null }[] }>('/api/admin/content/organizations', { query: { q: q || undefined, limit: 50 } })).items });
+  const orgs = useQuery({ queryKey: ['partner-orgs', q], enabled: open && !locked && q.trim().length >= 2, retry: false, queryFn: () => searchOrganizations(q.trim()) });
   const found = (orgs.data ?? []).map((o) => ({ value: o.id, label: `${o.name}${o.city ? ` · ${o.city}` : ''}` }));
   const linked = initial?.organizationId && !found.some((o) => o.value === initial.organizationId) ? [{ value: initial.organizationId, label: initial.organizationName ?? 'Structure liée' }] : [];
   const save = useAction(
@@ -75,9 +86,9 @@ function PartnerForm({ initial, trigger }: { initial?: Partner; trigger: React.R
         disabled={locked}
         allowClear
         showSearch
-        placeholder={orgs.error ? 'Votre rôle ne permet pas de chercher une structure' : 'Aucune : partenaire sans espace sur le site'}
+        placeholder={orgs.error ? 'Votre rôle ne permet pas de chercher une structure' : 'Deux lettres du nom au moins. Vide : partenaire sans espace sur le site'}
         extra="Si vous liez une structure, le client lit aussi son nom : c’est elle qui recevra ses coordonnées."
-        fieldProps={{ filterOption: false, onSearch: setQ }}
+        fieldProps={{ filterOption: false, onSearch: setQ, notFoundContent: q.trim().length < 2 ? 'Tapez deux lettres au moins' : orgs.isFetching ? 'Recherche…' : 'Aucune structure de ce nom' }}
         options={[...linked, ...found]}
       />
       <ProFormSelect name="rubrics" label="Rubriques où le proposer" mode="multiple" options={options} rules={initial ? [] : [{ required: true, message: 'Choisissez au moins une rubrique.' }]} extra="Sans rubrique, il n’est proposé dans aucun formulaire." />
@@ -140,6 +151,7 @@ export default function Partners() {
                 <Space orientation="vertical" size={0}>
                   <Typography.Text strong>{p.name}</Typography.Text>
                   {p.organizationId && <Typography.Text type="secondary">structure {p.organizationName ?? 'inconnue'}</Typography.Text>}
+                  {p.shownName && p.shownName !== p.name && <Typography.Text type="secondary">Le client lit : {p.shownName}</Typography.Text>}
                 </Space>
               ),
             },

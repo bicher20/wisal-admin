@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { ChangedNotice } from '@/components/review-photos';
 import { api, ApiError } from '@/lib/api';
+import { apiWithVersion } from '@/lib/api-version';
 import { differences } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
 import type { AdminProduct } from './product-form';
@@ -27,9 +28,16 @@ export function PublishProduct({ p, onDone }: { p: AdminProduct; onDone: () => v
         qc.setQueryData(key, now);
         throw new ApiError(409, 'CHANGED_SINCE', 'Ce produit a changé depuis son affichage : relisez-le, puis publiez.');
       }
-      return api(`/api/admin/equip/products/${p.id}/status`, { body: { status: 'published' } });
+      return apiWithVersion(`/api/admin/equip/products/${p.id}/status`, { body: { status: 'published' } }, { updatedAt: seen.updatedAt });
     },
-    { success: 'Produit publié', onSuccess: onDone },
+    {
+      success: 'Produit publié',
+      onSuccess: onDone,
+      onError: (e) => {
+        // Changé dans l'instant : la nouvelle version s'affiche
+        if (e instanceof ApiError && e.code === 'PRODUCT_CHANGED') void q.refetch().then(() => setChanged(['une information, dans l’instant']));
+      },
+    },
   );
   return (
     <QueryState isPending={q.isPending} error={q.error}>

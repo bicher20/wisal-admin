@@ -1,6 +1,7 @@
 'use client';
 
-import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
+import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Form, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useRef, useState } from 'react';

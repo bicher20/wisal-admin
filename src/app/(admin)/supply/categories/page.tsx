@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProTable } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormText } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { App, Button, Typography } from 'antd';
 import { useSupplyCategories, type SupplyCategory } from '@/components/supply/api';
 import { TaxonomyNotice } from '@/components/content/taxonomy-notice';

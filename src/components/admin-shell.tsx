@@ -69,6 +69,7 @@ const route = {
       icon: <SafetyCertificateOutlined />,
       routes: [
         { path: '/moderation/annonces', name: 'Annonces' },
+        { path: '/moderation/a-attribuer', name: 'Annonces à attribuer' },
         { path: '/moderation/signalements', name: 'Signalements' },
         { path: '/moderation/a-la-une', name: 'À la une' },
         { path: '/verifications', name: 'Vérifications' },

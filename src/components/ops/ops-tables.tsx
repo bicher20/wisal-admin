@@ -1,6 +1,7 @@
 'use client';
 
-import { ProTable, type ActionType } from '@ant-design/pro-components';
+import { type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { Button, Input, Select, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { ExportButton, useBulk } from '@/components/content/shared';

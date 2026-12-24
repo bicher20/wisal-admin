@@ -4,6 +4,7 @@ import { App } from 'antd';
 import { useRef } from 'react';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { ApiError, explain } from './api';
+import { announceDoubt } from './doubt';
 
 /**
  * Ce qui rend deux écritures identiques : leurs valeurs. `form` : saisie d'un formulaire (`edit()`, qui porte sa signature).
@@ -39,6 +40,8 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
   const qc = useQueryClient();
   const action = useMutation({
     mutationFn: fn,
+    // Hors ligne : échoue tout de suite, au lieu de partir seul plus tard
+    networkMode: 'always',
     onSuccess: (r, v) => {
       if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
       for (const k of opts.invalidate ?? []) void qc.invalidateQueries({ queryKey: k });
@@ -47,7 +50,13 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
     onError: (e, v) => {
       // Enregistré en partie : ce qui l'est doit se voir à l'écran sans attendre une relance
       if (e instanceof ApiError && e.code === 'PARTIAL') for (const k of opts.invalidate ?? []) void qc.invalidateQueries({ queryKey: k });
-      if (!opts.onError?.(e, v)) void message.error(explain(e));
+      // Peut-être fait : tout ce qui est à l'écran se relit, et le message reste assez longtemps pour être lu
+      const doubt = e instanceof ApiError && (e.code === 'NO_ANSWER' || (e.details as { doubt?: boolean } | undefined)?.doubt === true);
+      if (doubt) {
+        void qc.invalidateQueries();
+        announceDoubt();
+      }
+      if (!opts.onError?.(e, v)) void message.error(explain(e), doubt ? 10 : undefined);
     },
   });
   const start = (v: TVars): Promise<TRes> => {
@@ -73,6 +82,8 @@ export function loaded<T>(data: T | null | undefined): T {
   return data;
 }
 
+const isDoubt = (e: unknown) => e instanceof ApiError && e.code === 'NO_ANSWER';
+
 /** Écritures successives : si l'une échoue après d'autres, le message dit ce qui est enregistré, jamais « échec » tout court. */
 export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> {
   for (const [done, step] of steps.entries()) {
@@ -80,7 +91,8 @@ export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> 
       await step();
     } catch (e) {
       if (!done) throw e;
-      throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s), les suivantes non. ${explain(e)}`);
+      const doubt = isDoubt(e);
+      throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s)${doubt ? '. Pour la suivante : ' : ', les suivantes non. '}${explain(e)}`, doubt ? { doubt } : undefined);
     }
   }
 }
@@ -91,7 +103,7 @@ export async function thenStep<T>(savedText: string, step: () => Promise<T>): Pr
     return await step();
   } catch (e) {
     if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw new ApiError(e.status, e.code, `${savedText} ${e.message}`, { ...(e.details as object | undefined), saved: true });
-    throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${savedText} ${explain(e)}`);
+    throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${isDoubt(e) ? savedText.replace(' non ', ' peut-être non ') : savedText} ${explain(e)}`, isDoubt(e) ? { doubt: true } : undefined);
   }
 }
 

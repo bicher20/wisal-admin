@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import { ProTable } from '@/components/pro-table';
 import { App, Input, Select, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { trashDuration, useTrashDays } from '@/components/content/shared';

@@ -34,7 +34,8 @@ function Account({ user }: { user: AdminUser }) {
     <Row gutter={16}>
       <Col xs={24} lg={9}>
         <Card>
-          <Statistic title={`Solde de ${fullName(user)}`} value={q.data?.balance ?? '—'} suffix="crédits" loading={q.isPending} />
+          <Statistic title={`Solde de ${fullName(user)}`} value={q.isError ? '—' : (q.data?.balance ?? '—')} suffix={q.isError ? undefined : 'crédits'} loading={q.isFetching} />
+          {q.isError && <Alert type="warning" showIcon style={{ marginBottom: 8 }} title="Solde inconnu" description="Il n’a pas pu être relu : n’ajoutez rien avant de l’avoir vérifié." action={<Button size="small" onClick={() => void q.refetch()}>Relire</Button>} />}
           <Typography.Text type="secondary">{user.email}</Typography.Text>
         </Card>
         <Card title="Ajouter ou retirer des crédits" style={{ marginTop: 16 }}>
