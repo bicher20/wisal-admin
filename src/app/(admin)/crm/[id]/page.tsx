@@ -33,7 +33,8 @@ const CONSENT_NOTES: Record<string, string> = { consent_requested: 'Accord deman
 export default function LeadPage() {
   const qc = useQueryClient();
   // Une demande confiée s'ouvre aussi sans droit commercial : attribution, facturation et crédits restent réservés (API)
-  const manages = useCan()('can_manage_leads');
+  const can = useCan();
+  const manages = can('can_manage_leads');
   const { id } = useParams<{ id: string }>();
   const show = useDisplay();
   const staff = useCrmStaff();
@@ -223,6 +224,11 @@ export default function LeadPage() {
                       <Button type="primary" block>
                         Attribuer des crédits
                       </Button>
+                    </Link>
+                  )}
+                  {can('can_manage_content') && l.type === 'cession_cabinet' && l.requester?.id && (
+                    <Link href={`/transfer?demande=${l.id}`}>
+                      <Button block>Créer l’annonce de cession</Button>
                     </Link>
                   )}
                   {manages && <Link href="/crm">← Retour au pipeline</Link>}

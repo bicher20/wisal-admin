@@ -4,7 +4,8 @@ import { PageContainer, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { Alert, Button, Popconfirm, Segmented, Space, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtMad } from '@/lib/format';
@@ -134,14 +135,21 @@ function Dossiers() {
   );
 }
 
-export default function TransferAdmin() {
+function Sections() {
   const can = useCan();
+  const params = useSearchParams();
+  const router = useRouter();
+  const [lead, setLead] = useState(() => params.get('demande') ?? undefined);
+  // Création ouverte : l'adresse est nettoyée, pour ne pas la rouvrir au retour, au rechargement ou en changeant d'onglet
+  const opened = useCallback(() => {
+    setLead(undefined);
+    router.replace('/transfer');
+  }, [router]);
   return (
-    <PageContainer title="Cession de cabinets">
       <Tabs
         destroyOnHidden
         items={allowedTabs([
-          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" /> },
+          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" leadId={lead} onLeadOpened={opened} /> },
           { key: 'req', droits: ['can_manage_leads'], label: 'Demandes d’accès aux dossiers', children: <Requests /> },
           { key: 'dossiers', droits: ['can_moderate'], label: 'Dossiers de cession', children: <Dossiers /> },
           {
@@ -158,6 +166,15 @@ export default function TransferAdmin() {
           },
         ], can)}
       />
+  );
+}
+
+export default function TransferAdmin() {
+  return (
+    <PageContainer title="Cession de cabinets">
+      <Suspense>
+        <Sections />
+      </Suspense>
     </PageContainer>
   );
 }

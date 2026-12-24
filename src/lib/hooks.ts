@@ -2,8 +2,8 @@
 
 import { App } from 'antd';
 import { useRef } from 'react';
-import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { ApiError, explain } from './api';
+import { useMutation, useQueryClient, type QueryKey, type UseMutationResult } from '@tanstack/react-query';
+import { AlreadyDone, ApiError, explain } from './api';
 import { announceDoubt } from './doubt';
 
 /**
@@ -28,6 +28,9 @@ function signatureOf(v: unknown): { key: string | null; form: boolean } {
   }
 }
 
+/** Résultat d'une action, et s'il s'agit de la première réponse rejouée par l'API au lieu d'une nouvelle écriture. */
+type Outcome<T> = { result: T; replayed: boolean };
+
 /**
  * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
  * puis rafraîchissement des listes concernées. Une même écriture n'est jamais envoyée deux fois en même temps (double clic,
@@ -39,11 +42,23 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
   const { message } = App.useApp();
   const qc = useQueryClient();
   const action = useMutation({
-    mutationFn: fn,
+    mutationFn: (v: TVars): Promise<Outcome<TRes>> =>
+      fn(v).then(
+        (result) => ({ result, replayed: false }),
+        (e: unknown) => {
+          if (e instanceof AlreadyDone) return { result: e.body as TRes, replayed: true };
+          throw e;
+        },
+      ),
     // Hors ligne : échoue tout de suite, au lieu de partir seul plus tard
     networkMode: 'always',
-    onSuccess: (r, v) => {
-      if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
+    onSuccess: ({ result: r, replayed }, v) => {
+      if (replayed) {
+        // La première réponse peut être dépassée (solde) : l'écran se relit, et rien n'est annoncé comme ajouté
+        void message.info(new AlreadyDone(r).message, 10);
+        void qc.invalidateQueries();
+        announceDoubt();
+      } else if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
       for (const k of opts.invalidate ?? []) void qc.invalidateQueries({ queryKey: k });
       opts.onSuccess?.(r, v);
     },
@@ -67,13 +82,13 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       void message.info('Enregistrement en cours : votre dernière saisie n’est pas encore envoyée. Enregistrez de nouveau dans un instant.');
       return Promise.reject(new ApiError(409, 'BUSY', 'Enregistrement en cours.'));
     }
-    const sent = action.mutateAsync(v);
+    const sent = action.mutateAsync(v).then((o) => o.result);
     if (key === null) return sent;
     const done = sent.finally(() => running.current.delete(key));
     running.current.set(key, done);
     return done;
   };
-  return { ...action, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as typeof action;
+  return { ...action, data: action.data?.result, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as unknown as UseMutationResult<TRes, Error, TVars>;
 }
 
 /** Donnée indispensable à un envoi : sans elle, rien ne part (un formulaire vide effacerait le contenu enregistré). */
@@ -90,6 +105,7 @@ export async function inOrder(steps: (() => Promise<unknown>)[]): Promise<void> 
     try {
       await step();
     } catch (e) {
+      if (e instanceof AlreadyDone) continue;
       if (!done) throw e;
       const doubt = isDoubt(e);
       throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `Enregistrement partiel : ${done} modification(s) sur ${steps.length} enregistrée(s)${doubt ? '. Pour la suivante : ' : ', les suivantes non. '}${explain(e)}`, doubt ? { doubt } : undefined);
@@ -102,6 +118,7 @@ export async function thenStep<T>(savedText: string, step: () => Promise<T>): Pr
   try {
     return await step();
   } catch (e) {
+    if (e instanceof AlreadyDone) return e.body as T;
     if (e instanceof ApiError && e.code === 'PAGE_CHANGED') throw new ApiError(e.status, e.code, `${savedText} ${e.message}`, { ...(e.details as object | undefined), saved: true });
     throw new ApiError(e instanceof ApiError ? e.status : 0, 'PARTIAL', `${isDoubt(e) ? savedText.replace(' non ', ' peut-être non ') : savedText} ${explain(e)}`, isDoubt(e) ? { doubt: true } : undefined);
   }
