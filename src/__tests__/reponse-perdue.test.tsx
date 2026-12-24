@@ -10,6 +10,8 @@ import { champ, page } from './aide/collegue';
  * « réessayez », et le même geste repart avec la même clé d'envoi. Vrai client de l'API, réseau simulé.
  */
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('user=x1&nom=Compte'), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => '/credits', useParams: () => ({}) }));
+const partis: string[] = [];
+vi.mock('@/lib/navigation', () => ({ hardRedirect: (u: string) => void partis.push(u) }));
 const { api, ApiError, errorMessage, resetCsrf } = await import('@/lib/api');
 const { Providers } = await import('@/components/providers');
 type Envoi = { method: string; path: string; key: string | null };
@@ -275,5 +277,36 @@ describe('écran relu', { timeout: 90_000 }, () => {
     const e = await echec(inOrder([async () => undefined, () => ecrire()]));
     expect(errorMessage(e)).toMatch(/peut-être/);
     expect(errorMessage(e)).not.toMatch(/les suivantes non/);
+  });
+});
+
+describe('déconnexion, base coupée (B8-9)', { timeout: 60_000 }, () => {
+  const ouvrir = async () => {
+    const { useLogout } = await import('@/lib/session');
+    function Ecran() {
+      const sortir = useLogout();
+      return <button onClick={() => void sortir()}>Sortir</button>;
+    }
+    partis.length = 0;
+    render(<Providers><Ecran /></Providers>);
+    fireEvent.click(await screen.findByText('Sortir'));
+  };
+  const panne = json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Service momentanément indisponible.' });
+  it('503 de l’API, qui a effacé les cookies : écran vidé, connexion, avec l’explication', async () => {
+    s.ecriture = panne;
+    await ouvrir();
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=poste']), { timeout: 20_000 });
+    expect(screen.queryByText(/toujours ouverte sur ce poste/)).toBeNull();
+  });
+  it.each([
+    ['API d’avant, qui garde les cookies', false, panne],
+    ['coupure réseau', true, coupure],
+    ['503 d’un serveur intermédiaire', true, (() => new Response('<html>', { status: 503 })) as Reponse],
+  ])('%s : la session est toujours là, on reste', async (_n, recente, reponse) => {
+    s.cles = recente;
+    s.ecriture = reponse;
+    await ouvrir();
+    expect(await screen.findByText(/votre session est toujours ouverte sur ce poste/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(partis).toEqual([]);
   });
 });

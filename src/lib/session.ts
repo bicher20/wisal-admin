@@ -6,6 +6,7 @@ import { ApiError, api, resetCsrf } from './api';
 import { hardRedirect } from './navigation';
 import { canAny, permissionsOf } from './permissions';
 import { clearDrafts, setDraftAccount } from './form-drafts';
+import { acceptsKeys } from './session-refresh';
 import { safeNext } from './session-url';
 
 export { safeNext };
@@ -98,14 +99,27 @@ export function useCan() {
   return (...any: string[]) => canAny(perms, any);
 }
 
+/** Connexion affichée après une déconnexion que le serveur n'a pas pu finir. */
+export const LEFT_HERE = 'deconnexion=poste';
+
 export function useLogout() {
   const { message } = App.useApp();
   return async () => {
     try {
       await api('/api/auth/logout', { method: 'POST' });
     } catch (e) {
+      const refused = e instanceof ApiError ? e : null;
+      // Base coupée : l'API efface les cookies puis répond 503. Plus personne n'est connecté ici, mais la session vit encore sur le
+      // serveur. L'API d'avant répondait 503 sans les effacer : elle se reconnaît à la clé d'envoi, arrivée dans la même version
+      const left = refused?.status === 503 && refused.code === 'SERVICE_UNAVAILABLE' && acceptsKeys();
+      if (left) {
+        resetCsrf();
+        forgetAccount(false);
+        leavePage(`/connexion?${LEFT_HERE}`);
+        return;
+      }
       // 401 : la session était déjà finie. Sinon elle reste ouverte sur ce poste : le dire, ne pas afficher la connexion
-      if (!(e instanceof ApiError && e.status === 401)) {
+      if (refused?.status !== 401) {
         void message.error('Déconnexion impossible : votre session est toujours ouverte sur ce poste. Réessayez.', 8);
         return;
       }
