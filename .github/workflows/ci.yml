@@ -47,6 +47,9 @@ jobs:
     # Runner auto-hébergé (wisal-deploy : scripts/installer-runner-github.sh) si la variable de dépôt RUNNER vaut « self-hosted » ;
     # sinon machines GitHub. Une PR venant d'un fork ne tourne jamais sur le serveur.
     runs-on: ${{ vars.RUNNER == 'self-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","wisal"]') || 'ubuntu-latest' }}
+    env:
+      # Propre à chaque exécution : sur un serveur partagé, deux contrôles ne se remplacent pas l'image
+      IMAGE: wisal-image:${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       contents: read
       packages: write
@@ -75,12 +78,10 @@ jobs:
           load: true
           build-args: |
             WISAL_COMMIT=${{ github.sha }}
-          tags: wisal-image:controle
+          tags: ${{ env.IMAGE }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Version inscrite dans l'image, aucun reste de Git
-        env:
-          IMAGE: wisal-image:controle
         run: bash scripts/verifier-image.sh "$IMAGE" "$GITHUB_SHA"
       # Mêmes entrées, même constructeur : les couches contrôlées ci-dessus sont reprises du cache
       - if: github.ref == 'refs/heads/main'
@@ -95,3 +96,7 @@ jobs:
             ghcr.io/bicher20/wisal-admin:${{ github.sha }}
             ${{ steps.main.outputs.dernier == 'oui' && 'ghcr.io/bicher20/wisal-admin:latest' || '' }}
           cache-from: type=gha
+      # Le serveur partagé ne garde pas les images de contrôle ; absente si la construction a échoué
+      - if: always()
+        name: Retirer l'image de contrôle
+        run: docker image rm "$IMAGE" || true
