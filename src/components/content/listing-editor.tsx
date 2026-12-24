@@ -224,18 +224,26 @@ const OWN_NAME = 'self';
 export const creationBody = (rubric: ListingRubric, v: Record<string, unknown>) => ({ rubric, ownerId: v.ownerId, organizationId: v.organizationId === OWN_NAME ? null : (v.organizationId ?? undefined), data: toApiData(RUBRIC_SPECS[rubric], v) });
 
 /** Ce qu'une demande de cession dit déjà : son auteur, et au nom de qui il cède. */
-type FromLead = { reference: string; owner: Owner; city?: string; choice?: string; /** Structure demandée que cette personne n'administre plus. */ gone?: string };
+type FromLead = { reference: string; owner: Owner; city?: string; choice?: string; /** Structure demandée que cette personne n'administre plus. */ gone?: string; /** Cessions créées pour cette personne depuis sa demande ; null : non vérifié. */ existing: ContentListing[] | null };
+
+/** Une cession n'est au nom d'une structure que si la personne en est responsable aujourd'hui : un simple membre n'engage pas la structure. */
+const manages = (o: Owner['organizations'][number]) => ['owner', 'admin'].includes(o.role);
 async function readLead(id: string): Promise<FromLead> {
   const l = await api<LeadDetail>(`/api/admin/crm/leads/${id}`);
   const who = l.requester;
-  if (!who?.id || !who.email) throw new ApiError(400, 'NO_ACCOUNT', 'Cette demande vient d’une personne sans compte : choisissez le compte vous-même.');
-  const owner = (await api<{ items: Owner[] }>('/api/admin/content/owners', { query: { q: who.email } })).items.find((o) => o.id === who.id);
+  if (!who?.id) throw new ApiError(400, 'NO_ACCOUNT', 'Cette demande vient d’une personne sans compte : choisissez le compte vous-même.');
+  const owner = (await api<{ items: Owner[] }>('/api/admin/content/owners', { query: { q: who.id } })).items.find((o) => o.id === who.id);
   if (!owner) throw new ApiError(404, 'NO_ACCOUNT', 'Le compte de cette demande est introuvable : choisissez-le vous-même.');
   const { onBehalfOf, organizationId, organizationName } = l.data as { onBehalfOf?: string; organizationId?: string; organizationName?: string };
-  const base = { reference: l.reference, owner, city: l.city ?? undefined };
+  // L'annonce ne garde pas sa demande : seules les cessions du même compte, créées après elle, peuvent en venir
+  const existing = await api<{ items: ContentListing[] }>('/api/admin/content/listings', { query: { rubric: 'transfer', ownerId: who.id, trash: 'include', limit: 50 } }).then(
+    (r) => r.items.filter((x) => new Date(x.createdAt) >= new Date(l.createdAt)),
+    () => null,
+  );
+  const base = { reference: l.reference, owner, city: l.city ?? undefined, existing };
   if (onBehalfOf === 'self') return { ...base, choice: OWN_NAME };
   if (onBehalfOf !== 'organization') return base;
-  return owner.organizations.some((o) => o.id === organizationId) ? { ...base, choice: organizationId } : { ...base, gone: organizationName ?? 'cette structure' };
+  return owner.organizations.some((o) => o.id === organizationId && manages(o)) ? { ...base, choice: organizationId } : { ...base, gone: organizationName ?? 'cette structure' };
 }
 
 /** Création d'une annonce au nom d'un utilisateur ; `leadId` : cession créée d'après la demande de la personne. */
@@ -254,6 +262,17 @@ export function ListingCreate({ rubric, leadId, onCreated }: { rubric: ListingRu
           description={lead.data.gone ? `La personne a demandé à céder au nom de « ${lead.data.gone} », mais elle n’administre plus cette structure. Demandez-lui au nom de qui publier avant de choisir.` : 'Compte et choix « au nom de » repris de la demande. Vérifiez-les avant de créer.'}
         />
       )}
+      {lead.data?.existing?.length ? (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          data-testid="cession-deja-creee"
+          title="Une cession existe peut-être déjà pour cette demande"
+          description={`Créée(s) pour cette personne depuis sa demande : ${lead.data.existing.map((x) => `« ${x.title} » (${LISTING_STATUS[x.status]?.label ?? x.status}, ${fmtDate(x.createdAt)})`).join(', ')}. Vérifiez avant d’en créer une autre.`}
+        />
+      ) : null}
+      {lead.data?.existing === null && <Alert type="info" showIcon style={{ marginBottom: 16 }} title="Cessions déjà créées pour cette personne non vérifiées" description="Regardez dans la liste avant de créer : cette demande a peut-être déjà son annonce." />}
       <CreateForm rubric={rubric} from={lead.data} draftId={leadId ? `creation#${leadId}` : 'creation'} onCreated={onCreated} />
     </>
   );
@@ -279,7 +298,7 @@ function CreateForm({ rubric, from, draftId, onCreated }: { rubric: ListingRubri
       initialValues={{ ...defaults, ...(from ? { ownerId: from.owner.id, organizationId: from.choice, city: from.city } : {}) }}
       onFinish={(v) => saved(create.mutateAsync({ body: creationBody(rubric, v), problem: listingProblem(spec, v) }))}
     >
-      <KeepDraft id={draftId} label="Nouvelle annonce" />
+      <KeepDraft id={draftId} label={from ? `Cession d’après la demande ${from.reference} (à rouvrir depuis cette demande)` : 'Nouvelle annonce'} />
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
         <OwnerSelect
@@ -291,8 +310,8 @@ function CreateForm({ rubric, from, draftId, onCreated }: { rubric: ListingRubri
           }}
         />
       </ProForm.Item>
-      {owner && owner.organizations.length > 0 && (
-        <ProFormSelect name="organizationId" label={rubric === 'transfer' ? 'Au nom de' : 'Structure'} rules={rubric === 'transfer' ? [{ required: true, message: 'Dites au nom de qui la cession est publiée : une structure la lirait.' }] : []} options={[...(rubric === 'transfer' ? [{ value: OWN_NAME, label: 'La personne, en son nom' }] : []), ...owner.organizations.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))]} tooltip={rubric === 'transfer' ? 'Une cession au nom de la structure est visible de ses responsables. Une demande de cession dit ce que la personne a choisi.' : 'Par défaut : la structure que le compte administre.'} allowClear />
+      {owner && (owner.organizations.length > 0 || from?.gone) && (
+        <ProFormSelect name="organizationId" label={rubric === 'transfer' ? 'Au nom de' : 'Structure'} rules={rubric === 'transfer' ? [{ required: true, message: 'Dites au nom de qui la cession est publiée : une structure la lirait.' }] : []} options={[...(rubric === 'transfer' ? [{ value: OWN_NAME, label: 'La personne, en son nom' }] : []), ...owner.organizations.filter((o) => rubric !== 'transfer' || manages(o)).map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))]} tooltip={rubric === 'transfer' ? 'Une cession au nom de la structure est visible de ses responsables. Une demande de cession dit ce que la personne a choisi.' : 'Par défaut : la structure que le compte administre.'} allowClear />
       )}
       <ListingFields spec={spec} rubric={rubric} draftKey={`nouvelle:${rubric}`} />
     </ProForm>

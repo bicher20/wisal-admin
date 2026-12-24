@@ -5,13 +5,24 @@ import { afficher, installerNavigateur } from './aide/ecran';
 import { champ, cliquer, composant, enregistrer, envois, etat, page, type Doc } from './aide/collegue';
 
 /** Champs de l'API des accords, seconde remise (PR #82) : identité vérifiée avant, version envoyée, nom lu par le client, cession. */
-vi.mock('next/navigation', async () => ({ ...(await import('./aide/collegue')).fausseNavigation, useParams: () => ({ id: 'l1' }) }));
-vi.mock('@/lib/api', async (orig) => (await import('./aide/collegue')).fausseApi(await orig()));
+vi.mock('next/navigation', async () => ({ ...(await import('./aide/collegue')).fausseNavigation, useParams: () => ({ id: 'l1' }), useRouter: () => ({ push() {}, replace: (u: string) => void adresses.push(u) }) }));
+const adresses: string[] = [];
+vi.mock('@/lib/api', async (orig) => {
+  const faux = (await import('./aide/collegue')).fausseApi(await orig());
+  return { ...faux, api: (path: string, init?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
+    if (init?.query) questions.push([path, init.query]);
+    return faux.api(path, init);
+  } };
+});
+/** Recherches faites, avec leurs filtres. */
+const questions: [string, Record<string, unknown>][] = [];
 const { ApiError } = await import('@/lib/api');
 beforeAll(installerNavigateur);
 beforeEach(() => {
   etat.appels.length = 0;
   etat.lues.length = 0;
+  questions.length = 0;
+  adresses.length = 0;
   sessionStorage.clear();
   Object.assign(etat, { refus: null, ancienne: false, droits: null, donnees: {}, adresse: '' });
 });
@@ -185,6 +196,48 @@ describe('cession créée par l’équipe d’après une demande', { timeout: 12
     await ouvrir({ onBehalfOf: 'organization', organizationId: 'o1', organizationName: 'Clinique Rif' }, [{ ...RIF, id: 'o2', name: 'Autre cabinet' }]);
     expect((await trouver(/n’administre plus/)).textContent).toContain('Clinique Rif');
     expect(await choix('organizationId')).not.toContain('Autre cabinet');
+  });
+  it('Q1 : simple membre aujourd’hui : même avertissement, structure ni choisie ni choisissable', async () => {
+    await ouvrir({ onBehalfOf: 'organization', organizationId: 'o1', organizationName: 'Clinique Rif' }, [{ ...RIF, role: 'member' }, { ...RIF, id: 'o2', name: 'Cabinet Tenu', role: 'owner' }]);
+    expect((await trouver(/n’administre plus/)).textContent).toContain('Clinique Rif');
+    const liste = await waitFor(() => champ('organizationId').closest('.ant-select')!, { timeout: 20_000 });
+    expect(liste.textContent).not.toContain('Clinique Rif');
+    fireEvent.mouseDown(liste.querySelector('.ant-select-selector, .ant-select-content') ?? liste);
+    const options = () => [...document.querySelectorAll('.ant-select-item-option')].map((x) => x.textContent ?? '');
+    await waitFor(() => expect(options().some((o) => o.startsWith('Cabinet Tenu'))).toBe(true), { timeout: 20_000 });
+    expect(options().some((o) => o.startsWith('Clinique Rif'))).toBe(false);
+  });
+  it('Q1 : simple membre et rien d’autre : le choix reste demandé, jamais « en son nom » sans le dire', async () => {
+    await ouvrir({ onBehalfOf: 'organization', organizationId: 'o1', organizationName: 'Clinique Rif' }, [{ ...RIF, role: 'member' }]);
+    await waitFor(() => champ('organizationId'), { timeout: 20_000 });
+    fireEvent.click(await trouver('Créer en brouillon'));
+    expect(await trouver(/Dites au nom de qui/)).toBeTruthy();
+  });
+  it('Q4 : compte cherché par son identifiant', async () => {
+    await ouvrir({ onBehalfOf: 'self' });
+    expect(questions.filter(([p]) => p === OWNERS).map(([, q]) => q)).toEqual([{ q: 'u9' }]);
+  });
+  it('Q5 : cession déjà créée depuis la demande : dite avant d’en créer une autre', async () => {
+    const LISTE = '/api/admin/content/listings';
+    etat.donnees = { [LEAD]: demande({ onBehalfOf: 'self' }), [OWNERS]: compte([]), [LISTE]: { items: [{ id: 'a1', title: 'Cabinet déjà créé', status: 'draft', createdAt: '2026-12-10T10:00:00Z' }, { id: 'a0', title: 'Cession d’avant', status: 'archived', createdAt: '2025-01-01T10:00:00Z' }], total: 2 } };
+    afficher(await composant(import('@/components/content/listing-editor'), 'ListingCreate', { rubric: 'transfer', leadId: 'l1', onCreated: () => undefined }));
+    const avis = await screen.findByTestId('cession-deja-creee', {}, { timeout: 40_000 });
+    expect(avis.textContent).toContain('Cabinet déjà créé');
+    expect(avis.textContent).not.toContain('Cession d’avant');
+    expect(questions).toContainEqual([LISTE, expect.objectContaining({ rubric: 'transfer', ownerId: 'u9' })]);
+  });
+  it('Q5 : la création ne se rouvre pas : adresse nettoyée dès l’ouverture, et rien au retour sur l’onglet', async () => {
+    etat.adresse = 'demande=l1';
+    etat.donnees = { [LEAD]: demande({ onBehalfOf: 'self' }), [OWNERS]: compte([]) };
+    afficher(await page(import('@/app/(admin)/transfer/page')));
+    await trouver(/D’après la demande D-1/);
+    expect(adresses).toEqual(['/transfer']);
+    await cliquer('Demandes d’accès aux dossiers');
+    await waitFor(() => expect(screen.queryByText(/D’après la demande D-1/)).toBeNull(), { timeout: 20_000 });
+    await cliquer('Annonces');
+    await screen.findByTestId('new-listing', {}, { timeout: 40_000 });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.queryByText(/D’après la demande D-1/)).toBeNull();
   });
   it('depuis la fiche de la demande : lien vers la création', async () => {
     etat.donnees = { [LEAD]: demande({ onBehalfOf: 'self' }) };

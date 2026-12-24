@@ -3,7 +3,7 @@
 import { type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { App, Button, Drawer, Input, Segmented, Select, Space, Tag, Typography } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { EXPERIENCE_LEVELS, RUBRIC_SPECS, type ListingRubric } from '@/lib/content-fields';
 import { fmtDateTime, fmtMad } from '@/lib/format';
@@ -22,7 +22,7 @@ const BULK_LABEL: Record<BulkAction, string> = { publish: 'Publier', unpublish: 
  * fiche éditable (photos, position), publication/retrait/correction, corbeille, actions groupées, export CSV.
  * `levels` restreint la vue Campus (stages : student, premiers emplois : junior).
  */
-export function ContentListings({ rubric, levels, title, leadId }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string; /** Demande d'après laquelle créer une annonce : la création s'ouvre tout de suite. */ leadId?: string }) {
+export function ContentListings({ rubric, levels, title, leadId, onLeadOpened }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string; /** Demande d'après laquelle créer une annonce : la création s'ouvre tout de suite, une seule fois. */ leadId?: string; onLeadOpened?: () => void }) {
   const { modal } = App.useApp();
   const runBulk = useBulk();
   const spec = RUBRIC_SPECS[rubric];
@@ -37,6 +37,9 @@ export function ContentListings({ rubric, levels, title, leadId }: { rubric: Lis
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | 'new' | null>(leadId ? 'new' : null);
   const [from, setFrom] = useState(leadId);
+  useEffect(() => {
+    if (leadId) onLeadOpened?.();
+  }, [leadId, onLeadOpened]);
   // #61 : épingle posée mais non confirmée → avertissement avant de fermer la fiche (elle reste en brouillon local)
   const closeDrawer = () => {
     if (!hasUnconfirmedPin()) return setOpen(null);
