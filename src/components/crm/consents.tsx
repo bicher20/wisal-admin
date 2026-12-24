@@ -1,11 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Form, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
-import { useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { Alert, Button, Form, Popconfirm, Select, Skeleton, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { api, ApiError, errorMessage } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import type { LeadDetail, Partner } from '@/lib/types';
 import { leadContact } from './lead-contact';
 
@@ -16,9 +16,15 @@ export const notYet = (e: unknown) => e instanceof ApiError && e.status === 404;
 
 export const usePartners = (enabled = true) => useQuery({ queryKey: ['partners'], enabled, retry: false, queryFn: async () => (await api<{ items: Partner[] }>('/api/admin/partners')).items });
 
-type State = { partnerId: string; name: string; state: 'accepted' | 'withdrawn' | 'requested' | 'none'; at: string | null; /** Dernière demande d'accord. */ askedAt: string | null; active: boolean };
+type State = { partnerId: string; name: string; state: 'accepted' | 'withdrawn' | 'requested' | 'none'; at: string | null; /** Dernière demande d'accord. */ askedAt: string | null; /** Dernier retrait par le client. */ withdrawnAt: string | null; /** Structure du site liée. */ organization: string | null; active: boolean };
 
-/** Partenaires d'une demande : acceptés, retirés, sollicités, puis ceux proposés pour sa rubrique. Null : API sans accords nommés. */
+const time = (d: string | null) => (d ? new Date(d).getTime() : 0);
+
+/**
+ * Partenaires d'une demande, chacun dans l'état de son dernier événement (demandé, donné, retiré), puis ceux proposés pour sa rubrique.
+ * L'API remet dans `consentRequests` un partenaire dont l'accord a été retiré : ce n'est pas une demande en attente. Null : API sans
+ * accords nommés.
+ */
 export function partnerStates(l: LeadDetail | undefined, partners: Partner[] = []): State[] | null {
   if (!l?.consents) return null;
   const consents = l.consents;
@@ -32,10 +38,11 @@ export function partnerStates(l: LeadDetail | undefined, partners: Partner[] = [
     const given = mine.find((c) => !c.withdrawnAt);
     const withdrawn = mine.map((c) => c.withdrawnAt).filter((x) => x !== null).sort().at(-1) ?? null;
     const askedAt = l.events.filter((e) => e.meta?.kind === 'consent_requested' && e.meta.partnerId === partnerId).map((e) => e.createdAt).sort().at(-1) ?? null;
+    const partner = partners.find((p) => p.id === partnerId);
     // Partenaire absent de la liste (droit manquant) : rien ne dit qu'il est fermé
-    const base = { partnerId, name: given?.partnerName ?? name, askedAt, active: partners.find((p) => p.id === partnerId)?.active ?? true };
+    const base = { partnerId, name: given?.partnerName ?? name, askedAt, withdrawnAt: withdrawn, organization: partner?.organizationName ?? null, active: partner?.active ?? true };
     if (given) return { ...base, state: 'accepted', at: given.grantedAt };
-    if (pending.some((r) => r.partnerId === partnerId)) return { ...base, state: 'requested', at: askedAt };
+    if (pending.some((r) => r.partnerId === partnerId) && (!withdrawn || time(askedAt) > time(withdrawn))) return { ...base, state: 'requested', at: askedAt };
     return withdrawn ? { ...base, state: 'withdrawn', at: withdrawn } : { ...base, state: 'none', at: null };
   });
 }
@@ -73,7 +80,7 @@ export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
         dataSource={rows}
         locale={{ emptyText: 'Aucun partenaire proposé pour cette rubrique.' }}
         columns={[
-          { title: 'Partenaire', dataIndex: 'name', render: (_, s) => <span>{s.name}</span> },
+          { title: 'Partenaire', dataIndex: 'name', render: (_, s) => <><span>{s.name}</span>{s.organization && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>structure {s.organization}</Typography.Text>}</> },
           {
             title: 'Accord du client',
             render: (_, s) =>
@@ -88,12 +95,17 @@ export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
             render: (_, s) => {
               if (s.state === 'accepted') return null;
               const why = blocked(s);
+              const button = (
+                <Button size="small" disabled={!!why} loading={ask.isPending && ask.variables === s.partnerId} onClick={s.withdrawnAt ? undefined : () => ask.mutate(s.partnerId)}>
+                  {s.askedAt || s.withdrawnAt ? 'Demander de nouveau' : 'Demander l’accord'}
+                </Button>
+              );
+              if (why || !s.withdrawnAt) return <Tooltip title={why}>{button}</Tooltip>;
+              // Le client a dit non : on ne le relance pas d'un clic
               return (
-                <Tooltip title={why}>
-                  <Button size="small" disabled={!!why} loading={ask.isPending && ask.variables === s.partnerId} onClick={() => ask.mutate(s.partnerId)}>
-                    {s.askedAt ? 'Demander de nouveau' : 'Demander l’accord'}
-                  </Button>
-                </Tooltip>
+                <Popconfirm title={`Ce client a retiré son accord le ${fmtDateTime(s.withdrawnAt)}.`} description="Ne le lui redemandez que s’il a changé d’avis ou si vous en avez parlé avec lui." okText="Demander quand même" cancelText="Annuler" onConfirm={() => saved(ask.mutateAsync(s.partnerId))}>
+                  {button}
+                </Popconfirm>
               );
             },
           },
@@ -108,31 +120,44 @@ export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
   );
 }
 
-/** Les mêmes, pour une demande que la page n'a pas chargée (projet). Rien si elle n'est pas lisible avec ce rôle. */
+/** Les mêmes, pour une demande que la page n'a pas chargée (projet). */
 export function LeadConsentsOf({ leadId }: { leadId: string }) {
   const lead = useLead(leadId);
-  return lead.data ? <LeadConsents lead={lead.data} /> : null;
+  if (lead.data) return <LeadConsents lead={lead.data} />;
+  if (!lead.error) return <Skeleton active paragraph={{ rows: 2 }} />;
+  return <Typography.Text type="secondary">{lead.error instanceof ApiError && lead.error.status === 403 ? 'Votre rôle ne permet pas de lire cette demande dans le CRM : le détail des accords n’est pas montré.' : `Accords non chargés. ${errorMessage(lead.error)}`}</Typography.Text>;
 }
 
 const WHY = { withdrawn: 'accord retiré', requested: 'accord demandé, pas encore donné', none: 'accord pas encore demandé' };
 
-/** Ce que la transmission d'une demande peut proposer. `named` faux : API sans accords nommés, rien à choisir. */
+/** Ce que la transmission d'une demande peut proposer, accords relus à l'ouverture. `named` faux : API sans accords nommés, rien à choisir. */
 export function useTransmission(leadId: string | undefined, enabled: boolean) {
   const lead = useLead(leadId, enabled, true);
   const partners = usePartners(enabled && !!lead.data?.consents);
   const states = enabled ? partnerStates(lead.data, partners.data) : null;
   const accepted = (states ?? []).filter((s) => s.state === 'accepted');
-  return { loading: enabled && lead.isPending, error: enabled && !lead.data ? lead.error : null, named: !!states, states: states ?? [], accepted, only: accepted.length === 1 ? accepted[0]!.partnerId : undefined };
+  return { loading: enabled && (lead.isPending || lead.isFetching), error: enabled ? lead.error : null, retry: () => void lead.refetch(), named: !!states, states: states ?? [], accepted, only: accepted.length === 1 ? accepted[0]!.partnerId : undefined };
 }
 
 /** À qui transmettre : un partenaire sans accord est visible, jamais choisissable, avec la raison. */
 export function PartnerField({ t }: { t: ReturnType<typeof useTransmission> }) {
-  if (t.error) return <Alert type="error" showIcon style={{ marginBottom: 16 }} title="Accords du client non chargés : fermez puis réessayez." />;
+  const form = Form.useFormInstance();
+  // Un seul accord, relu à l'ouverture : déjà choisi. Dès que la liste change, plus aucun choix d'office
+  const first = useRef<string | null>(null);
+  const ready = !t.loading && !t.error && t.named;
+  const ids = t.accepted.map((s) => s.partnerId).join(',');
+  useEffect(() => {
+    if (!ready || first.current === ids) return;
+    form.setFieldValue('partnerId', first.current === null ? t.only : undefined);
+    first.current = ids;
+  }, [form, ready, ids, t.only]);
+  if (t.loading) return <Skeleton active paragraph={{ rows: 1 }} />;
+  if (t.error) return <Alert type="error" showIcon style={{ marginBottom: 16 }} title="Accords du client non chargés" description="Rien ne peut être transmis sans les relire." action={<Button size="small" onClick={t.retry}>Réessayer</Button>} />;
   if (!t.named) return null;
   if (!t.accepted.length) return <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Ce client n’a accepté aucun partenaire" description="Demandez d’abord son accord depuis la fiche de la demande, carte « Accords du client »." />;
   return (
-    <Form.Item name="partnerId" label="Transmettre à" initialValue={t.only} rules={[{ required: true, message: 'Choisissez à qui vous transmettez.' }]}>
-      <Select placeholder="Partenaire accepté par le client" options={t.states.map((s) => ({ value: s.partnerId, disabled: s.state !== 'accepted', label: s.state === 'accepted' ? s.name : `${s.name} (${WHY[s.state]})` }))} />
+    <Form.Item name="partnerId" label="Transmettre à" rules={[{ required: true, message: 'Choisissez à qui vous transmettez.' }]}>
+      <Select placeholder="Partenaire accepté par le client" options={t.states.map((s) => ({ value: s.partnerId, disabled: s.state !== 'accepted', label: `${s.name}${s.organization ? `, structure ${s.organization}` : ''}${s.state === 'accepted' ? '' : ` (${WHY[s.state]})`}` }))} />
     </Form.Item>
   );
 }

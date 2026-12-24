@@ -171,6 +171,94 @@ describe('transmission', { timeout: 120_000 }, () => {
   });
 });
 
+describe('retrait, accords relus, transmission en lot (contrôle A22)', { timeout: 120_000 }, () => {
+  const modale = () => document.querySelector('.ant-modal')!;
+  /** L'API remet dans `consentRequests` tout partenaire déjà sollicité sans accord en cours, même après un retrait. */
+  const retire = (demandeLe: string) => demande({ consents: [accord('pd', 'Crédit Oued', '2026-12-23T10:00:00Z')], events: [{ id: 'e1', leadId: 'l1', type: 'note', actorId: null, body: null, meta: { kind: 'consent_requested', partnerId: 'pd', partnerName: 'Crédit Oued' }, createdAt: demandeLe }] });
+  it('K2 : demandé, donné puis retiré : « Retiré », jamais « sans réponse » ; relance confirmée avec la date', async () => {
+    await ouvrir(retire('2026-12-18T10:00:00Z'));
+    const l = await ligne('Crédit Oued');
+    expect(l.textContent).toMatch(/Retiré le 23\/12\/2026/);
+    expect(l.textContent).not.toMatch(/sans réponse/);
+    fireEvent.click(within(l).getByRole('button'));
+    expect((await trouver(/a retiré son accord le 23\/12\/2026/)).textContent).toBeTruthy();
+    expect(envois()).toEqual([]);
+    fireEvent.click(await trouver('Demander quand même'));
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/consent-requests`, { partnerId: 'pd' }]]), { timeout: 20_000 });
+  });
+  it('K2 : redemandé après le retrait : « Demandé », et la relance suivante rappelle encore le retrait', async () => {
+    await ouvrir(retire('2026-12-24T01:00:00Z'));
+    expect((await ligne('Crédit Oued')).textContent).toMatch(/Demandé le 24\/12\/2026/);
+  });
+  const etapeTransmise = async () => {
+    const choix = await waitFor(() => [...document.querySelectorAll('.ant-select')].find((x) => x.textContent?.includes('Nouveau')) ?? Promise.reject(new Error('pas prêt')), { timeout: 40_000 });
+    fireEvent.mouseDown(choix.querySelector('.ant-select-selector, .ant-select-content') ?? choix);
+    fireEvent.click(await waitFor(() => [...document.querySelectorAll('.ant-select-item-option')].find((x) => x.textContent === 'Transmise') ?? Promise.reject(new Error('pas ouvert')), { timeout: 20_000 }));
+    await trouver('Passer à « Transmise »');
+  };
+  const DEUX = () => demande({ consents: [accord('pa', 'Banque Atlas'), accord('pc', 'Leasing Souss')] });
+  it('K4 : second partenaire accepté depuis l’affichage : aucune présélection', async () => {
+    await ouvrir();
+    await ligne('Banque Atlas');
+    etat.donnees[LEAD] = DEUX();
+    await etapeTransmise();
+    await waitFor(() => champ('partnerId'), { timeout: 20_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(champ('partnerId').closest('.ant-select')!.textContent).not.toContain('Banque Atlas');
+    fireEvent.click(screen.getByText('Confirmer'));
+    expect(await trouver('Choisissez à qui vous transmettez.')).toBeTruthy();
+  });
+  it('K4 : la liste change pendant que la fenêtre est ouverte : le choix d’office est retiré', async () => {
+    await ouvrir();
+    await etapeTransmise();
+    await waitFor(() => expect(modale().textContent).toContain('Banque Atlas'), { timeout: 20_000 });
+    etat.refus = () => {
+      etat.donnees[LEAD] = DEUX();
+      return new ApiError(400, 'PARTNER_REQUIRED', 'Le praticien a accepté plusieurs partenaires : indiquez à qui vous transmettez.');
+    };
+    fireEvent.click(screen.getByText('Confirmer'));
+    await trouver(/indiquez à qui vous transmettez/);
+    await waitFor(() => expect(champ('partnerId').closest('.ant-select')!.textContent).not.toContain('Banque Atlas'), { timeout: 20_000 });
+  });
+  it('relecture en panne : dit, et « Confirmer » bloqué', async () => {
+    await ouvrir();
+    await ligne('Banque Atlas');
+    etat.donnees[LEAD] = new ApiError(503, 'SERVICE_UNAVAILABLE', 'Panne.');
+    await etapeTransmise();
+    expect(await trouver(/Accords du client non chargés/)).toBeTruthy();
+    expect((screen.getByText('Confirmer').closest('button') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('K7 : la structure liée figure avec le nom, au moment de choisir', async () => {
+    await ouvrir(DEUX(), { items: [partenaire({ organizationId: 'o1', organizationName: 'Studio B', accepted: true }), partenaire({ id: 'pc', name: 'Leasing Souss' })] });
+    await etapeTransmise();
+    const liste = await waitFor(() => champ('partnerId').closest('.ant-select')!, { timeout: 20_000 });
+    fireEvent.mouseDown(liste.querySelector('.ant-select-selector, .ant-select-content') ?? liste);
+    await waitFor(() => expect([...document.querySelectorAll('.ant-select-item-option')].map((x) => x.textContent)).toContain('Banque Atlas, structure Studio B'), { timeout: 20_000 });
+  });
+  it('K1 : liste des demandes : « Transmise » absente du lot, avec la raison', async () => {
+    etat.donnees = { '/api/admin/crm/leads': { items: [demande()], total: 1 }, '/api/admin/crm/config/stages': { items: etapes } };
+    afficher(await page(import('@/app/(admin)/crm/liste/page')));
+    await trouver('Lina K');
+    fireEvent.click(document.querySelector('tbody input[type=checkbox]')!);
+    const barre = await screen.findByTestId('bulk-bar', {}, { timeout: 20_000 });
+    expect(barre.textContent).toMatch(/demande par demande/);
+    const liste = barre.querySelectorAll('.ant-select')[1]!;
+    fireEvent.mouseDown(liste.querySelector('.ant-select-selector, .ant-select-content') ?? liste);
+    await waitFor(() => expect([...document.querySelectorAll('.ant-select-item-option')].map((x) => x.textContent)).toContain('Nouveau'), { timeout: 20_000 });
+    expect([...document.querySelectorAll('.ant-select-item-option')].map((x) => x.textContent)).not.toContain('Transmise');
+  });
+  it('demande confiée à un membre sans droit commercial : lisible, sans les gestes réservés', async () => {
+    etat.droits = ['can_edit_content'];
+    const non = () => new ApiError(403, 'FORBIDDEN', 'Accès refusé.');
+    etat.donnees = { [LEAD]: demande(), [PARTENAIRES]: non(), '/api/admin/crm/config/stages': non(), '/api/admin/crm/config/lost-reasons': non() };
+    afficher(await page(import('@/app/(admin)/crm/[id]/page')));
+    await ligne('Banque Atlas');
+    expect(await trouver(/étapes réservée/)).toBeTruthy();
+    expect(screen.queryByText('Marquer facturée')).toBeNull();
+    expect(screen.queryByText('← Retour au pipeline')).toBeNull();
+  });
+});
+
 describe('projet : accord du client par professionnel', { timeout: 120_000 }, () => {
   const PROJETS = '/api/admin/designbuild/projects';
   const projet = (over: Doc = {}) => ({ id: 'j1', leadId: 'l1', reference: 'PJ-1', rubric: 'design', city: 'Fès', details: {}, status: 'forwarded', createdAt: '2026-12-01T10:00:00Z', wishedProfileIds: [], partnerConsent: true, generalConsentAt: null, events: [], documents: [], forwards: [['f1', 'Atelier Un', '2026-12-20T10:00:00Z'], ['f2', 'Atelier Deux', null]].map(([forwardId, proName, consentAt]) => ({ forwardId, forwardStatus: 'sent', profileSlug: forwardId, proName, verified: true, quoteId: null, amountMad: null, delayWeeks: null, quotedAt: null, consentAt })), ...over });
@@ -222,6 +310,7 @@ describe('partenaires', { timeout: 120_000 }, () => {
     expect(champ('name').disabled).toBe(true);
     await waitFor(() => expect(champ('organizationId').disabled).toBe(true), { timeout: 20_000 });
     expect(await trouver(/Un client a déjà accepté ce partenaire/)).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('.ant-modal button[role=switch]')).toBeTruthy(), { timeout: 20_000 });
     fireEvent.click(document.querySelector('.ant-modal button[role=switch]')!);
     enregistrer('name');
     await waitFor(() => expect(envois()).toEqual([['PATCH', `${PARTENAIRES}/pa`, { active: false }]]), { timeout: 20_000 });
@@ -238,6 +327,17 @@ describe('partenaires', { timeout: 120_000 }, () => {
     expect(await trouver(/créez-en un autre/)).toBeTruthy();
     await waitFor(() => expect(champ('name').disabled).toBe(true), { timeout: 20_000 });
     expect(champ('name').value).toBe('Banque Atlas');
+  });
+  it('K6 : « Actif » coché dans la fenêtre sur un partenaire renommé par un collègue : rien ne part', async () => {
+    const ferme = partenaire({ active: false });
+    await montrer([ferme]);
+    await ouvrirFiche();
+    await waitFor(() => expect(document.querySelector('.ant-modal button[role=switch]')).toBeTruthy(), { timeout: 20_000 });
+    etat.donnees[PARTENAIRES] = { items: [{ ...ferme, name: 'Autre banque' }] };
+    fireEvent.click(document.querySelector('.ant-modal button[role=switch]')!);
+    enregistrer('name');
+    expect((await trouver(/Rien n’a été publié/)).textContent).toContain('Nom');
+    expect(envois()).toEqual([]);
   });
   it('création', async () => {
     await montrer([]);

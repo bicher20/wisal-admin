@@ -8,7 +8,7 @@ import { NOT_YET, notYet, usePartners } from '@/components/crm/consents';
 import { ModalForm } from '@/components/keep-draft';
 import { QueryState } from '@/components/query-state';
 import { api, ApiError } from '@/lib/api';
-import { differences, NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
+import { differences, NOTHING, refuseUnseen, stillThere, useWholeEdit } from '@/lib/changes';
 import { saved, useAction } from '@/lib/hooks';
 import { LEAD_RUBRICS, RUBRICS } from '@/lib/labels';
 import type { Partner } from '@/lib/types';
@@ -34,7 +34,10 @@ function PartnerForm({ initial, trigger }: { initial?: Partner; trigger: React.R
     async (v: Parameters<typeof fields>[0]) => {
       const after = fields(v);
       if (!initial) return api(LIST, { body: after });
-      const diff = await edit.merge(after, async () => fields(await read(initial.id)));
+      let now = after;
+      const diff = await edit.merge(after, async () => (now = fields(await read(initial.id))));
+      // Remis sur le site : jamais sous un nom qu'un collègue vient de changer
+      if (diff?.changes.active) refuseUnseen(fields(initial), now, LABELS);
       return diff && api(`${LIST}/${initial.id}`, { method: 'PATCH', body: diff.changes });
     },
     {
