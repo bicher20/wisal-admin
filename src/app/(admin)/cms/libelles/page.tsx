@@ -172,7 +172,8 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
   const submit = (v: EntryFields) => {
     // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
     if (!e) return;
-    if (e.kind === 'list' && !v.items) return void message.error('Rien n’a été envoyé : la liste n’est pas affichée. Rechargez la page.');
+    // (Form.List rend une liste vide, jamais « absent », tant qu'il n'est pas rempli ; la dernière option ne se retire pas)
+    if (e.kind === 'list' && !v.items?.length) return void message.error('Rien n’a été envoyé : la liste n’est pas affichée. Rechargez la page.');
     void kept.save(save.mutateAsync(kept.edit()));
   };
   const defaultText = useMemo(() => (e ? (e.kind === 'text' ? (e.default as Loc).fr : null) : null), [e]);
