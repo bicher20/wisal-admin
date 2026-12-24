@@ -7,10 +7,14 @@ import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
-import { api } from '@/lib/api';
+import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
+import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
+import { differences } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 import { ContentPros } from '@/components/content/content-pros';
 
@@ -40,7 +44,7 @@ type ProjectDetail = Project & {
   documents: { id: string; filename: string }[];
 };
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
-type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null };
+type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; priceMinMad?: number | null; priceMaxMad?: number | null; priceUnit?: string | null; photos?: ReviewPhoto[]; updatedAt?: string };
 type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
 
 const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
@@ -246,11 +250,73 @@ function Projects() {
   );
 }
 
-function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
+/** Tout ce que le site publie d'une fiche (API : `publicProfile` et `getPublicPro`), montré ici : si l'un change, il est à relire. */
+const PROFILE_LABELS = { organizationName: 'Structure', verified: 'Vérification', rubrics: 'Rubriques', cities: 'Villes', services: 'Prestations', yearsExperience: 'Expérience', dentalProjectsCount: 'Projets dentaires', tarif: 'Tarif', website: 'Site', headline: 'Accroche', description: 'Présentation', photos: 'Photos' };
+
+/** Champs changés entre deux versions. Seule la date a bougé : ce que l'écran ne montre pas a changé, à signaler aussi. */
+function profileChanges(shown: Profile, now: Profile): string[] {
+  const view = (p: Profile) => ({ ...p, tarif: [p.priceMinMad, p.priceMaxMad, p.priceUnit] });
+  const labels = differences(view(shown), view(now), PROFILE_LABELS);
+  return labels.length || shown.updatedAt === now.updatedAt ? labels : ['une information non affichée ici'];
+}
+
+/** « 1 000 MAD à 3 000 MAD par m² », comme sur le site. */
+function priceText(p: Profile, units: Record<string, string> = {}): string {
+  const prices = [...new Set([p.priceMinMad, p.priceMaxMad].filter((x) => x != null))].map((x) => fmtMad(x));
+  if (!prices.length) return 'Non indiqué';
+  const text = prices.length === 2 ? prices.join(' à ') : p.priceMinMad == null ? `Jusqu’à ${prices[0]}` : p.priceMaxMad == null ? `À partir de ${prices[0]}` : prices[0]!;
+  return p.priceUnit ? `${text} ${units[p.priceUnit] ?? p.priceUnit}` : text;
+}
+
+/** Fiche relue dans sa file (l'API n'en donne pas une seule à la modération), ou null si elle n'y est plus. */
+async function readProfile(p: Profile): Promise<Profile | null> {
+  for (let page = 1; ; page++) {
+    const r = await api<{ items: Profile[]; total: number }>('/api/admin/designbuild/profiles', { query: { status: p.status, page, perPage: 100 } });
+    const found = r.items.find((x) => x.id === p.id);
+    if (found) return found;
+    if (!r.items.length || page * 100 >= r.total) return null;
+  }
+}
+
+function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => void }) {
+  const { message } = App.useApp();
+  const units = useQuery({ queryKey: ['pros-meta'], staleTime: 3600_000, queryFn: () => api<{ priceUnits: Record<string, string> }>('/api/pros/meta') }).data?.priceUnits;
   const [reason, setReason] = useState('');
-  const moderate = useAction((v: { decision: 'approve' | 'reject' | 'suspend'; reason?: string }) => api(`/api/admin/designbuild/profiles/${p.id}/moderate`, { body: v }), { success: 'Décision enregistrée', onSuccess: onDone });
+  const [p, setShown] = useState(opened);
+  const [changed, setChanged] = useState<string[]>([]);
+  const show = (now: Profile) => {
+    const labels = profileChanges(p, now);
+    setChanged(labels.length ? labels : ['une information non affichée ici']);
+    setShown(now);
+  };
+  const gone = () => {
+    void message.warning('Rien n’a été publié : cette fiche n’est plus dans cette file, elle a été modifiée ou traitée entre-temps.', 6);
+    onDone();
+  };
+  const moderate = useAction(
+    async (v: { decision: 'approve' | 'reject' | 'suspend'; reason?: string }) => {
+      if (v.decision === 'approve') {
+        // Relue juste avant : une photo ajoutée depuis l'affichage ne se publie pas sans avoir été vue
+        const now = await readProfile(p);
+        if (!now || profileChanges(p, now).length) throw new ApiError(409, 'PROFILE_CHANGED', 'Fiche modifiée depuis son affichage.');
+      }
+      // Version affichée, contrôlée par l'API quand elle connaîtra ce champ ; en attendant, envoi sans lui
+      return apiWithNewFields(`/api/admin/designbuild/profiles/${p.id}/moderate`, { body: { ...v, updatedAt: p.updatedAt } }, ['updatedAt']);
+    },
+    {
+      once: true, success: 'Décision enregistrée',
+      onSuccess: onDone,
+      onError: (e) => {
+        if (!(e instanceof ApiError) || e.code !== 'PROFILE_CHANGED') return false;
+        void readProfile(p).then((now) => (now ? show(now) : gone()), (err: unknown) => void message.error(explain(err)));
+        return true;
+      },
+    },
+  );
+  const seen = new Set(opened.photos?.map((ph) => ph.id));
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+      <ChangedNotice labels={changed} />
       <Descriptions
         bordered
         size="small"
@@ -261,6 +327,7 @@ function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
           { key: 'c', label: 'Villes', children: p.cities.join(', ') },
           { key: 's', label: 'Prestations', children: p.services.map((x) => SERVICES[x] ?? x).join(', ') || '—' },
           { key: 'y', label: 'Expérience', children: [p.yearsExperience && `${p.yearsExperience} ans`, p.dentalProjectsCount && `${p.dentalProjectsCount} projets dentaires`].filter(Boolean).join(' · ') || '—' },
+          { key: 't', label: 'Tarif', children: priceText(p, units) },
           { key: 'w', label: 'Site', children: p.website ?? '—' },
           ...(p.rejectionReason ? [{ key: 'x', label: 'Dernier motif', children: p.rejectionReason }] : []),
         ]}
@@ -269,10 +336,15 @@ function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
         <Typography.Title level={5}>{p.headline}</Typography.Title>
         <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{p.description}</Typography.Paragraph>
       </div>
+      {p.photos ? (
+        <ReviewPhotos photos={p.photos} of="du professionnel" fresh={new Set(p.photos.filter((ph) => !seen.has(ph.id)).map((ph) => ph.id))} />
+      ) : (
+        <Alert type="error" showIcon title="Photos non chargées" description="Elles doivent être vues avant de publier la fiche. Rechargez la page." />
+      )}
       {p.status === 'published' && <a href={`${env.NEXT_PUBLIC_SITE_URL}/${p.rubrics[0]}/pro/${p.slug}`} target="_blank" rel="noreferrer">Voir la fiche publique</a>}
       <Space orientation="vertical" style={{ width: '100%' }}>
         {p.status !== 'published' && (
-          <Button type="primary" block loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'approve' })}>
+          <Button type="primary" block disabled={!p.photos} loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'approve' })}>
             Publier la fiche
           </Button>
         )}
@@ -314,7 +386,7 @@ function Profiles() {
         ]}
       />
       <Drawer open={!!open} onClose={() => setOpen(null)} size={600} title={open?.organizationName} destroyOnHidden>
-        {open && <ProfileModeration p={open} onDone={() => { setOpen(null); ref.current?.reload(); }} />}
+        {open && <ProfileModeration key={open.id} p={open} onDone={() => { setOpen(null); ref.current?.reload(); }} />}
       </Drawer>
     </>
   );
@@ -377,27 +449,24 @@ function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; 
         <TagSelect target="inspiration" allowCreate />
       </Form.Item>
       <ProFormDigit name="position" label="Ordre" min={0} max={10000} />
-      {initial && <ProFormSelect name="status" label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
+      {initial && <ProFormSelect name="status" allowClear={false} label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
     </ModalForm>
   );
 }
 
 function Inspirations() {
-  const { modal, message } = App.useApp();
+  const { modal } = App.useApp();
   const ref = useRef<ActionType>(null);
   const reload = () => ref.current?.reload();
   const del = useAction((id: string) => api(`/api/admin/designbuild/inspirations/${id}`, { method: 'DELETE' }), { success: 'Inspiration supprimée', onSuccess: reload });
-  const upload = async (id: string, file: File) => {
-    const form = new FormData();
-    form.append('image', file);
-    try {
-      await api(`/api/admin/designbuild/inspirations/${id}/image`, { form });
-      void message.success('Photo enregistrée');
-      reload();
-    } catch (e) {
-      void message.error(e instanceof Error ? e.message : 'Envoi impossible');
-    }
-  };
+  const upload = useAction(
+    (v: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append('image', v.file);
+      return api(`/api/admin/designbuild/inspirations/${v.id}/image`, { form });
+    },
+    { success: 'Photo enregistrée', onSuccess: reload },
+  );
   return (
     <ProTable<Inspiration>
       actionRef={ref}
@@ -421,7 +490,7 @@ function Inspirations() {
           width: 230,
           render: (_, i) => [
             <InspirationForm key="e" initial={i} trigger={<a>Modifier</a>} onDone={reload} />,
-            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { void upload(i.id, f); return false; }}>
+            <Upload key="u" accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(f) => { upload.mutate({ id: i.id, file: f }); return false; }}>
               <a>{i.image ? 'Changer la photo' : 'Ajouter la photo'}</a>
             </Upload>,
             <a key="d" onClick={() => modal.confirm({ title: `Supprimer « ${i.title} » ?`, okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(i.id) })}>
@@ -436,17 +505,18 @@ function Inspirations() {
 
 /** Design + Build : demandes de projet et transmission aux professionnels, modération des fiches, inspirations. */
 export default function DesignBuildAdmin() {
+  const can = useCan();
   return (
     <PageContainer title="Aménagement et travaux">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'projets', label: 'Demandes de projet', children: <Projects /> },
-          { key: 'fiches', label: 'Fiches à modérer', children: <Profiles /> },
-          { key: 'gestion', label: 'Fiches (gérer)', children: <ContentPros /> },
-          { key: 'pros', label: 'Professionnels', children: <Candidates /> },
-          { key: 'inspirations', label: 'Inspirations', children: <Inspirations /> },
-        ]}
+        items={allowedTabs([
+          { key: 'projets', droits: ['can_manage_leads'], label: 'Demandes de projet', children: <Projects /> },
+          { key: 'fiches', droits: ['can_moderate'], label: 'Fiches à modérer', children: <Profiles /> },
+          { key: 'gestion', droits: ['can_manage_content'], label: 'Fiches (gérer)', children: <ContentPros /> },
+          { key: 'pros', droits: ['can_manage_leads'], label: 'Professionnels', children: <Candidates /> },
+          { key: 'inspirations', droits: ['can_edit_content'], label: 'Inspirations', children: <Inspirations /> },
+        ], can)}
       />
     </PageContainer>
   );

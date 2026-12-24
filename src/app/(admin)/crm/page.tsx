@@ -8,11 +8,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
 import { StageChangeModal } from '@/components/crm/stage-change-modal';
-import { useLostReasons, useStages } from '@/components/crm/use-crm';
+import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtDate, fromNow } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
 import { LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useDisplay } from '@/lib/display';
 import { mergePipelinePages, nextPipelineOffset, PIPELINE_PAGE_SIZE, type PipelinePage } from '@/lib/pipeline';
@@ -36,7 +35,8 @@ function LeadCard({ lead, assignee }: { lead: Lead; assignee: string }) {
       <Card size="small" styles={{ body: { padding: 10 } }}>
         <Space orientation="vertical" size={2} style={{ width: '100%' }}>
           <Space style={{ justifyContent: 'space-between', width: '100%' }}>
-            <Link href={`/crm/${lead.id}`} onPointerDown={(e) => e.stopPropagation()}>
+            {/* Clic et clavier isolés du bloc déplaçable : Entrée ouvre la fiche au lieu de lancer un déplacement (A10-8) */}
+            <Link href={`/crm/${lead.id}`} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <Typography.Text strong>{c.name}</Typography.Text>
             </Link>
             {sla === 'late' && (
@@ -100,11 +100,7 @@ export default function Pipeline() {
   });
   const leads = mergePipelinePages(pages.data?.pages);
   const [pending, setPending] = useState<{ lead: Lead; stage: Stage } | null>(null);
-  const move = useAction((v: { id: string; stage: string; lostReason?: string; note?: string }) => api(`/api/admin/crm/leads/${v.id}/stage`, { body: { stage: v.stage, lostReason: v.lostReason, note: v.note } }), {
-    success: 'Étape mise à jour',
-    invalidate: [['leads'], ['overview']],
-    onSuccess: () => setPending(null),
-  });
+  const move = useStageChange(() => setPending(null));
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
 
   const onDragEnd = (e: DragEndEvent) => {
@@ -112,7 +108,7 @@ export default function Pipeline() {
     const stage = e.over?.data.current?.stage as Stage | undefined;
     if (!lead || !stage || stage.key === lead.stage) return;
     if (stage.kind === 'lost') setPending({ lead, stage });
-    else move.mutate({ id: lead.id, stage: stage.key });
+    else move.mutate({ id: lead.id, stage: stage.key, seenStage: lead.stage });
   };
 
   const cols = (stages.data ?? []).filter((s) => s.active).sort((a, b) => a.position - b.position);
@@ -160,7 +156,7 @@ export default function Pipeline() {
         lostReasons={lostReasons.data ?? []}
         pending={move.isPending}
         onCancel={() => setPending(null)}
-        onConfirm={(v) => pending && move.mutate({ id: pending.lead.id, stage: pending.stage.key, ...v })}
+        onConfirm={(v) => pending && move.mutate({ id: pending.lead.id, stage: pending.stage.key, seenStage: pending.lead.stage, ...v })}
       />
     </PageContainer>
   );

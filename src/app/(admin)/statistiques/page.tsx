@@ -2,10 +2,9 @@
 
 import { DownloadOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
-import { useQueryClient } from '@tanstack/react-query';
 import { Button, DatePicker, Dropdown, Grid, Segmented, Select, Space, Tabs } from 'antd';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useCsvDownload } from '@/components/content/shared';
 import type { Range } from '@/components/stats/api';
 import { useStatus } from '@/components/stats/api';
@@ -13,6 +12,7 @@ import { SettingsTab } from '@/components/stats/settings-tab';
 import { ContentTab, EventsTab, FunnelsTab, OverviewTab, SearchConsoleTab, SearchTab, VitalsTab } from '@/components/stats/tabs';
 import { api } from '@/lib/api';
 import { dayjs, TZ } from '@/lib/format';
+import { useAction } from '@/lib/hooks';
 import { permissionsOf } from '@/lib/permissions';
 import { useMe } from '@/lib/session';
 
@@ -58,13 +58,11 @@ function Statistics() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const qc = useQueryClient();
   const csv = useCsvDownload();
   const { data: me } = useMe();
   const perms = permissionsOf(me);
   const canEdit = !perms || perms.has('can_manage_settings');
   const status = useStatus();
-  const [refreshing, setRefreshing] = useState(false);
 
   const tab = params.get('onglet') ?? 'ensemble';
   const preset = params.get('periode') ?? (params.get('du') ? 'perso' : '30j');
@@ -80,15 +78,7 @@ function Statistics() {
     router.replace(`${pathname}?${u.toString()}`, { scroll: false });
   };
 
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await api('/api/admin/stats/refresh', { method: 'POST' });
-      await qc.invalidateQueries({ queryKey: ['stats'] });
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  const refresh = useAction(() => api('/api/admin/stats/refresh', { method: 'POST' }), { success: 'Chiffres actualisés', invalidate: [['stats']] });
 
   // Téléphone : les 8 onglets ne tiennent pas en largeur → liste déroulante (accessible) au lieu de la barre d'onglets
   const screens = Grid.useBreakpoint();
@@ -135,7 +125,7 @@ function Statistics() {
           { value: 'none', label: 'Sans comparaison' },
         ]}
       />
-      <Button icon={<ReloadOutlined />} loading={refreshing} onClick={() => void refresh()}>
+      <Button icon={<ReloadOutlined />} loading={refresh.isPending} onClick={() => refresh.mutate(undefined)}>
         Actualiser
       </Button>
       {exports.length > 0 && (

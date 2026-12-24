@@ -15,6 +15,7 @@ vi.mock('@/lib/api', async (orig) => {
         puts.push({ path, body: init.body as { value: Record<string, unknown> } });
         return {};
       }
+      if (path === '/api/admin/settings') return structuredClone(settings); // relu juste avant l'envoi (E15)
       throw new Error(`appel inattendu ${path}`);
     }),
   };

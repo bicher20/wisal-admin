@@ -2,15 +2,18 @@
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, UndoOutlined, PlusOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
 import type { FormListFieldData } from 'antd/es/form/FormList';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { QueryState } from '@/components/query-state';
-import { api } from '@/lib/api';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { api, ApiError } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
+import { same } from '@/lib/fields';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { thenStep, useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
 import { useStaff } from '@/lib/staff';
 
@@ -161,37 +164,55 @@ function MenuPreview({ items, nested }: { items: FormLink[]; nested?: boolean })
   );
 }
 
+type MenuState = { items: Link[]; exists: boolean; updatedAt: string | null; draft: Link[] | null; draftUpdatedAt: string | null; draftUpdatedById: string | null };
+/** Contenu du formulaire : le brouillon en cours, sinon le menu publié. */
+const menuFields = (m: MenuState) => ({ items: toForm(m.draft ?? m.items) });
+
 function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
   const [form] = Form.useForm<{ items: FormLink[] }>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
-  const q = useQuery({
-    queryKey: ['menu', menu.key],
-    queryFn: () => api<{ items: Link[]; exists: boolean; updatedAt: string | null; draft: Link[] | null; draftUpdatedAt: string | null; draftUpdatedById: string | null }>(`/api/admin/cms/menus/${menu.key}`),
-  });
+  const qc = useQueryClient();
+  const read = () => api<MenuState>(`/api/admin/cms/menus/${menu.key}`);
+  const q = useQuery({ queryKey: ['menu', menu.key], queryFn: read });
   const versions = useQuery({ queryKey: ['menu-versions', menu.key], enabled: history, queryFn: async () => (await api<{ items: { version: number; items: Link[]; createdById: string | null; createdAt: string }[] }>(`/api/admin/cms/menus/${menu.key}/versions`)).items });
-  useEffect(() => {
-    // Brouillon en cours repris dans le formulaire ; sinon le menu publié
-    if (q.data) form.setFieldsValue({ items: toForm(q.data.draft ?? q.data.items) });
-  }, [q.data, form]);
+  // Brouillon en cours repris dans le formulaire ; sinon le menu publié
+  const kept = useKeptForm(form, menu.key, q.data && menuFields(q.data), { items: 'Liens du menu' });
   const inv = [['menu', menu.key], ['menu-versions', menu.key]];
-  const save = useAction((items: Link[]) => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } }), { success: 'Brouillon enregistré : le site n’a pas changé', invalidate: inv });
-  const publish = useAction(
-    async (items: Link[]) => {
-      await api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items } });
-      return api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' });
+  const show = (now: MenuState) => qc.setQueryData(['menu', menu.key], now);
+  const putDraft = (items: FormLink[]) => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'PUT', body: { items: fromForm(items, menu.nested) } });
+  // L'API remplace le brouillon entier : il est relu juste avant, celui d'un collègue n'est jamais effacé sans être montré
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await read();
+      const mine = onto(menuFields(now), () => show(now));
+      return mine && putDraft(mine.items);
     },
-    { success: 'Menu publié : visible sur le site', invalidate: inv },
+    { success: (r) => (r === null ? NOTHING : 'Brouillon enregistré : le site n’a pas changé'), invalidate: inv },
   );
-  const discard = useAction(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' }), { success: 'Brouillon abandonné', invalidate: inv });
+  const publish = useAction(
+    async ({ onto, seen }: { onto: OntoFresh; seen: FormLink[] }) => {
+      const now = await read();
+      const current = menuFields(now);
+      const mine = onto(current, () => show(now));
+      if (!mine && !same(fromForm(seen, menu.nested), fromForm(current.items, menu.nested))) {
+        show(now);
+        throw new ApiError(409, 'CHANGED_ELSEWHERE', 'Menu non publié : quelqu’un d’autre a modifié ce menu depuis l’ouverture. Sa version est maintenant affichée : relisez-la avant de publier.');
+      }
+      await putDraft((mine ?? current).items);
+      return thenStep('Brouillon enregistré, mais menu non publié :', () => api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' }));
+    },
+    { once: true, success: 'Menu publié : visible sur le site', invalidate: inv },
+  );
+  const discard = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' })), { success: 'Brouillon abandonné', invalidate: inv });
   const submitPublish = () =>
     form
       .validateFields()
-      .then((v) => publish.mutate(fromForm(v.items, menu.nested)))
+      .then((v) => kept.save(publish.mutateAsync({ onto: kept.edit(), seen: v.items })))
       .catch(() => undefined);
   // admin-10 : retour au menu d'origine du site (DELETE /api/admin/cms/menus/:clé) ; l'historique reste restaurable
-  const reset = useAction(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' }), { success: 'Menu d’origine rétabli sur le site', invalidate: inv });
-  const restore = useAction((v: number) => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
+  const reset = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' })), { success: 'Menu d’origine rétabli sur le site', invalidate: inv });
+  const restore = useAction((v: number) => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
   const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
   return (
     <QueryState isPending={q.isPending} error={q.error}>
@@ -215,7 +236,8 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
         <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
           <MenuPreview items={watched} nested={menu.nested} />
         </Card>
-        <Form form={form} layout="vertical" onFinish={(v) => save.mutate(fromForm(v.items, menu.nested))}>
+        {kept.notice({}, { items: (v) => <MenuPreview items={(v ?? []) as FormLink[]} nested={menu.nested} /> })}
+        <Form form={form} layout="vertical" onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
           <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
           <Space style={{ marginTop: 16 }}>
             <Button htmlType="submit" loading={save.isPending}>

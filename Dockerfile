@@ -20,6 +20,9 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
+# Commit construit, lu par wisal-doctor (A12-10) : --build-arg WISAL_COMMIT, sinon références Git du contexte
+ARG WISAL_COMMIT=
+RUN node scripts/version-image.mjs > VERSION
 
 FROM node:22-alpine AS run
 WORKDIR /app
@@ -31,6 +34,7 @@ RUN addgroup -S -g 1001 wisal && adduser -S -u 1001 -G wisal wisal
 COPY --from=build --chown=wisal:wisal /app/.next/standalone ./
 COPY --from=build --chown=wisal:wisal /app/.next/static ./.next/static
 COPY --from=build --chown=wisal:wisal /app/public ./public
+COPY --from=build --chown=wisal:wisal /app/VERSION ./VERSION
 USER wisal
 EXPOSE 3200
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

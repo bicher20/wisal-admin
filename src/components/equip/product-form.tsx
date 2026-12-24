@@ -4,7 +4,7 @@ import { ModalForm, ProFormDigit, ProFormList, ProFormSelect, ProFormSwitch, Pro
 import { App, Upload, type UploadFile } from 'antd';
 import { useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { CONDITIONS, PRICE_MODES, SERVICES } from '@/lib/labels';
 import { useCategories } from './use-categories';
 
@@ -34,7 +34,10 @@ export function ProductForm({ product, trigger, onSaved }: { product?: AdminProd
   const { message } = App.useApp();
   const cats = useCategories();
   const [files, setFiles] = useState<UploadFile[]>([]);
+  // Fiche complète lue à l'ouverture : sans elle, enregistrer effacerait description, caractéristiques et services
+  const [ready, setReady] = useState(!product);
   const save = useAction(async (v: FormValues) => {
+    loaded(ready || null);
     const specs = Object.fromEntries((v.specs ?? []).filter((s) => s.key?.trim() && s.value?.trim()).map((s) => [s.key.trim(), s.value.trim()]));
     const body = { ...v, specs, coefficient: v.coefficient ?? null, services: v.services ?? [], featured: !!v.featured };
     const r = product
@@ -62,7 +65,12 @@ export function ProductForm({ product, trigger, onSaved }: { product?: AdminProd
       modalProps={{ destroyOnHidden: true }}
       request={async () => {
         if (!product) return { condition: 'new', priceMode: 'quote', specs: [] } as unknown as FormValues;
-        const d = await api<{ description: string; specs: Record<string, string>; warrantyMonths: number | null; services: string[]; breadcrumb: { slug: string }[] }>(`/api/equip/products/${product.slug}`);
+        setReady(false);
+        const d = await api<{ description: string; specs: Record<string, string>; warrantyMonths: number | null; services: string[]; breadcrumb: { slug: string }[] }>(`/api/equip/products/${product.slug}`).catch((e) => {
+          void message.error(`Fiche non chargée, rien ne sera enregistré : ${errorMessage(e)}`, 6);
+          throw e;
+        });
+        setReady(true);
         const catSlug = d.breadcrumb.at(-1)?.slug;
         return {
           sku: product.sku ?? undefined,
@@ -93,8 +101,8 @@ export function ProductForm({ product, trigger, onSaved }: { product?: AdminProd
       <ProFormSelect name="categoryId" label="Catégorie" colProps={{ md: 12 }} rules={[{ required: !product, message: 'Choisissez une catégorie.' }]} fieldProps={{ options: cats.options, showSearch: true }} />
       <ProFormText name="brand" label="Marque" colProps={{ md: 6 }} />
       <ProFormText name="model" label="Modèle" colProps={{ md: 6 }} />
-      <ProFormSelect name="condition" label="État" colProps={{ md: 6 }} options={opts(CONDITIONS)} />
-      <ProFormSelect name="priceMode" label="Affichage du prix" colProps={{ md: 6 }} options={opts(PRICE_MODES)} />
+      <ProFormSelect name="condition" allowClear={false} label="État" colProps={{ md: 6 }} options={opts(CONDITIONS)} />
+      <ProFormSelect name="priceMode" allowClear={false} label="Affichage du prix" colProps={{ md: 6 }} options={opts(PRICE_MODES)} />
       <ProFormDigit name="basePrice" label="Prix de base (MAD HT)" colProps={{ md: 6 }} min={0} max={100_000_000} tooltip="Le prix affiché applique le coefficient de la catégorie ou du produit." />
       <ProFormDigit name="coefficient" label="Coefficient propre" colProps={{ md: 6 }} min={0.1} max={10} fieldProps={{ step: 0.05 }} tooltip="Vide : coefficient de la catégorie, sinon coefficient général." />
       <ProFormDigit name="warrantyMonths" label="Garantie (mois)" colProps={{ md: 6 }} min={0} max={120} />

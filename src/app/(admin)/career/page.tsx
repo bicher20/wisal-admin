@@ -2,15 +2,18 @@
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Input, Tabs, Tag } from 'antd';
+import { App, Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { JobApplications } from '@/components/ops/ops-tables';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { ExampleTag } from '@/components/example-tag';
 
 const KINDS: Record<string, string> = { fair: 'Salon / forum', open_day: 'Journée portes ouvertes', congress: 'Congrès / journée scientifique', workshop: 'Atelier', other: 'Autre' };
@@ -19,20 +22,55 @@ const EVENT_STATUS: Record<string, { label: string; color: string }> = { draft: 
 type CampusEvent = { id: string; title: string; kind: string; description: string; city: string; venue: string | null; startsAt: string; endsAt: string | null; organizer: string | null; externalUrl: string | null; status: string; trashId?: string | null };
 type EventForm = Omit<CampusEvent, 'id' | 'venue' | 'endsAt' | 'organizer' | 'externalUrl'> & { venue?: string; endsAt?: string; organizer?: string; externalUrl?: string };
 
-const clean = (v: EventForm) => {
-  const out: Record<string, unknown> = { ...v, startsAt: dayjs(v.startsAt).toISOString() };
-  for (const k of ['venue', 'organizer', 'externalUrl'] as const) if (!v[k]) delete out[k];
-  if (v.endsAt) out.endsAt = dayjs(v.endsAt).toISOString();
-  else delete out.endsAt;
+const LABELS = { title: 'Titre', kind: 'Type', description: 'Description', city: 'Ville', venue: 'Lieu', startsAt: 'Début', endsAt: 'Fin', organizer: 'Organisateur', externalUrl: 'Lien d’inscription ou d’information', status: 'Statut' };
+/** Champs modifiables d'un événement, dates au même format des deux côtés pour les comparer. */
+const fields = (e: CampusEvent) => Object.fromEntries(Object.keys(LABELS).map((k) => [k, k.endsWith('sAt') && e[k as 'startsAt'] ? dayjs(e[k as 'startsAt']).toISOString() : (e[k as keyof CampusEvent] ?? null)]));
+
+const OPTIONAL = ['venue', 'organizer', 'externalUrl', 'endsAt'] as const;
+/** Corps de l'API : un champ facultatif vide est omis à la création, et vaut null à la modification (A03-17). */
+const clean = (v: EventForm, editing: boolean) => {
+  const out: Record<string, unknown> = { ...v, startsAt: dayjs(v.startsAt).toISOString(), ...(v.endsAt ? { endsAt: dayjs(v.endsAt).toISOString() } : {}) };
+  for (const k of OPTIONAL)
+    if (!v[k]) {
+      if (editing) out[k] = null;
+      else delete out[k];
+    }
   return out;
 };
+/** L'API en place refuse encore d'effacer un champ : à dire clairement, au lieu d'annoncer « Événement enregistré ». */
+const cannotClear = (e: unknown) => e instanceof ApiError && e.code === 'VALIDATION_ERROR' && Array.isArray(e.details) && (e.details as { code?: string; path?: unknown[] }[]).some((i) => i.code === 'invalid_type' && OPTIONAL.includes(String(i.path?.[0]) as (typeof OPTIONAL)[number]));
 
 function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; trigger: React.ReactElement; onDone: () => void }) {
-  const save = useAction((v: EventForm) => (initial ? api(`/api/admin/campus/events/${initial.id}`, { method: 'PATCH', body: clean(v) }) : api('/api/admin/campus/events', { body: clean(v) })), { success: 'Événement enregistré', onSuccess: onDone });
+  const { message } = App.useApp();
+  const [opened, setOpened] = useState(initial && fields(initial));
+  const outdated = useOutdatedList(onDone);
+  /** Modification : seuls les champs changés partent, pour ne pas effacer ceux qu'un collègue a changés depuis l'ouverture. */
+  const update = async (id: string, seen: object, v: EventForm) => {
+    const now = stillThere((await api<{ items: CampusEvent[] }>('/api/admin/campus/events')).items, id);
+    const diff = mergeChanges<Record<string, unknown>>(seen as Record<string, unknown>, fields(now), clean(v, true), LABELS);
+    return diff && api(`/api/admin/campus/events/${id}`, { method: 'PATCH', body: diff.changes });
+  };
+  const save = useAction((v: EventForm) => (initial && opened ? update(initial.id, opened, v) : api('/api/admin/campus/events', { body: clean(v, false) })), {
+    success: (r) => (r === null ? 'Aucune modification à enregistrer' : 'Événement enregistré'),
+    onSuccess: onDone,
+    onError: (e) => {
+      outdated.note(e);
+      if (e instanceof ChangedElsewhere) setOpened(e.seen as typeof opened);
+      if (!initial || !cannotClear(e)) return false;
+      void message.error('Rien n’a été enregistré : ce champ ne peut pas encore être vidé (le serveur doit d’abord être mis à jour).', 6);
+      return true;
+    },
+  });
   return (
     <ModalForm<EventForm>
       title={initial ? `Modifier « ${initial.title} »` : 'Nouvel événement Campus'}
       trigger={trigger}
+      onOpenChange={(open) => {
+        if (open) setOpened(initial && fields(initial));
+        else outdated.closed();
+      }}
+      // Sans cela, l'affichage JJ/MM/AAAA devient la valeur : 05/12 serait enregistré le 12 mai
+      dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, venue: initial.venue ?? undefined, endsAt: initial.endsAt ?? undefined, organizer: initial.organizer ?? undefined, externalUrl: initial.externalUrl ?? undefined } : { kind: 'fair', status: 'draft' }}
@@ -47,10 +85,16 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
       <ProFormText name="city" label="Ville" rules={[{ required: true, min: 2, max: 80 }]} />
       <ProFormText name="venue" label="Lieu" rules={[{ max: 160 }]} />
       <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
-      <ProFormDateTimePicker name="endsAt" label="Fin" fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
+      <ProFormDateTimePicker
+        name="endsAt"
+        label="Fin"
+        fieldProps={{ format: 'DD/MM/YYYY HH:mm' }}
+        dependencies={['startsAt']}
+        rules={[({ getFieldValue }) => ({ validator: async (_, end) => { if (end && getFieldValue('startsAt') && dayjs(end).isBefore(dayjs(getFieldValue('startsAt')))) throw new Error('La fin doit suivre le début.'); } })]}
+      />
       <ProFormText name="organizer" label="Organisateur" rules={[{ max: 160 }]} />
       <ProFormText name="externalUrl" label="Lien d’inscription ou d’information" rules={[{ type: 'url', message: 'Adresse http(s) attendue.' }]} />
-      <ProFormSelect name="status" label="Statut" options={Object.entries(EVENT_STATUS).map(([value, s]) => ({ value, label: s.label }))} tooltip="Seuls les événements publiés et à venir sont visibles sur le site." />
+      <ProFormSelect name="status" allowClear={false} label="Statut" options={Object.entries(EVENT_STATUS).map(([value, s]) => ({ value, label: s.label }))} tooltip="Seuls les événements publiés et à venir sont visibles sur le site." />
     </ModalForm>
   );
 }
@@ -129,63 +173,62 @@ const ACCOUNT: Record<string, string> = { practitioner: 'Praticien', clinic: 'Ca
 
 /** Career + Campus : offres d'emploi à modérer, événements Campus, déblocages de CV et équipes de recrutement. */
 export default function CareerAdmin() {
+  const can = useCan();
   // Comme Formation (CORRECTIFS-B) : la file « À modérer (n) » s'ouvre d'abord quand des offres attendent ; sinon toutes les offres.
-  const pending = useQuery({ queryKey: ['career-pending-count'], retry: false, staleTime: 30_000, queryFn: () => api<{ items: unknown[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', rubric: 'career', limit: 50, offset: 0 } }) });
+  const pending = useQuery({ queryKey: ['career-pending-count'], enabled: can('can_moderate'), retry: false, staleTime: 30_000, queryFn: () => api<{ items: unknown[] }>('/api/admin/moderation/listings', { query: { status: 'pending_review', rubric: 'career', limit: 50, offset: 0 } }) });
   const pendingCount = pending.data?.items.length ?? 0;
   const [tab, setTab] = useState<string | null>(null);
-  const active = tab ?? (pendingCount > 0 ? 'moderation' : 'offres');
+  const tabs = allowedTabs([
+    { key: 'offres', droits: ['can_manage_content'], label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
+    { key: 'campus-offres', droits: ['can_manage_content'], label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
+    { key: 'moderation', droits: ['can_moderate'], label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? '50+' : pendingCount})` : 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
+    { key: 'campus', droits: ['can_edit_content'], label: 'Événements Campus', children: <CampusEvents /> },
+    { key: 'candidatures', droits: ['can_supervise_career'], label: 'Candidatures', children: <JobApplications /> },
+    {
+      key: 'cv',
+      droits: ['can_supervise_career'],
+      label: 'Déblocages de CV',
+      children: (
+        <CareerTable<Unlock>
+          path="/api/admin/career/cv-unlocks"
+          title="CVthèque : profils débloqués par les recruteurs"
+          rowKey={(r) => r.id}
+          placeholder="Recruteur, structure ou candidat"
+          columns={[
+            { title: 'Date', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
+            { title: 'Recruteur', dataIndex: ['recruiter', 'name'], render: (_, r) => `${r.recruiter.name} · ${r.recruiter.email}` },
+            { title: 'Type', dataIndex: ['recruiter', 'accountType'], width: 140, render: (_, r) => ACCOUNT[r.recruiter.accountType] ?? r.recruiter.accountType },
+            { title: 'Structure', dataIndex: ['organization', 'name'], render: (_, r) => r.organization?.name ?? '—' },
+            { title: 'Candidat', dataIndex: ['candidate', 'name'], render: (_, r) => [r.candidate.name, r.candidate.profession, r.candidate.city].filter(Boolean).join(' · ') },
+            { title: 'Crédits', dataIndex: 'creditsSpent', width: 90 },
+          ]}
+        />
+      ),
+    },
+    {
+      key: 'recruteurs',
+      droits: ['can_supervise_career'],
+      label: 'Recruteurs',
+      children: (
+        <CareerTable<Recruiter>
+          path="/api/admin/career/recruiters"
+          title="Membres nommés « recruteur » par les structures"
+          rowKey={(r) => `${r.organization.id}:${r.user.id}`}
+          placeholder="Membre ou structure"
+          columns={[
+            { title: 'Structure', dataIndex: ['organization', 'name'] },
+            { title: 'Membre', dataIndex: ['user', 'name'], render: (_, r) => `${r.user.name} · ${r.user.email}` },
+            { title: 'Nommé par', dataIndex: 'grantedBy', width: 180, render: (_, r) => r.grantedBy ?? '—' },
+            { title: 'Depuis le', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
+          ]}
+        />
+      ),
+    },
+  ], can);
+  const wanted = tab ?? (pendingCount > 0 ? 'moderation' : 'offres');
   return (
     <PageContainer title="Emploi et Campus">
-      <Tabs
-        destroyOnHidden
-        activeKey={active}
-        onChange={setTab}
-        items={[
-          { key: 'offres', label: 'Offres d’emploi', children: <ContentListings rubric="career" title="Toutes les offres (emplois, stages, remplacements)" /> },
-          { key: 'campus-offres', label: 'Stages et premiers emplois (Campus)', children: <ContentListings rubric="career" levels={['student', 'junior']} title="Offres affichées dans Campus" /> },
-          { key: 'moderation', label: pendingCount > 0 ? `À modérer (${pendingCount >= 50 ? '50+' : pendingCount})` : 'À modérer', children: <ListingsModeration embedded fixedRubric="career" /> },
-          { key: 'campus', label: 'Événements Campus', children: <CampusEvents /> },
-          { key: 'candidatures', label: 'Candidatures', children: <JobApplications /> },
-          {
-            key: 'cv',
-            label: 'Déblocages de CV',
-            children: (
-              <CareerTable<Unlock>
-                path="/api/admin/career/cv-unlocks"
-                title="CVthèque : profils débloqués par les recruteurs"
-                rowKey={(r) => r.id}
-                placeholder="Recruteur, structure ou candidat"
-                columns={[
-                  { title: 'Date', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
-                  { title: 'Recruteur', dataIndex: ['recruiter', 'name'], render: (_, r) => `${r.recruiter.name} · ${r.recruiter.email}` },
-                  { title: 'Type', dataIndex: ['recruiter', 'accountType'], width: 140, render: (_, r) => ACCOUNT[r.recruiter.accountType] ?? r.recruiter.accountType },
-                  { title: 'Structure', dataIndex: ['organization', 'name'], render: (_, r) => r.organization?.name ?? '—' },
-                  { title: 'Candidat', dataIndex: ['candidate', 'name'], render: (_, r) => [r.candidate.name, r.candidate.profession, r.candidate.city].filter(Boolean).join(' · ') },
-                  { title: 'Crédits', dataIndex: 'creditsSpent', width: 90 },
-                ]}
-              />
-            ),
-          },
-          {
-            key: 'recruteurs',
-            label: 'Recruteurs',
-            children: (
-              <CareerTable<Recruiter>
-                path="/api/admin/career/recruiters"
-                title="Membres nommés « recruteur » par les structures"
-                rowKey={(r) => `${r.organization.id}:${r.user.id}`}
-                placeholder="Membre ou structure"
-                columns={[
-                  { title: 'Structure', dataIndex: ['organization', 'name'] },
-                  { title: 'Membre', dataIndex: ['user', 'name'], render: (_, r) => `${r.user.name} · ${r.user.email}` },
-                  { title: 'Nommé par', dataIndex: 'grantedBy', width: 180, render: (_, r) => r.grantedBy ?? '—' },
-                  { title: 'Depuis le', dataIndex: 'createdAt', width: 150, render: (_, r) => fmtDateTime(r.createdAt) },
-                ]}
-              />
-            ),
-          },
-        ]}
-      />
+      <Tabs destroyOnHidden activeKey={tabs.some((t) => t.key === wanted) ? wanted : tabs[0]?.key} onChange={setTab} items={tabs} />
     </PageContainer>
   );
 }

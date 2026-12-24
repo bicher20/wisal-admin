@@ -3,10 +3,12 @@
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { App, Input, Select, Space, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { explain, trashDuration, useTrashDays } from '@/components/content/shared';
+import { trashDuration, useTrashDays } from '@/components/content/shared';
 import { api } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
+import { saved, useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
+import { useCan } from '@/lib/session';
 
 type TrashItem = { id: string; targetType: string; targetId: string; rubric: string; title: string; previousStatus: string; reason: string | null; deletedAt: string; purgeAfter: string; deletedBy: string | null };
 const TYPES: Record<string, string> = { listing: 'Annonce', academy_course: 'Formation', cms_page: 'Page ou article', pro_profile: 'Fiche Aménagement / Travaux', product: 'Produit Équipement', supply_product: 'Produit Fournitures', campus_event: 'Événement Campus' };
@@ -14,20 +16,15 @@ const PAGE_TYPES: Record<string, string> = { article: 'Actualités', guide: 'Gui
 
 /** Corbeille commune : contenus supprimés par l'équipe, restaurables pendant la durée réglée (Paramètres → Stockage, 30 jours par défaut) ; suppression définitive par un super admin. */
 export default function Corbeille() {
-  const { modal, message } = App.useApp();
+  const { modal } = App.useApp();
   const trashDays = useTrashDays();
   const ref = useRef<ActionType>(null);
   const [type, setType] = useState<string | undefined>();
   const [q, setQ] = useState('');
-  const restore = async (t: TrashItem) => {
-    try {
-      await api(`/api/admin/content/trash/${t.id}/restore`, { body: {} });
-      void message.success(`« ${t.title} » restauré`);
-      ref.current?.reload();
-    } catch (e) {
-      void message.error(explain(e));
-    }
-  };
+  const can = useCan();
+  const reload = () => ref.current?.reload();
+  const restore = useAction((t: TrashItem) => api(`/api/admin/content/trash/${t.id}/restore`, { body: {} }).then(() => t), { success: (t) => `« ${t.title} » restauré`, onSuccess: reload });
+  const erase = useAction((t: TrashItem) => api(`/api/admin/content/trash/${t.id}`, { method: 'DELETE' }), { success: 'Supprimé définitivement', onSuccess: reload });
   const purge = (t: TrashItem) =>
     modal.confirm({
       title: `Supprimer définitivement « ${t.title} » ?`,
@@ -35,15 +32,7 @@ export default function Corbeille() {
       okText: 'Supprimer définitivement',
       cancelText: 'Annuler',
       okButtonProps: { danger: true },
-      onOk: async () => {
-        try {
-          await api(`/api/admin/content/trash/${t.id}`, { method: 'DELETE' });
-          void message.success('Supprimé définitivement');
-          ref.current?.reload();
-        } catch (e) {
-          void message.error(explain(e));
-        }
-      },
+      onOk: () => saved(erase.mutateAsync(t)),
     });
   return (
     <PageContainer title="Corbeille" content={<Typography.Text type="secondary">Les contenus supprimés restent ici pendant {trashDuration(trashDays)}, retirés du site, puis sont effacés automatiquement (durée réglable dans Paramètres → Stockage).</Typography.Text>}>
@@ -74,10 +63,10 @@ export default function Corbeille() {
             valueType: 'option',
             width: 220,
             render: (_, t) => [
-              <a key="r" onClick={() => void restore(t)} data-testid={`trash-restore-${t.targetId}`}>
+              <a key="r" onClick={() => restore.mutate(t)} data-testid={`trash-restore-${t.targetId}`}>
                 Restaurer
               </a>,
-              <a key="p" style={{ color: 'var(--ant-color-error)' }} onClick={() => purge(t)} data-testid={`trash-purge-${t.targetId}`}>
+              can('can_purge_content') && <a key="p" style={{ color: 'var(--ant-color-error)' }} onClick={() => purge(t)} data-testid={`trash-purge-${t.targetId}`}>
                 Supprimer définitivement
               </a>,
             ],

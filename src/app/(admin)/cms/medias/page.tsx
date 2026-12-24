@@ -5,18 +5,27 @@ import { PageContainer } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Pagination, Popconfirm, Space, Spin, Switch, Tabs, Tag, Typography, Upload } from 'antd';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { ACCEPT, fmtBytes, KindFilter, MediaThumb, uploadToLibrary, useMediaList, type MediaItem, type MediaKind } from '@/components/cms/media-library';
+import { useRef, useState } from 'react';
+import { ACCEPT, fmtBytes, KindFilter, MediaThumb, useMediaList, useMediaUpload, type MediaItem, type MediaKind } from '@/components/cms/media-library';
 import { StudioVisuel } from '@/components/cms/studio-visuel';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { useKeptForm } from '@/components/kept-form';
+import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 import { BRAND } from '@/lib/brand';
 
-type Detail = MediaItem & { usages: { pages: { id: string; type: string; slug: string; locale: string; title: string; status: string }[]; settings: string[]; count: number } };
+type Lieu = 'en_ligne' | 'brouillon' | 'version';
+/** `lieux` et `publicites` : absents d'une API plus ancienne, qui ne regardait que les pages et les réglages. */
+type Usages = { pages: { id: string; type: string; slug: string; locale: string; title: string; status: string; lieux?: Lieu[] }[]; settings: string[]; publicites?: { id: string; title: string }[]; count: number };
+type Detail = Omit<MediaItem, 'usages'> & { usages: Usages };
+const LIEUX: Record<Lieu, { label: string; color: string; title: string }> = {
+  en_ligne: { label: 'Page', color: 'success', title: 'Contenu actuel de la page' },
+  brouillon: { label: 'Brouillon', color: 'warning', title: 'Brouillon enregistré, pas encore publié' },
+  version: { label: 'Ancienne version', color: 'default', title: 'Version de l’historique, encore restaurable' },
+};
 
 /**
  * Médiathèque : toutes les images et vidéos du site. Un média se règle une fois (texte alternatif, point focal) et
@@ -26,13 +35,15 @@ type Detail = MediaItem & { usages: { pages: { id: string; type: string; slug: s
  */
 export default function Mediatheque() {
   const { message } = App.useApp();
-  const qc = useQueryClient();
   const [kind, setKind] = useState<MediaKind | 'all'>('all');
   const [q, setQ] = useState('');
   const [unused, setUnused] = useState(false);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
+  const upload = useMediaUpload(
+    (m) => setOpen(m.id),
+    (m) => (m.kind === 'video' ? 'Vidéo compressée et ajoutée' : 'Image ajoutée : complétez son texte alternatif'),
+  );
   const [cleanup, setCleanup] = useState<{ count: number; bytes: number } | null>(null);
   const [tab, setTab] = useState<'bibliotheque' | 'studio'>('bibliotheque');
   const list = useMediaList({ q, kind: kind === 'all' ? undefined : kind, unused: unused || undefined, page, perPage: 36 });
@@ -86,22 +97,12 @@ export default function Mediatheque() {
           key="up"
           accept={`${ACCEPT.image},${ACCEPT.video}`}
           showUploadList={false}
-          beforeUpload={async (file) => {
-            setUploading(true);
-            try {
-              const m = await uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') });
-              void qc.invalidateQueries({ queryKey: ['mediatheque'] });
-              void message.success(m.kind === 'video' ? 'Vidéo compressée et ajoutée' : 'Image ajoutée : complétez son texte alternatif');
-              setOpen(m.id);
-            } catch (e) {
-              void message.error(errorMessage(e));
-            } finally {
-              setUploading(false);
-            }
+          beforeUpload={(file) => {
+            upload.mutate(file);
             return false;
           }}
         >
-          <Button type="primary" icon={<UploadOutlined />} loading={uploading}>
+          <Button type="primary" icon={<UploadOutlined />} loading={upload.isPending}>
             Envoyer une image ou une vidéo
           </Button>
         </Upload>,
@@ -138,7 +139,7 @@ export default function Mediatheque() {
 }
 
 /** Point focal : clic sur l'image (le repère montre la partie qui restera visible quand l'image est recadrée). */
-function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number; y: number }; onChange: (v: { x: number; y: number }) => void }) {
+function FocalPicker({ m, value, onChange }: { m: Pick<MediaItem, 'large' | 'poster'>; value: { x: number; y: number }; onChange: (v: { x: number; y: number }) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const src = m.large ?? m.poster;
   return (
@@ -170,9 +171,15 @@ function FocalPicker({ m, value, onChange }: { m: MediaItem; value: { x: number;
  * Sous-titres WebVTT d'une vidéo (voix off des vidéos de marque) : affichés par le lecteur du site (piste « Français »,
  * activée par défaut). Un nouvel envoi remplace le fichier sur toutes les pages qui utilisent la vidéo.
  */
-function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; usages: number; onDone: () => void }) {
-  const { message } = App.useApp();
-  const [sending, setSending] = useState(false);
+function CaptionsField({ id, m, usages, onDone }: { id: string; m: Pick<MediaItem, 'captions'>; usages: number; onDone: () => void }) {
+  const send = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
+    },
+    { success: usages ? `Sous-titres enregistrés dans ${usages} endroit(s)` : 'Sous-titres enregistrés', onSuccess: onDone },
+  );
   const remove = useAction(() => api(`/api/admin/mediatheque/${id}/captions`, { method: 'DELETE' }), { success: 'Sous-titres retirés', onSuccess: onDone });
   return (
     <div>
@@ -191,23 +198,12 @@ function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; us
         <Upload
           accept=".vtt,text/vtt"
           showUploadList={false}
-          beforeUpload={async (file) => {
-            setSending(true);
-            try {
-              const fd = new FormData();
-              fd.append('file', file);
-              await api(`/api/admin/mediatheque/${id}/captions`, { method: 'PUT', form: fd });
-              onDone();
-              void message.success(usages ? `Sous-titres enregistrés : ${usages} page(s) mises à jour` : 'Sous-titres enregistrés');
-            } catch (e) {
-              void message.error(errorMessage(e));
-            } finally {
-              setSending(false);
-            }
+          beforeUpload={(file) => {
+            send.mutate(file);
             return false;
           }}
         >
-          <Button icon={<UploadOutlined />} loading={sending}>
+          <Button icon={<UploadOutlined />} loading={send.isPending}>
             {m.captions ? 'Remplacer les sous-titres' : 'Ajouter des sous-titres'}
           </Button>
         </Upload>
@@ -222,20 +218,24 @@ function CaptionsField({ id, m, usages, onDone }: { id: string; m: MediaItem; us
 }
 
 function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { message } = App.useApp();
   const qc = useQueryClient();
   const [form] = Form.useForm<{ title: string; alt: string }>();
   const [focalEdit, setFocal] = useState<{ x: number; y: number } | null>(null);
-  const [replacing, setReplacing] = useState(false);
   const q = useQuery({ queryKey: ['mediatheque-item', id], queryFn: () => api<Detail>(`/api/admin/mediatheque/${id}`) });
   const m = q.data;
   // Point focal : valeur enregistrée tant que l'éditeur n'a pas cliqué sur l'image
   const focal = focalEdit ?? { x: m?.focalX ?? 50, y: m?.focalY ?? 50 };
-  useEffect(() => {
-    if (m) form.setFieldsValue({ title: m.title, alt: m.alt });
-  }, [m, form]);
+  const kept = useKeptForm(form, id, m && { title: m.title, alt: m.alt });
   const inv = [['mediatheque'], ['mediatheque-item', id], ['mediatheque-key']];
-  const save = useAction((v: { title: string; alt: string }) => api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
+  const save = useAction((v: { title: string; alt: string }) => loaded(m) && api(`/api/admin/mediatheque/${id}`, { method: 'PATCH', body: { title: v.title.trim(), alt: v.alt.trim(), focalX: focal.x, focalY: focal.y } }), { success: 'Enregistré : pages mises à jour', invalidate: inv });
+  const replace = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('file', file);
+      return api(`/api/admin/mediatheque/${id}/replace`, { form: fd });
+    },
+    { success: `Fichier remplacé dans ${m?.usages.count ?? 0} endroit(s)`, invalidate: inv },
+  );
   const remove = useAction(() => api(`/api/admin/mediatheque/${id}`, { method: 'DELETE' }), { success: 'Média supprimé', invalidate: [['mediatheque']], onSuccess: onClose });
   return (
     <Drawer
@@ -246,13 +246,13 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
       footer={
         <Space style={{ justifyContent: 'space-between', width: '100%' }}>
           <Popconfirm title="Supprimer définitivement ce fichier ?" okText="Supprimer" cancelText="Annuler" disabled={Boolean(m?.usages.count)} onConfirm={() => remove.mutateAsync()}>
-            <Button danger icon={<DeleteOutlined />} disabled={Boolean(m?.usages.count)} title={m?.usages.count ? 'Utilisé : retirez-le des pages ou remplacez-le' : undefined}>
+            <Button danger icon={<DeleteOutlined />} disabled={Boolean(m?.usages.count)} title={m?.usages.count ? 'Utilisé : retirez-le des endroits indiqués, ou remplacez-le' : undefined}>
               Supprimer
             </Button>
           </Popconfirm>
           <Space>
             <Button onClick={onClose}>Annuler</Button>
-            <Button type="primary" loading={save.isPending} onClick={() => form.submit()}>
+            <Button type="primary" disabled={!m} loading={save.isPending} onClick={() => form.submit()}>
               Enregistrer
             </Button>
           </Space>
@@ -261,7 +261,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     >
       <QueryState isPending={q.isPending} error={q.error}>
         {m && (
-          <Spin spinning={replacing} tip={m.kind === 'video' ? 'Compression de la vidéo…' : 'Envoi…'}>
+          <Spin spinning={replace.isPending} tip={m.kind === 'video' ? 'Compression de la vidéo…' : 'Envoi…'}>
             <Space orientation="vertical" style={{ width: '100%' }} size="middle">
               {m.kind === 'video' ? (
                 <>
@@ -284,7 +284,8 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   ))}
                 </Space>
               </div>
-              <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+              {kept.notice()}
+              <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
                 <Form.Item name="title" label="Titre (pour retrouver le fichier)" rules={[{ max: 120 }]}>
                   <Input maxLength={120} />
                 </Form.Item>
@@ -300,19 +301,8 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               <Upload
                 accept={ACCEPT[m.kind]}
                 showUploadList={false}
-                beforeUpload={async (file) => {
-                  setReplacing(true);
-                  try {
-                    const fd = new FormData();
-                    fd.append('file', file);
-                    await api(`/api/admin/mediatheque/${id}/replace`, { form: fd });
-                    inv.forEach((k) => void qc.invalidateQueries({ queryKey: k }));
-                    void message.success(`Fichier remplacé sur ${m.usages.count} page(s)`);
-                  } catch (e) {
-                    void message.error(errorMessage(e));
-                  } finally {
-                    setReplacing(false);
-                  }
+                beforeUpload={(file) => {
+                  replace.mutate(file);
                   return false;
                 }}
               >
@@ -323,6 +313,7 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 <Descriptions.Item label="Dimensions">{m.width && m.height ? `${m.width} × ${m.height} px` : '—'}</Descriptions.Item>
                 <Descriptions.Item label="Poids">{m.bytes ? fmtBytes(m.bytes) : '—'}</Descriptions.Item>
                 <Descriptions.Item label="Envoyé le">{fmtDateTime(m.createdAt)}</Descriptions.Item>
+                {m.origine === 'ia' && <Descriptions.Item label="Origine"><Tag color="purple">IA</Tag> Illustration générée dans le Studio visuel</Descriptions.Item>}
                 <Descriptions.Item label="Version">{m.version}</Descriptions.Item>
               </Descriptions>
               <div>
@@ -331,12 +322,23 @@ function MediaDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   <List
                     size="small"
                     dataSource={m.usages.pages}
+                    locale={{ emptyText: 'Aucune page' }}
                     renderItem={(p) => (
-                      <List.Item actions={[<a key="v" href={`${env.NEXT_PUBLIC_SITE_URL}${publicPath(p)}`} target="_blank" rel="noreferrer">Voir</a>]}>
-                        <Link href={`/cms/pages/${p.id}`}>{p.title}</Link>
+                      <List.Item actions={p.status === 'published' ? [<a key="v" href={`${env.NEXT_PUBLIC_SITE_URL}${publicPath(p)}`} target="_blank" rel="noreferrer">Voir</a>] : []}>
+                        <Space wrap size={4}>
+                          <Link href={`/cms/pages/${p.id}`}>{p.title}</Link>
+                          {(p.lieux ?? []).map((x) => <Tag key={x} color={LIEUX[x]?.color} title={LIEUX[x]?.title}>{LIEUX[x]?.label ?? x}</Tag>)}
+                        </Space>
                       </List.Item>
                     )}
-                    footer={m.usages.settings.length ? <Typography.Text type="secondary">Réglages : {m.usages.settings.join(', ')}</Typography.Text> : undefined}
+                    footer={
+                      m.usages.settings.length || m.usages.publicites?.length ? (
+                        <Space orientation="vertical" size={4}>
+                          {m.usages.publicites?.length ? <Typography.Text>Publicités : {m.usages.publicites.map((a) => a.title).join(', ')} · <Link href="/publicites">Ouvrir</Link></Typography.Text> : null}
+                          {m.usages.settings.length ? <Typography.Text type="secondary">Réglages : {m.usages.settings.join(', ')}</Typography.Text> : null}
+                        </Space>
+                      ) : undefined
+                    }
                   />
                 ) : (
                   <Alert type="info" showIcon title="Utilisé nulle part : vous pouvez le supprimer." style={{ marginTop: 8 }} />

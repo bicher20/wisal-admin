@@ -1,3 +1,5 @@
+import { ApiError } from '@/lib/api';
+
 export type CmsStatus = 'draft' | 'scheduled' | 'published' | 'archived';
 export type CmsPageRow = { id: string; type: string; slug: string; title: string; status: CmsStatus; publishAt: string | null; version: number; updatedAt: string };
 export type CmsPage = CmsPageRow & {
@@ -32,4 +34,14 @@ export function publicPath(p: { type: string; slug: string; locale?: string }) {
   }
   if (p.type === 'page' && p.slug === 'accueil') return lang || '/';
   return `${lang}/${p.slug}`;
+}
+
+/**
+ * Dernier contrôle avant l'envoi d'une page : titre et adresse présents, blocs lus à l'écran. Un formulaire pas (ou plus)
+ * affiché rend des valeurs vides : les envoyer remplacerait la page par une page blanche.
+ */
+export function assertComplete(v: { title?: string; slug?: string; blocks?: unknown[] }, page: Pick<CmsPage, 'blocks' | 'draft'>) {
+  const had = (page.draft?.blocks ?? page.blocks ?? []).length > 0;
+  if (v.title?.trim() && v.slug?.trim() && (v.blocks !== undefined || !had)) return;
+  throw new ApiError(0, 'NOT_LOADED', 'Rien n’a été envoyé : le contenu de la page n’est pas affiché. Rechargez la page avant d’enregistrer.');
 }

@@ -9,6 +9,8 @@ import { api } from '@/lib/api';
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACCESS_REQUEST_STATUS, ACCOUNT_TYPES, LISTING_STATUS } from '@/lib/labels';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
 
@@ -17,6 +19,8 @@ type AccessRequest = {
   listingId: string;
   listingTitle: string;
   status: keyof typeof ACCESS_REQUEST_STATUS;
+  /** Accès ouvert puis fermé : peut être rouvert. Absent d'une API qui ne sait ni fermer ni rouvrir un accès. */
+  reopenable?: boolean;
   message: string | null;
   ndaVersion: string | null;
   ndaAcceptedAt: string | null;
@@ -24,13 +28,26 @@ type AccessRequest = {
   buyer: { id: string; firstName: string; lastName: string; accountType: string };
 };
 
+type Decision = 'prequalify' | 'decline' | 'revoke' | 'reopen';
+/** Message d'après ce que l'API a fait, pas d'après le bouton : seul le cédant rouvre un accès qu'il a fermé lui-même. */
+const done = (decision: Decision, status?: string): string => {
+  if (decision === 'revoke') return 'Accès fermé : le repreneur est prévenu';
+  if (decision === 'reopen') {
+    if (status === 'approved') return 'Accès rouvert : le repreneur est prévenu';
+    return status === 'prequalified' ? 'Le cédant a été prévenu : lui seul peut redonner son accord' : 'Demande mise à jour';
+  }
+  return status === 'prequalified' ? 'Pré-qualifiée : le cédant est prévenu' : 'Demande refusée';
+};
+
 function Requests() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<AccessRequest['status']>('requested');
-  const review = useAction((v: { id: string; decision: 'prequalify' | 'decline' }) => api(`/api/admin/transfer/access-requests/${v.id}`, { body: { decision: v.decision } }), {
-    success: (r) => ((r as { status?: string }).status === 'prequalified' ? 'Pré-qualifiée : le cédant est prévenu' : 'Demande refusée'),
+  const review = useAction((v: { id: string; decision: Decision }) => api<{ status?: string } | null>(`/api/admin/transfer/access-requests/${v.id}`, { body: { decision: v.decision } }).then((r) => done(v.decision, r?.status)), {
+    success: (text) => text,
     invalidate: [['overview']],
     onSuccess: () => ref.current?.reload(),
+    // Demande déjà traitée par quelqu'un d'autre : le message de l'API s'affiche et la liste se remet à jour
+    onError: () => void ref.current?.reload(),
   });
   return (
     <ProTable<AccessRequest>
@@ -49,7 +66,7 @@ function Requests() {
         { title: 'Profil', dataIndex: 'accountType', render: (_, r) => ACCOUNT_TYPES[r.buyer.accountType] ?? r.buyer.accountType },
         { title: 'Dossier', dataIndex: 'listingTitle', ellipsis: true },
         { title: 'Confidentialité', dataIndex: 'ndaAcceptedAt', render: (_, r) => (r.ndaAcceptedAt ? <Tag color="success">Signé ({r.ndaVersion})</Tag> : <Tag>Non signé</Tag>) },
-        { title: 'Statut', dataIndex: 'status', render: (_, r) => <Tag color={ACCESS_REQUEST_STATUS[r.status]?.color}>{ACCESS_REQUEST_STATUS[r.status]?.label}</Tag> },
+        { title: 'Statut', dataIndex: 'status', render: (_, r) => (r.reopenable ? <Tag color="warning">Accès fermé</Tag> : <Tag color={ACCESS_REQUEST_STATUS[r.status]?.color}>{ACCESS_REQUEST_STATUS[r.status]?.label}</Tag>) },
         { title: 'Reçue le', dataIndex: 'createdAt', render: (_, r) => fmtDateTime(r.createdAt) },
         {
           title: '',
@@ -69,7 +86,21 @@ function Requests() {
                     </Popconfirm>
                   </Space>,
                 ]
-              : [],
+              : r.status === 'approved' && r.reopenable !== undefined
+                ? [
+                    <Popconfirm key="c" title="Fermer l’accès de ce repreneur ?" description="Il ne pourra plus lire les pièces du dossier. Vous pourrez rouvrir l’accès." okText="Fermer l’accès" cancelText="Annuler" onConfirm={() => review.mutateAsync({ id: r.id, decision: 'revoke' })}>
+                      <Button size="small" danger>
+                        Fermer l’accès
+                      </Button>
+                    </Popconfirm>,
+                  ]
+                : r.reopenable
+                  ? [
+                      <Popconfirm key="o" title="Rouvrir l’accès de ce repreneur ?" description="Si le cédant l’a fermé lui-même, il devra redonner son accord ; sinon le repreneur pourra de nouveau lire les pièces." okText="Rouvrir l’accès" cancelText="Annuler" onConfirm={() => review.mutateAsync({ id: r.id, decision: 'reopen' })}>
+                        <Button size="small">Rouvrir l’accès</Button>
+                      </Popconfirm>,
+                    ]
+                  : [],
         },
       ]}
     />
@@ -96,21 +127,22 @@ function Dossiers() {
         { title: 'Ville', dataIndex: 'city' },
         { title: 'Prix demandé', dataIndex: 'price', render: (_, l) => fmtMad(l.price) },
         { title: 'Mise à jour', dataIndex: 'updatedAt', render: (_, l) => fmtDateTime(l.updatedAt) },
-        { title: '', valueType: 'option', render: () => [<Link key="m" href="/moderation/annonces">Modérer</Link>] },
+        { title: '', valueType: 'option', render: (_, l) => [<Link key="m" href={`/moderation/annonces?id=${l.id}`}>{l.status === 'pending_review' ? 'Modérer' : 'Ouvrir'}</Link>] },
       ]}
     />
   );
 }
 
 export default function TransferAdmin() {
+  const can = useCan();
   return (
     <PageContainer title="Cession de cabinets">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'annonces', label: 'Annonces', children: <ContentListings rubric="transfer" /> },
-          { key: 'req', label: 'Demandes d’accès aux dossiers', children: <Requests /> },
-          { key: 'dossiers', label: 'Dossiers de cession', children: <Dossiers /> },
+        items={allowedTabs([
+          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" /> },
+          { key: 'req', droits: ['can_manage_leads'], label: 'Demandes d’accès aux dossiers', children: <Requests /> },
+          { key: 'dossiers', droits: ['can_moderate'], label: 'Dossiers de cession', children: <Dossiers /> },
           {
             key: 'dataroom',
             label: 'Data rooms',
@@ -123,7 +155,7 @@ export default function TransferAdmin() {
               />
             ),
           },
-        ]}
+        ], can)}
       />
     </PageContainer>
   );

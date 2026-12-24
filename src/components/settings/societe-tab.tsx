@@ -1,11 +1,9 @@
 'use client';
 
-import { ProForm, ProFormDigit, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
-import { useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Card, Col, Row, Typography } from 'antd';
-import { api, errorMessage } from '@/lib/api';
+import { ProFormDigit, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { Alert, Card, Col, Row, Typography } from 'antd';
+import { SettingForm, type Settings } from './setting-form';
 
-type Settings = Record<string, unknown>;
 type Bi = { fr: string; ar: string };
 export type Identity = { name: string; legalForm: Bi; capitalMad: number; rcNumber: string; rcCity: Bi; rcCourt: Bi; address: Bi; publicationDirector: Bi; ice: string; taxId: string };
 export type Contact = { phone: string; email: string; privacyEmail: string; hours: Bi };
@@ -20,23 +18,7 @@ export const linesToList = (v: unknown): string[] =>
 
 const PHONE = { pattern: /^\+?[0-9 .-]{8,24}$/, message: 'Numéro au format international, par exemple +212 6 61 94 31 27.' };
 const PATHS = { pattern: /^(\s*\/[a-z0-9\-/]{0,80}\s*)*$/, message: 'Une adresse par ligne, commençant par « / » (minuscules, chiffres, tirets).' };
-const submitter = { searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false as const };
-
-function useSave() {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
-  return async (key: string, value: unknown) => {
-    try {
-      await api(`/api/admin/settings/${key}`, { method: 'PUT', body: { value } });
-      void message.success('Paramètres enregistrés : le site est mis à jour.');
-      await qc.invalidateQueries({ queryKey: ['settings'] });
-      return true;
-    } catch (e) {
-      void message.error(errorMessage(e));
-      return false;
-    }
-  };
-}
+const SAVED = 'Paramètres enregistrés : le site est mis à jour.';
 
 /** Deux champs côte à côte : français et arabe (pages légales arabes). */
 function Bilingual({ name, label, max, required = true }: { name: string; label: string; max: number; required?: boolean }) {
@@ -59,17 +41,13 @@ function Bilingual({ name, label, max, required = true }: { name: string; label:
  * WhatsApp. Chaque enregistrement met le site à jour aussitôt (pages légales et pied de page compris).
  */
 export function SocieteTab({ s }: { s: Settings }) {
-  const save = useSave();
-  const identity = s['company.identity'] as Identity;
-  const contact = s['contact.public'] as Contact;
-  const wa = s['whatsapp.widget'] as WhatsApp;
   return (
     <>
       <Card title="Identité de la société (éditeur de Wisal.ma)" style={{ marginBottom: 16 }}>
         <Typography.Paragraph type="secondary">
           Reprise dans les mentions légales, les CGU, les CGV, la politique de confidentialité, le pied des e-mails, les reçus et les devis. ICE et IF : laissez vide tant qu’ils ne sont pas connus, la ligne n’est alors affichée nulle part. Ne saisissez jamais de numéro de CIN ni de date de naissance.
         </Typography.Paragraph>
-        <ProForm<Identity> submitter={submitter} initialValues={identity} onFinish={(v) => save('company.identity', { ...v, ice: (v.ice ?? '').trim(), taxId: (v.taxId ?? '').trim() })}>
+        <SettingForm name="societe" s={s} success={SAVED} toForm={(x) => ({ ...(x['company.identity'] as Identity) })} toEntries={(v: Identity) => ({ 'company.identity': { ...v, ice: (v.ice ?? '').trim(), taxId: (v.taxId ?? '').trim() } })}>
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <ProFormText name="name" label="Raison sociale" rules={[{ required: true, min: 2, max: 120 }]} />
@@ -94,12 +72,12 @@ export function SocieteTab({ s }: { s: Settings }) {
               <ProFormText name="taxId" label="Identifiant fiscal – IF (facultatif)" placeholder="Chiffres uniquement" rules={[{ pattern: /^(\d{4,12})?$/, message: 'IF : chiffres uniquement, ou vide.' }]} />
             </Col>
           </Row>
-        </ProForm>
+        </SettingForm>
       </Card>
 
       <Card title="Contact affiché sur le site" style={{ marginBottom: 16 }}>
         <Typography.Paragraph type="secondary">Pied de page, pages légales, mentions de paiement (« coordonnées bancaires sur demande »), reçus et devis. Le délai de rappel promis (« sous 2 heures ») se règle dans les textes ; les heures servant au calcul des délais sont dans l’onglet « CRM et délais ».</Typography.Paragraph>
-        <ProForm<Contact> submitter={submitter} initialValues={contact} onFinish={(v) => save('contact.public', v)}>
+        <SettingForm name="contact" s={s} success={SAVED} toForm={(x) => ({ ...(x['contact.public'] as Contact) })} toEntries={(v: Contact) => ({ 'contact.public': v })}>
           <Row gutter={16}>
             <Col xs={24} md={8}>
               <ProFormText name="phone" label="Téléphone (aussi WhatsApp)" rules={[{ required: true }, PHONE]} />
@@ -112,7 +90,7 @@ export function SocieteTab({ s }: { s: Settings }) {
             </Col>
           </Row>
           <Bilingual name="hours" label="Horaires affichés" max={80} />
-        </ProForm>
+        </SettingForm>
       </Card>
 
       <Card title="Boutons WhatsApp" style={{ marginBottom: 16 }}>
@@ -123,10 +101,15 @@ export function SocieteTab({ s }: { s: Settings }) {
           message="Simple lien wa.me : aucun script WhatsApp ni cookie sur le site. Le message prérempli dépend de la page."
           description="Variables : {lien} (adresse de la page), {titre} (titre de l’annonce, ou ce qui est réglé pour un paiement), {reference} (référence de la commande ou du paiement)."
         />
-        <ProForm
-          submitter={submitter}
-          initialValues={{ ...wa, include: wa.include.join('\n'), exclude: wa.exclude.join('\n') }}
-          onFinish={(v) => save('whatsapp.widget', { enabled: !!v.enabled, paymentButton: !!v.paymentButton, number: v.number, messages: v.messages, include: linesToList(v.include), exclude: linesToList(v.exclude) })}
+        <SettingForm
+          name="whatsapp"
+          s={s}
+          success={SAVED}
+          toForm={(x) => {
+            const wa = x['whatsapp.widget'] as WhatsApp;
+            return { ...wa, include: wa.include.join('\n'), exclude: wa.exclude.join('\n') };
+          }}
+          toEntries={(v) => ({ 'whatsapp.widget': { enabled: !!v.enabled, paymentButton: !!v.paymentButton, number: v.number, messages: v.messages, include: linesToList(v.include), exclude: linesToList(v.exclude) } })}
         >
           <Row gutter={16}>
             <Col xs={24} md={8}>
@@ -151,7 +134,7 @@ export function SocieteTab({ s }: { s: Settings }) {
               <ProFormTextArea name="exclude" label="Pages exclues (une adresse par ligne)" rules={[PATHS]} fieldProps={{ rows: 4 }} />
             </Col>
           </Row>
-        </ProForm>
+        </SettingForm>
       </Card>
     </>
   );

@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { FirstResponseTag } from '@/components/crm/first-response';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
 import { StageChangeModal } from '@/components/crm/stage-change-modal';
-import { useLostReasons, useStages } from '@/components/crm/use-crm';
+import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { FinanceDocuments } from '@/components/documents-list';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -29,10 +29,10 @@ export default function LeadPage() {
   const stages = useStages();
   const lostReasons = useLostReasons();
   const q = useQuery({ queryKey: ['leads', id], queryFn: () => api<LeadDetail>(`/api/admin/crm/leads/${id}`) });
-  const [target, setTarget] = useState<Stage | null>(null);
+  const [target, setTarget] = useState<{ stage: Stage; seen: string } | null>(null);
   const [form] = Form.useForm();
   const inv = [['leads'], ['overview']];
-  const changeStage = useAction((v: { stage: string; lostReason?: string; note?: string }) => api(`/api/admin/crm/leads/${id}/stage`, { body: v }), { success: 'Étape mise à jour', invalidate: inv, onSuccess: () => setTarget(null) });
+  const changeStage = useStageChange(() => setTarget(null));
   const addActivity = useAction((v: { type: string; body: string }) => api(`/api/admin/crm/leads/${id}/activities`, { body: v }), { success: 'Ajouté à l’historique', invalidate: inv, onSuccess: () => form.resetFields(['body']) });
   const assign = useAction((assigneeId: string | null) => api(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId } }), { success: 'Responsable mis à jour', invalidate: inv });
   const invoiced = useAction(() => api(`/api/admin/crm/leads/${id}/invoiced`, { method: 'POST' }), { success: 'Marquée comme facturée', invalidate: inv });
@@ -133,7 +133,7 @@ export default function LeadPage() {
                       options={(stages.data ?? []).filter((s) => s.active).sort((a, b) => a.position - b.position).map((s) => ({ value: s.key, label: s.label }))}
                       onChange={(key) => {
                         const s = stages.data?.find((x) => x.key === key);
-                        if (s) setTarget(s);
+                        if (s) setTarget({ stage: s, seen: l.stage });
                       }}
                     />
                   </div>
@@ -208,11 +208,11 @@ export default function LeadPage() {
       </QueryState>
       <StageChangeModal
         open={!!target}
-        stage={target}
+        stage={target?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={changeStage.isPending}
         onCancel={() => setTarget(null)}
-        onConfirm={(v) => target && changeStage.mutate({ stage: target.key, ...v })}
+        onConfirm={(v) => target && changeStage.mutate({ id, stage: target.stage.key, seenStage: target.seen, ...v })}
       />
     </PageContainer>
   );

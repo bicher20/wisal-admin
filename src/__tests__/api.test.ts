@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, api, errorMessage, fieldErrors, resetCsrf, withQuery } from '@/lib/api';
+import { ApiError, api, apiWithNewFields, errorMessage, fieldErrors, resetCsrf, withQuery } from '@/lib/api';
 
 const json = (status: number, body: unknown) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -65,5 +65,32 @@ describe('api()', () => {
   it('remonte le message français de l’API', async () => {
     fetchMock.mockResolvedValueOnce(json(404, { code: 'NOT_FOUND', message: 'Demande introuvable.' }));
     await expect(api('/api/admin/crm/leads/x')).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND', message: 'Demande introuvable.' });
+  });
+});
+
+describe('champs récents (API pas encore à jour)', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    resetCsrf();
+    fetchMock.mockReset();
+    fetchMock.mockImplementationOnce(async () => json(200, { csrfToken: 'tok' }));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const sent = () => fetchMock.mock.calls.slice(1).map(([, init]) => JSON.parse(init.body));
+
+  it('ancienne API : le corps refusé pour un champ inconnu est renvoyé une fois sans lui', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(400, { code: 'VALIDATION_ERROR', message: 'Données invalides.', details: [{ code: 'unrecognized_keys', path: [], message: 'Champ inconnu' }] }))
+      .mockResolvedValueOnce(json(200, { ok: true }));
+    await expect(apiWithNewFields('/x', { body: { decision: 'approve', updatedAt: 'd' } }, ['updatedAt'])).resolves.toEqual({ ok: true });
+    expect(sent()).toEqual([{ decision: 'approve', updatedAt: 'd' }, { decision: 'approve' }]);
+  });
+  it('un vrai refus n’est jamais contourné', async () => {
+    fetchMock.mockResolvedValueOnce(json(409, { code: 'LISTING_CHANGED', message: 'Modifiée.' }));
+    await expect(apiWithNewFields('/x', { body: { updatedAt: 'd' } }, ['updatedAt'])).rejects.toMatchObject({ code: 'LISTING_CHANGED' });
+    fetchMock.mockResolvedValueOnce(json(400, { code: 'VALIDATION_ERROR', message: 'x', details: [{ code: 'too_small', path: ['reason'], message: 'court' }] }));
+    await expect(apiWithNewFields('/x', { body: { updatedAt: 'd' } }, ['updatedAt'])).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(sent()).toHaveLength(2);
   });
 });

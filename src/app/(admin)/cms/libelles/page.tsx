@@ -2,11 +2,13 @@
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, App, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { useMemo, useState } from 'react';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -69,7 +71,7 @@ export default function ContentLabels() {
     queryFn: async () => (await api<{ items: Entry[] }>('/api/admin/dictionary/entries', { query: { group: group === 'all' ? undefined : group, q: q || undefined, modified: onlyModified ? '1' : undefined } })).items,
   });
   return (
-    <PageContainer title="Libellés et listes" content="Tous les textes courts du site et de l’API : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
+    <PageContainer title="Libellés et listes" content="Tous les textes courts du site et des messages : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
       <Card>
         <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Space wrap>
@@ -127,8 +129,24 @@ function readableLabel(label: string): string {
   return label.replace(/\s[—-]\s[A-Z][A-Z0-9_]{2,}$/, ' — message d’erreur');
 }
 
+type EntryFields = { fr?: string; ar?: string; items?: ListItem[] };
+const entryFields = (e: Entry): EntryFields => (e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items });
+/** Champs saisis → valeur de l'API : textes sans espaces autour, arabe et description vides retirés. */
+function entryValue(kind: Entry['kind'], v: EntryFields): Value {
+  const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
+  if (kind === 'text') return loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' };
+  return {
+    items: (v.items ?? []).map((i) => {
+      const description = loc(i.description);
+      return { value: i.value, label: loc(i.label) ?? { fr: '' }, ...(description ? { description } : {}), ...(i.hidden ? { hidden: true } : {}) };
+    }),
+  };
+}
+
 function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => void }) {
-  const [form] = Form.useForm<{ fr?: string; ar?: string; items?: ListItem[] }>();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [form] = Form.useForm<EntryFields>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
   const q = useQuery({ queryKey: ['content-entry', entryKey], queryFn: () => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`) });
@@ -138,27 +156,25 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
     queryFn: async () => (await api<{ items: { version: number; value: Value; isDefault: boolean; createdById: string | null; createdAt: string }[] }>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions`)).items,
   });
   const e = q.data;
-  useEffect(() => {
-    if (!e) return;
-    form.resetFields();
-    form.setFieldsValue(e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items });
-  }, [e, form]);
+  const kept = useKeptForm(form, entryKey, e && entryFields(e), { items: 'Options de la liste' });
   const inv = [['content-entry', entryKey], ['content-versions', entryKey], ['content-entries']];
-  const save = useAction((value: Value) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
-  const reset = useAction(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: inv });
-  const restore = useAction((v: number) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' }), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`);
+      const v = onto(entryFields(now), () => qc.setQueryData(['content-entry', entryKey], now));
+      return v && api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value: entryValue(now.kind, v) } });
+    },
+    { success: (r) => (r ? 'Enregistré : visible sur le site' : NOTHING), invalidate: inv },
+  );
+  const reset = useAction(() => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' })), { success: 'Texte par défaut rétabli', invalidate: inv });
+  const restore = useAction((v: number) => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
-  const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
+  const submit = (v: EntryFields) => {
+    // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
     if (!e) return;
-    const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
-    if (e.kind === 'text') save.mutate(loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' });
-    else
-      save.mutate({
-        items: (v.items ?? []).map((i) => {
-          const description = loc(i.description);
-          return { value: i.value, label: loc(i.label) ?? { fr: '' }, ...(description ? { description } : {}), ...(i.hidden ? { hidden: true } : {}) };
-        }),
-      });
+    // (Form.List rend une liste vide, jamais « absent », tant qu'il n'est pas rempli ; la dernière option ne se retire pas)
+    if (e.kind === 'list' && !v.items?.length) return void message.error('Rien n’a été envoyé : la liste n’est pas affichée. Rechargez la page.');
+    void kept.save(save.mutateAsync(kept.edit()));
   };
   const defaultText = useMemo(() => (e ? (e.kind === 'text' ? (e.default as Loc).fr : null) : null), [e]);
   const defaults = e?.kind === 'list' ? new Map((e.default as { items: ListItem[] }).items.map((i) => [i.value, i])) : new Map<string, ListItem>();
@@ -202,6 +218,7 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
       <QueryState isPending={q.isPending} error={q.error}>
         {e && (
           <Form form={form} layout="vertical" onFinish={submit}>
+            {kept.notice()}
             {e.help && <Alert type="info" showIcon title={e.help} style={{ marginBottom: 16 }} />}
             {e.kind === 'text' ? (
               <>

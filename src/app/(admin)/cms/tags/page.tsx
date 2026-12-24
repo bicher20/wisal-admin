@@ -206,7 +206,7 @@ function CrmLabelsTab() {
       }}
     >
       <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 40 }]} />
-      <ProFormSelect name="color" label="Couleur" options={(Object.keys(CRM_COLORS) as CrmColor[]).map((c) => ({ value: c, label: <Tag color={CRM_COLORS[c].antd}>{CRM_COLORS[c].label}</Tag> }))} />
+      <ProFormSelect name="color" allowClear={false} label="Couleur" options={(Object.keys(CRM_COLORS) as CrmColor[]).map((c) => ({ value: c, label: <Tag color={CRM_COLORS[c].antd}>{CRM_COLORS[c].label}</Tag> }))} />
     </ModalForm>
   );
   return (

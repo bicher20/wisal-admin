@@ -5,6 +5,7 @@ import frFR from 'antd/locale/fr_FR';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import '@/lib/format';
+import { SessionGuard } from '@/components/session-guard';
 import { BRAND } from '@/lib/brand';
 
 /**
@@ -66,12 +67,15 @@ function requiredMark(label: React.ReactNode, { required }: { required: boolean 
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } } }),
+    // Aucune relecture spontanée (fenêtre, retour du réseau) : elle remplacerait un texte en cours de saisie
+    () => new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false, refetchOnReconnect: false } } }),
   );
   return (
     <QueryClientProvider client={client}>
       <ConfigProvider locale={frFR} theme={theme} form={{ requiredMark }}>
-        <App>{children}</App>
+        <App>
+          <SessionGuard>{children}</SessionGuard>
+        </App>
       </ConfigProvider>
     </QueryClientProvider>
   );

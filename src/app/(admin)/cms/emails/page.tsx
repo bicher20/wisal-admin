@@ -1,7 +1,7 @@
 'use client';
 
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Collapse, Drawer, Empty, Form, Input, List, Modal, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
@@ -10,7 +10,8 @@ import { EmailFrame } from '@/components/emails/email-frame';
 import { RichText } from '@/components/cms/rich-text';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
-import { useAction } from '@/lib/hooks';
+import { NOTHING, useWholeEdit } from '@/lib/changes';
+import { loaded, useAction } from '@/lib/hooks';
 
 type Parts = { subject: string; preheader: string; body: string; buttonLabel: string };
 type Item = {
@@ -127,12 +128,25 @@ export default function EmailTemplates() {
   );
 }
 
+const partsOf = (i: Item): Parts => {
+  const p = i.custom ?? i.default;
+  return { subject: p.subject, preheader: p.preheader ?? '', body: p.body, buttonLabel: i.hasButton ? (p.buttonLabel ?? '') : '' };
+};
+
 function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
   const [form] = Form.useForm<Parts>();
   const initial = item.custom ?? item.default;
   const [preview, setPreview] = useState<(Preview & { errors?: string[] }) | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const save = useAction((v: Parts) => api(`/api/admin/cms/email-templates/${item.key}`, { method: 'PUT', body: v }), { success: 'Modèle enregistré', invalidate: [['email-templates']], onSuccess: onClose });
+  const qc = useQueryClient();
+  const edit = useWholeEdit(partsOf(item), { subject: 'Objet', preheader: 'Préheader', body: 'Texte', buttonLabel: 'Texte du bouton' }, () => void qc.invalidateQueries({ queryKey: ['email-templates'] }));
+  const save = useAction(
+    async (v: Parts) => {
+      const diff = await edit.merge(v, async () => partsOf(loaded((await api<Data>('/api/admin/cms/email-templates')).items.find((i) => i.key === item.key))));
+      return diff && api(`/api/admin/cms/email-templates/${item.key}`, { method: 'PUT', body: diff.merged });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Modèle enregistré'), invalidate: [['email-templates']], onSuccess: onClose, onError: edit.onError },
+  );
   const reset = useAction(() => api(`/api/admin/cms/email-templates/${item.key}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: [['email-templates']], onSuccess: onClose });
   const draft = useAction((v: Parts) => api<Preview & { errors: string[] }>(`/api/admin/emails/previews/template/${item.key}`, { method: 'POST', body: v }), {
     onSuccess: (p) => {
@@ -140,17 +154,22 @@ function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
       setPreview(p);
     },
   });
+  /** Fermée après un conflit : la liste est relue. */
+  const close = () => {
+    edit.onOpenChange(false);
+    onClose();
+  };
   const values = () => {
     const v = form.getFieldsValue();
     return { subject: v.subject ?? '', preheader: v.preheader ?? '', body: v.body ?? '', buttonLabel: item.hasButton ? (v.buttonLabel ?? '') : '' };
   };
   return (
-    <Drawer open width={1040} onClose={onClose} title={item.label} destroyOnHidden extra={<Typography.Text code>{item.key}</Typography.Text>}>
+    <Drawer open width={1040} onClose={close} title={item.label} destroyOnHidden extra={<Typography.Text code>{item.key}</Typography.Text>}>
       <Row gutter={24}>
         <Col xs={24} lg={15}>
           <Typography.Paragraph type="secondary">{item.when}</Typography.Paragraph>
           {errors.length > 0 && <Alert type="error" showIcon style={{ marginBottom: 12 }} title="À corriger avant d’enregistrer" description={<ul style={{ margin: 0 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>} />}
-          <Form form={form} layout="vertical" initialValues={initial} onFinish={(v) => save.mutate({ ...values(), ...v, buttonLabel: item.hasButton ? (v.buttonLabel ?? '') : '' })}>
+          <Form form={form} layout="vertical" initialValues={initial} onFinish={() => save.mutate(values())}>
             <Form.Item name="subject" label="Objet" rules={[{ required: true, min: 3, max: 150 }]}>
               <Input />
             </Form.Item>
@@ -176,7 +195,7 @@ function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
                 <Button disabled={!item.custom}>Rétablir le texte par défaut</Button>
               </Popconfirm>
               <Button onClick={() => form.setFieldsValue(item.default)}>Charger le texte par défaut</Button>
-              <Button type="link" onClick={onClose}>
+              <Button type="link" onClick={close}>
                 Annuler
               </Button>
             </Space>

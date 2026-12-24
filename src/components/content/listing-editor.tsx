@@ -2,16 +2,18 @@
 
 import { ProForm, ProFormCheckbox, ProFormDatePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
-import { LocationPicker } from '@/components/geo/location-picker';
+import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { hasUnconfirmedPin, LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
-import { api } from '@/lib/api';
-import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { api, ApiError, explain } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
+import { immoPriceProblem, listingChanges, listingProblem, refusedClears, RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
 import { TagSelect } from '@/components/tags/tag-select';
-import { explain, History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
+import { History, OwnerSelect, trashDuration, TrashTag, useTrashConfirm, useTrashDays, type Owner } from './shared';
 import { useRubricLists } from './use-taxonomy';
 
 export type ContentListing = {
@@ -57,9 +59,18 @@ type Detail = ContentListing & {
 
 const opts = (m?: Record<string, string>) => Object.entries(m ?? {}).map(([value, label]) => ({ value, label }));
 
+/** Unité du prix (Immobilier) : revue quand le prix ou la transaction change. */
+const PRICE_UNIT_RULE = ({ getFieldsValue }: { getFieldsValue: (all: true) => object }) => ({
+  validator: () => {
+    const problem = immoPriceProblem(getFieldsValue(true));
+    return problem ? Promise.reject(new Error(problem)) : Promise.resolve();
+  },
+});
+
 function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
   const name = prefix ? [prefix, f.name] : f.name;
   const rules = f.required ? [{ required: true, message: `${f.label} : obligatoire.` }] : [];
+  if (f.name === 'priceUnit') return <ProFormSelect name={name} label={f.label} options={opts(f.options)} dependencies={['price', 'transaction']} rules={[PRICE_UNIT_RULE]} tooltip={f.help} allowClear />;
   switch (f.kind) {
     case 'bool':
       return <ProFormSwitch name={name} label={f.label} tooltip={f.help} />;
@@ -81,7 +92,7 @@ function Field({ f, prefix }: { f: FieldSpec; prefix?: string }) {
 }
 
 /** Champs de la fiche (communs + propres à la rubrique) : utilisés en création comme en modification. */
-function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[]; draftKey: string }) {
+function ListingFields({ spec, rubric, knownTags = [], draftKey, savedPin }: { spec: RubricSpec; rubric: ListingRubric; knownTags?: { slug: string; label: string; facet: string }[]; draftKey: string; /** Position enregistrée : la carte repart d'elle quand elle change (enregistrement). */ savedPin?: string }) {
   const lists = useRubricLists(rubric, spec);
   return (
     <>
@@ -136,10 +147,11 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: Rubri
             {(form) => (
               <ProForm.Item label="Position sur la carte" tooltip="Même règle que sur le site : seule une position confirmée est enregistrée (avec le place_id Google, jamais les coordonnées Google).">
                 <LocationPicker
+                  key={savedPin}
                   draftKey={draftKey}
                   city={form.getFieldValue('city') as string | undefined}
                   value={{ lat: form.getFieldValue('lat') as number | undefined, lng: form.getFieldValue('lng') as number | undefined, placeId: form.getFieldValue('placeId') as string | undefined, locationConfirmed: form.getFieldValue('locationConfirmed') as boolean | undefined }}
-                  onChange={(v) => form.setFieldsValue(v.locationConfirmed ? v : { ...v, lat: form.getFieldValue('lat'), lng: form.getFieldValue('lng'), locationConfirmed: false })}
+                  onChange={(v) => form.setFieldsValue(v)}
                 />
               </ProForm.Item>
             )}
@@ -172,6 +184,9 @@ function ListingFields({ spec, rubric, knownTags = [], draftKey }: { spec: Rubri
   );
 }
 
+/** Une position se garde ou se remplace en entier : jamais la latitude de l'un avec la longitude de l'autre. */
+const POSITION = { 'Position sur la carte': ['lat', 'lng', 'placeId', 'locationConfirmed'] };
+
 /** Valeurs initiales du formulaire à partir de la fiche de l'API. */
 function initialValues(l: Detail) {
   return {
@@ -197,24 +212,19 @@ function initialValues(l: Detail) {
 /** Création d'une annonce au nom d'un utilisateur (étape 1 : compte et fiche ; les photos viennent ensuite). */
 export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; onCreated: (id: string) => void }) {
   const spec = RUBRIC_SPECS[rubric];
-  const { message } = App.useApp();
+  const create = useAction(
+    async ({ body, problem }: { body: object; problem: string | null }) => {
+      if (problem) throw new ApiError(400, 'LISTING_INVALID', `Rien n’a été enregistré. ${problem}`);
+      return api<{ id: string }>('/api/admin/content/listings', { body });
+    },
+    { success: () => (hasUnconfirmedPin(`nouvelle:${rubric}`) ? 'Annonce créée en brouillon, sauf l’épingle : confirmez la position dans la fiche.' : 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.'), onSuccess: (r) => onCreated(r.id) });
   const [owner, setOwner] = useState<Owner | null>(null);
   return (
     <ProForm
       dateFormatter={(d) => d.format('YYYY-MM-DD')}
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}
       initialValues={rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } }}
-      onFinish={async (v) => {
-        try {
-          const r = await api<{ id: string }>('/api/admin/content/listings', { body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) } });
-          void message.success('Annonce créée en brouillon : ajoutez les photos puis publiez-la.');
-          onCreated(r.id);
-          return true;
-        } catch (e) {
-          void message.error(explain(e));
-          return false;
-        }
-      }}
+      onFinish={(v) => saved(create.mutateAsync({ body: { rubric, ownerId: v.ownerId, organizationId: v.organizationId ?? undefined, data: toApiData(spec, v) }, problem: listingProblem(spec, v) }))}
     >
       <Alert type="info" showIcon style={{ marginBottom: 16 }} title={`Au nom de : ${spec.ownerHint}`} description="Le compte choisi devient propriétaire de l’annonce : il la retrouve dans son espace et reçoit les contacts." />
       <ProForm.Item name="ownerId" label="Compte de l’annonceur" rules={[{ required: true, message: 'Choisissez le compte.' }]}>
@@ -229,8 +239,15 @@ export function ListingCreate({ rubric, onCreated }: { rubric: ListingRubric; on
 }
 
 function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
-  const { message, modal } = App.useApp();
-  const [uploading, setUploading] = useState(false);
+  const { modal } = App.useApp();
+  const upload = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('photos', file);
+      return api(`/api/admin/content/listings/${l.id}/photos`, { form: fd });
+    },
+    { success: 'Photo ajoutée', onSuccess: onChange },
+  );
   const del = useAction((photoId: string) => api(`/api/admin/content/listings/${l.id}/photos/${photoId}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: onChange });
   const order = useAction((ids: string[]) => api(`/api/admin/content/listings/${l.id}/photos/order`, { body: { ids } }), { success: 'Ordre enregistré', onSuccess: onChange });
   const move = (i: number, d: -1 | 1) => {
@@ -245,24 +262,9 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
         multiple
         accept="image/jpeg,image/png,image/webp"
         showUploadList={false}
-        customRequest={async ({ file, onSuccess, onError }) => {
-          setUploading(true);
-          const fd = new FormData();
-          fd.append('photos', file as File);
-          try {
-            await api(`/api/admin/content/listings/${l.id}/photos`, { form: fd });
-            onSuccess?.({});
-            void message.success('Photo ajoutée');
-            onChange();
-          } catch (e) {
-            onError?.(e as Error);
-            void message.error(explain(e));
-          } finally {
-            setUploading(false);
-          }
-        }}
+        customRequest={({ file, onSuccess, onError }) => void upload.mutateAsync(file as File).then(() => onSuccess?.({}), (e: Error) => onError?.(e))}
       >
-        <Button loading={uploading} data-testid="photo-upload">
+        <Button loading={upload.isPending} data-testid="photo-upload">
           Ajouter des photos
         </Button>
       </Upload>
@@ -296,7 +298,7 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/listings/${l.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${LISTING_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/listings/${l.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Annonce mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/listings/${l.id}/restore`, { body: {} }), { success: 'Annonce restaurée', onSuccess: onChange });
   const i = l.impact;
@@ -361,18 +363,55 @@ function Publication({ l, onChange }: { l: Detail; onChange: () => void }) {
   );
 }
 
+/** Avis « modifiée ailleurs », avec les libellés des listes de la rubrique. */
+function ListingNotice({ kept, l }: { kept: ReturnType<typeof useKeptForm>; l: Detail }) {
+  const spec = RUBRIC_SPECS[l.rubric];
+  const lists = useRubricLists(l.rubric, spec);
+  return kept.notice({
+    transaction: lists.transactions,
+    category: lists.categories,
+    tags: Object.fromEntries(l.tags.map((t) => [t.slug, t.label])),
+    ...Object.fromEntries([...spec.core.map((f) => [f.name, f.options]), ...spec.details.map((f) => [`details.${f.name}`, f.options])]),
+  });
+}
+
 /** Fiche d'une annonce pour l'équipe : contenu, photos, publication et corbeille, historique. */
 export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message } = App.useApp();
   const res = useQuery({ queryKey: ['content-listing', id], queryFn: () => api<Detail>(`/api/admin/content/listings/${id}`) });
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['content-listing', id] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'listing', id] });
     onChanged();
   };
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Detail>(`/api/admin/content/listings/${id}`);
+      const before = initialValues(now);
+      const after = onto(before, () => qc.setQueryData(['content-listing', id], now));
+      const data = after ? listingChanges(RUBRIC_SPECS[now.rubric], before, after) : {};
+      const pin = hasUnconfirmedPin(`listing:${id}`);
+      if (!Object.keys(data).length) {
+        if (pin) throw new ApiError(400, 'PIN_NOT_CONFIRMED', 'Rien n’a été enregistré : l’épingle déplacée n’est pas confirmée. Cliquez sur « Confirmer la position », puis enregistrez.');
+        return null;
+      }
+      const problem = listingProblem(RUBRIC_SPECS[now.rubric], after!);
+      if (problem) throw new ApiError(400, 'LISTING_INVALID', `Rien n’a été enregistré. ${problem}`);
+      try {
+        await api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } });
+        return pin ? 'Annonce enregistrée, sauf l’épingle déplacée : confirmez la position, puis enregistrez de nouveau.' : 'Annonce enregistrée';
+      } catch (e) {
+        const kept = e instanceof ApiError && e.status === 400 && Array.isArray(e.details) ? refusedClears(RUBRIC_SPECS[now.rubric], e.details, data) : [];
+        throw kept.length ? new ApiError(400, 'CLEAR_REFUSED', `Rien n’a été enregistré : ${kept.map((l) => `« ${l} »`).join(', ')} ne peut pas être vidé pour cette rubrique. Remettez une valeur, puis enregistrez.`) : e;
+      }
+    },
+    { success: (r) => r ?? NOTHING, onSuccess: refresh },
+  );
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, id, res.data && initialValues(res.data), {}, POSITION);
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const l = res.data;
   const spec = RUBRIC_SPECS[l.rubric];
   return (
@@ -387,32 +426,15 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 Annonceur : <strong>{l.ownerName}</strong> · {l.ownerEmail}
                 {l.organizationName ? ` · ${l.organizationName}` : ''} {l.trash && <TrashTag purgeAfter={l.trash.purgeAfter} />}
               </Typography.Paragraph>
+              <ListingNotice kept={kept} l={l} />
               <ProForm
-                key={l.updatedAt}
+                form={form}
                 dateFormatter={(d) => d.format('YYYY-MM-DD')}
                 initialValues={initialValues(l)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={async (v) => {
-                  const data = toApiData(spec, v, { keepEmptyArrays: true });
-                  // Coordonnées inchangées : on ne les renvoie pas (pas de nouvelle confirmation nécessaire)
-                  if (data.lat === l.lat && data.lng === l.lng && (data.placeId ?? null) === l.placeId) {
-                    delete data.lat;
-                    delete data.lng;
-                    delete data.placeId;
-                    delete data.locationConfirmed;
-                  }
-                  try {
-                    await api(`/api/admin/content/listings/${l.id}`, { method: 'PATCH', body: { data } });
-                    void message.success('Annonce enregistrée');
-                    refresh();
-                    return true;
-                  } catch (e) {
-                    void message.error(explain(e));
-                    return false;
-                  }
-                }}
+                onFinish={(v) => kept.save(edit.mutateAsync(kept.edit(v)))}
               >
-                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} />
+                <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} savedPin={`${l.lat},${l.lng}`} />
               </ProForm>
             </>
           ),

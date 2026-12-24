@@ -1,11 +1,11 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
 import { Button, Tabs, Tag, Typography } from 'antd';
-import { useRef } from 'react';
-import type { Product } from '@/components/supply/api';
-import { api } from '@/lib/api';
+import { useRef, useState } from 'react';
+import { useProductChoices } from '@/components/supply/api';
+import { api, errorMessage } from '@/lib/api';
+import { ChangedElsewhere, mergeChanges, NOTHING, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -15,6 +15,8 @@ type PromoForm = { code: string; kind: 'percent' | 'fixed'; percent?: number; am
 type Flash = { id: string; name: string; discountPercent: number; startsAt: string; endsAt: string; active: boolean; productIds: string[] };
 type FlashForm = { name: string; discountPercent: number; range: [string, string]; active?: boolean; productIds: string[] };
 
+/** Dates rendues en ISO par les formulaires : sans cela, l'affichage JJ/MM/AAAA devient la valeur (05/12 lu « 12 mai »). */
+const isoDates = (d: { toISOString: () => string }) => d.toISOString();
 const iso = (d?: string | null) => (d ? dayjs(d).toISOString() : null);
 const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: string | null; endsAt?: string }) => {
   const now = Date.now();
@@ -25,13 +27,24 @@ const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: s
   return <Tag color="success">Actif</Tag>;
 };
 
+/** Corps complet d'un code : l'API exige tous les champs. Type et valeur vont ensemble (10 % n'est pas 10 MAD). */
+const promoFields = (p: Promo) => ({ code: p.code, remise: { kind: p.kind, value: p.value }, minSubtotalCents: p.minSubtotalCents, maxUses: p.maxUses, oncePerCustomer: p.oncePerCustomer, startsAt: iso(p.startsAt), expiresAt: iso(p.expiresAt), active: p.active });
+type PromoFields = ReturnType<typeof promoFields>;
+const promoBody = ({ remise, ...rest }: PromoFields) => ({ ...rest, ...remise });
+const PROMO_LABELS = { code: 'Code', remise: 'Remise', minSubtotalCents: 'Panier minimum', maxUses: 'Utilisations max.', oncePerCustomer: 'Une fois par client', startsAt: 'Début', expiresAt: 'Fin', active: 'Actif' };
+/** Produits triés : l'API les rend sans ordre garanti, et l'ordre ne compte pas. */
+const flashFields = (f: Flash) => ({ name: f.name, discountPercent: f.discountPercent, startsAt: iso(f.startsAt), endsAt: iso(f.endsAt), active: f.active, productIds: [...f.productIds].sort() });
+type FlashFields = ReturnType<typeof flashFields>;
+const FLASH_LABELS = { name: 'Nom', discountPercent: 'Remise', startsAt: 'Début', endsAt: 'Fin', active: 'Active', productIds: 'Produits' };
+
 function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: React.ReactElement; onDone: () => void }) {
+  const [opened, setOpened] = useState(initial && promoFields(initial));
+  const outdated = useOutdatedList(onDone);
   const save = useAction(
-    (v: PromoForm) => {
-      const body = {
-        code: v.code,
-        kind: v.kind,
-        value: v.kind === 'percent' ? (v.percent ?? 0) : (madToCents(v.amountMad) ?? 0),
+    async (v: PromoForm) => {
+      const after: PromoFields = {
+        code: v.code.trim().toUpperCase(),
+        remise: { kind: v.kind, value: v.kind === 'percent' ? (v.percent ?? 0) : (madToCents(v.amountMad) ?? 0) },
         minSubtotalCents: madToCents(v.minSubtotalMad) ?? 0,
         maxUses: v.maxUses ?? null,
         oncePerCustomer: !!v.oncePerCustomer,
@@ -39,14 +52,23 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
         expiresAt: iso(v.expiresAt),
         active: v.active ?? true,
       };
-      return initial ? api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body }) : api('/api/admin/supply/promos', { body });
+      if (!initial || !opened) return api('/api/admin/supply/promos', { body: promoBody(after) });
+      // L'API remplace tout le code : il est relu juste avant, et seuls les champs changés ici sont posés dessus
+      const now = stillThere((await api<{ items: Promo[] }>('/api/admin/supply/promos')).items, initial.id);
+      const diff = mergeChanges(opened, promoFields(now), after, PROMO_LABELS);
+      return diff && api(`/api/admin/supply/promos/${initial.id}`, { method: 'PUT', body: promoBody(diff.merged) });
     },
-    { success: 'Code promo enregistré', onSuccess: onDone },
+    { success: (r) => (r === null ? NOTHING : 'Code promo enregistré'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setOpened(e.seen as PromoFields); } },
   );
   return (
     <ModalForm<PromoForm>
       title={initial ? `Code ${initial.code}` : 'Nouveau code promo'}
       trigger={trigger}
+      onOpenChange={(open) => {
+        if (open) setOpened(initial && promoFields(initial));
+        else outdated.closed();
+      }}
+      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={
@@ -112,18 +134,30 @@ function Promos() {
 }
 
 function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: React.ReactElement; onDone: () => void }) {
-  const products = useQuery({ queryKey: ['supply-products-all'], queryFn: async () => (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page: 1 } })).items });
+  const [open, setOpen] = useState(false);
+  const choices = useProductChoices(open, initial?.productIds ?? []);
+  const outdated = useOutdatedList(onDone);
+  const [seen, setSeen] = useState(initial && flashFields(initial));
   const save = useAction(
-    (v: FlashForm) => {
-      const body = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: v.productIds };
-      return initial ? api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body }) : api('/api/admin/supply/flash-sales', { body });
+    async (v: FlashForm) => {
+      const after: FlashFields = { name: v.name, discountPercent: v.discountPercent, startsAt: iso(v.range[0]), endsAt: iso(v.range[1]), active: v.active ?? true, productIds: [...v.productIds].sort() };
+      if (!initial || !seen) return api('/api/admin/supply/flash-sales', { body: after });
+      const now = stillThere((await api<{ items: Flash[] }>('/api/admin/supply/flash-sales')).items, initial.id);
+      const diff = mergeChanges(seen, flashFields(now), after, FLASH_LABELS);
+      return diff && api(`/api/admin/supply/flash-sales/${initial.id}`, { method: 'PUT', body: diff.merged });
     },
-    { success: 'Vente flash enregistrée', onSuccess: onDone },
+    { success: (r) => (r === null ? NOTHING : 'Vente flash enregistrée'), onSuccess: onDone, onError: (e) => { outdated.note(e); if (e instanceof ChangedElsewhere) setSeen(e.seen as FlashFields); } },
   );
   return (
     <ModalForm<FlashForm>
       title={initial ? `Vente flash « ${initial.name} »` : 'Nouvelle vente flash'}
       trigger={trigger}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) setSeen(initial && flashFields(initial));
+        else outdated.closed();
+      }}
+      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, range: [initial.startsAt, initial.endsAt] } : { discountPercent: 15, active: true, productIds: [] }}
@@ -140,8 +174,13 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
         label="Produits"
         mode="multiple"
         showSearch
-        fieldProps={{ loading: products.isPending, optionFilterProp: 'label' }}
-        options={(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+        fieldProps={{
+          loading: choices.loading,
+          onSearch: choices.onSearch,
+          filterOption: (input: string, o?: { value?: unknown; label?: unknown }) => (choices.matches ? choices.matches.has(String(o?.value)) : String(o?.label ?? '').toLowerCase().includes(input.toLowerCase())),
+          notFoundContent: choices.error ? errorMessage(choices.error) : choices.loading ? 'Recherche des produits…' : 'Aucun produit ne correspond',
+        }}
+        options={choices.options}
         rules={[{ required: true, type: 'array', min: 1, message: 'Choisissez au moins un produit.' }]}
       />
       <ProFormSwitch name="active" label="Active" />

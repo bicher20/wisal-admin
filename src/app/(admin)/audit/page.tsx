@@ -4,6 +4,8 @@ import { PageContainer, ProTable } from '@ant-design/pro-components';
 import { Tabs, Typography } from 'antd';
 import { api } from '@/lib/api';
 import { dayjs, fmtDateTime, fullName } from '@/lib/format';
+import { allowedTabs } from '@/lib/permissions';
+import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
 
 type Entry = { id: string; action: string; targetType: string | null; targetId: string | null; meta: Record<string, unknown> | null; ip: string | null; createdAt: string; actor: { id: string | null; firstName: string | null; lastName: string | null; email: string | null } | null };
@@ -91,14 +93,15 @@ function Journal() {
 }
 
 export default function Audit() {
+  const can = useCan();
   return (
     <PageContainer title="Journal d’audit">
       <Tabs
         destroyOnHidden
-        items={[
-          { key: 'journal', label: 'Journal de l’équipe', children: <Journal /> },
-          { key: 'complet', label: 'Journal complet (super admin)', children: <FullAudit /> },
-        ]}
+        items={allowedTabs([
+          { key: 'journal', droits: ['can_view_audit'], label: 'Journal de l’équipe', children: <Journal /> },
+          { key: 'complet', droits: ['can_manage_users'], label: 'Journal complet (super admin)', children: <FullAudit /> },
+        ], can)}
       />
     </PageContainer>
   );

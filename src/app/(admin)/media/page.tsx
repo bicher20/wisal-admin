@@ -3,13 +3,15 @@
 import { TagSelect } from '@/components/tags/tag-select';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { ModalForm, PageContainer, ProFormDigit, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Button, Drawer, Form, Input, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
 import { QueryState } from '@/components/query-state';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ExampleTag } from '@/components/example-tag';
@@ -87,22 +89,27 @@ function Categories() {
   );
 }
 
+const metaFields = (m: Meta) => ({ categoryId: m.categoryId, tags: m.tags, sources: m.sources, featured: m.featured });
+
 /** Métadonnées Media d'un article ou guide (rubrique, mots-clés, sources, mise en avant). Le contenu se modifie dans le CMS. */
 function MetaEditor({ page, onDone }: { page: Page; onDone: () => void }) {
+  const qc = useQueryClient();
   const cats = useMediaCategories();
   const meta = useQuery({ queryKey: ['media-meta', page.id], queryFn: () => api<Meta>(`/api/admin/media/articles/${page.id}/meta`) });
   const [form] = Form.useForm<Omit<Meta, 'pageId' | 'updatedAt'>>();
-  useEffect(() => {
-    if (meta.data) form.setFieldsValue({ categoryId: meta.data.categoryId, tags: meta.data.tags, sources: meta.data.sources, featured: meta.data.featured });
-  }, [meta.data, form]);
-  const save = useAction((v: Omit<Meta, 'pageId' | 'updatedAt'>) => api(`/api/admin/media/articles/${page.id}/meta`, { method: 'PUT', body: { categoryId: v.categoryId ?? null, tags: v.tags ?? [], sources: (v.sources ?? []).filter((s) => s?.label && s?.url), featured: !!v.featured } }), {
-    success: 'Métadonnées enregistrées',
-    invalidate: [['media-meta', page.id], ['media-categories']],
-    onSuccess: onDone,
-  });
+  const kept = useKeptForm(form, page.id, meta.data && metaFields(meta.data), { sources: 'Sources' });
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Meta>(`/api/admin/media/articles/${page.id}/meta`);
+      const v = onto(metaFields(now), () => qc.setQueryData(['media-meta', page.id], now));
+      return v && api(`/api/admin/media/articles/${page.id}/meta`, { method: 'PUT', body: { categoryId: v.categoryId ?? null, tags: v.tags ?? [], sources: (v.sources ?? []).filter((x) => x?.label && x?.url), featured: !!v.featured } });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Métadonnées enregistrées'), invalidate: [['media-meta', page.id], ['media-categories']], onSuccess: onDone },
+  );
   return (
     <QueryState isPending={meta.isPending} error={meta.error}>
-      <Form form={form} layout="vertical" onFinish={(v) => save.mutate(v)}>
+      {kept.notice({ categoryId: Object.fromEntries((cats.data ?? []).map((c) => [c.id, c.name])), tags: Object.fromEntries((meta.data?.tagItems ?? []).map((t) => [t.slug, t.label])) })}
+      <Form form={form} layout="vertical" onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
         <Form.Item name="categoryId" label="Rubrique">
           <Select allowClear placeholder="Aucune rubrique" options={(cats.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
         </Form.Item>

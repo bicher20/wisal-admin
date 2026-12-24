@@ -1,10 +1,11 @@
 'use client';
 
 import { UploadOutlined } from '@ant-design/icons';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Card, Empty, Input, Modal, Pagination, Segmented, Space, Spin, Tag, Typography, Upload } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { Button, Card, Empty, Input, Modal, Pagination, Segmented, Space, Spin, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
+import { useAction } from '@/lib/hooks';
 
 export type MediaKind = 'image' | 'video';
 export type MediaItem = {
@@ -28,6 +29,8 @@ export type MediaItem = {
   poster?: string;
   /** Sous-titres WebVTT d'une vidéo (adresse versionnée), absents si aucun fichier n'a été envoyé */
   captions?: string;
+  /** « ia » : illustration générée dans le Studio visuel. */
+  origine?: string | null;
 };
 
 export const ACCEPT: Record<MediaKind, string> = { image: 'image/jpeg,image/png,image/webp,image/avif', video: 'video/mp4,video/quicktime,video/webm' };
@@ -41,6 +44,11 @@ export async function uploadToLibrary(file: File, meta: { title?: string; alt?: 
   if (meta.title) fd.append('title', meta.title);
   if (meta.alt) fd.append('alt', meta.alt);
   return api<MediaItem>('/api/admin/mediatheque', { form: fd });
+}
+
+/** Envoi d'un fichier choisi, avec retour visuel ; l'erreur d'un envoi refusé est affichée par useAction. */
+export function useMediaUpload(onUploaded: (m: MediaItem) => void, success?: (m: MediaItem) => string) {
+  return useAction((file: File) => uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') }), { success, invalidate: [['mediatheque']], onSuccess: onUploaded });
 }
 
 export function useMediaList(f: { q?: string; kind?: MediaKind; unused?: boolean; page: number; perPage: number }) {
@@ -60,17 +68,21 @@ export function MediaThumb({ m, size = 120 }: { m: MediaItem; size?: number }) {
         <img src={src} alt={m.alt} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${m.focalX}% ${m.focalY}%` }} />
       )}
       {m.kind === 'video' && <Tag style={{ position: 'absolute', left: 6, bottom: 6, margin: 0 }}>Vidéo · {m.durationS ?? '?'} s</Tag>}
+      {m.origine === 'ia' && (
+        <Tag color="purple" title="Illustration générée par IA" style={{ position: 'absolute', right: 6, top: 6, margin: 0 }}>
+          IA
+        </Tag>
+      )}
     </div>
   );
 }
 
 /** Choix d'un média existant (réutilisation) ou envoi d'un nouveau fichier, dans une fenêtre. */
 export function MediaPicker({ open, kind, onClose, onPick }: { open: boolean; kind: MediaKind; onClose: () => void; onPick: (m: MediaItem) => void }) {
-  const { message } = App.useApp();
-  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
-  const [uploading, setUploading] = useState(false);
+  const upload = useMediaUpload(onPick);
+  const uploading = upload.isPending;
   const list = useMediaList({ q, kind, page, perPage: 24 });
   return (
     <Modal open={open} onCancel={onClose} footer={null} width={960} title={kind === 'image' ? 'Choisir une image' : 'Choisir une vidéo'} destroyOnHidden>
@@ -80,17 +92,8 @@ export function MediaPicker({ open, kind, onClose, onPick }: { open: boolean; ki
           <Upload
             accept={ACCEPT[kind]}
             showUploadList={false}
-            beforeUpload={async (file) => {
-              setUploading(true);
-              try {
-                const m = await uploadToLibrary(file, { title: file.name.replace(/\.[^.]+$/, '') });
-                void qc.invalidateQueries({ queryKey: ['mediatheque'] });
-                onPick(m);
-              } catch (e) {
-                void message.error(errorMessage(e));
-              } finally {
-                setUploading(false);
-              }
+            beforeUpload={(file) => {
+              upload.mutate(file);
               return false;
             }}
           >

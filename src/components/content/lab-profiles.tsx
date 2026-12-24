@@ -2,11 +2,13 @@
 
 import { ProForm, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Drawer, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Drawer, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
-import { api } from '@/lib/api';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { api, explain } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
-import { explain, History } from './shared';
+import { History } from './shared';
 
 type Org = { id: string; name: string; city: string | null; verificationStatus: string };
 type Meta = { workCategories: Record<string, string>; workTypes: Record<string, { label: string; category: string }>; materials: Record<string, string> };
@@ -17,20 +19,40 @@ type LabProfile = {
 };
 const VERIF: Record<string, { label: string; color: string }> = { pending: { label: 'À vérifier', color: 'gold' }, approved: { label: 'Vérifié', color: 'success' }, rejected: { label: 'Refusé', color: 'error' } };
 
-function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
+const labInitial = (p: LabProfile['profile']) => ({ description: p?.description ?? '', workTypes: p?.workTypes ?? [], materials: p?.materials ?? [], citiesServed: p?.citiesServed ?? [], turnaroundDays: p?.turnaroundDays ?? undefined, acceptsDigital: p?.acceptsDigital ?? true, phone: p?.phone ?? undefined, website: p?.website ?? undefined, published: p?.published ?? false });
+
+export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const meta = useQuery({ queryKey: ['lab-meta'], staleTime: 3600_000, queryFn: () => api<Meta>('/api/lab/meta') });
   const res = useQuery({ queryKey: ['lab-profile', orgId], queryFn: () => api<LabProfile>(`/api/lab/my-labs/${orgId}/profile`) });
-  const [uploading, setUploading] = useState(false);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['lab-profile', orgId] });
     void qc.invalidateQueries({ queryKey: ['content-history', 'organization', orgId] });
     onChanged();
   };
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<LabProfile>(`/api/lab/my-labs/${orgId}/profile`);
+      const v = onto(labInitial(now.profile), () => qc.setQueryData(['lab-profile', orgId], now));
+      return v && api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body: { ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null } });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Fiche du laboratoire enregistrée'), onSuccess: refresh },
+  );
+  const upload = useAction(
+    (file: File) => {
+      const fd = new FormData();
+      fd.append('photo', file);
+      return api(`/api/lab/my-labs/${orgId}/photos`, { form: fd });
+    },
+    { success: 'Photo ajoutée', onSuccess: refresh },
+  );
   const del = useAction((id: string) => api(`/api/lab/my-labs/${orgId}/photos/${id}`, { method: 'DELETE' }), { success: 'Photo supprimée', onSuccess: refresh });
+  const [form] = Form.useForm();
+  const kept = useKeptForm(form, orgId, res.data && labInitial(res.data.profile));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
-  if (res.isError) return <Alert type="error" title={explain(res.error)} />;
+  // Relecture en échec après un premier chargement : la fiche et la saisie restent
+  if (res.isError && !res.data) return <Alert type="error" title={explain(res.error)} />;
   const p = res.data.profile;
   const m = meta.data;
   const workOptions = m
@@ -43,21 +65,13 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
           key: 'fiche',
           label: 'Fiche',
           children: (
+            <>
+            {kept.notice({ workTypes: Object.fromEntries(Object.entries(m?.workTypes ?? {}).map(([k, w]) => [k, w.label])), materials: m?.materials })}
             <ProForm
-              initialValues={{ description: p?.description ?? '', workTypes: p?.workTypes ?? [], materials: p?.materials ?? [], citiesServed: p?.citiesServed ?? [], turnaroundDays: p?.turnaroundDays ?? undefined, acceptsDigital: p?.acceptsDigital ?? true, phone: p?.phone ?? undefined, website: p?.website ?? undefined, published: p?.published ?? false }}
+              form={form}
+              initialValues={labInitial(p)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={async (v: Record<string, unknown>) => {
-                const body = { ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null };
-                try {
-                  await api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body });
-                  void message.success('Fiche du laboratoire enregistrée');
-                  refresh();
-                  return true;
-                } catch (e) {
-                  void message.error(explain(e));
-                  return false;
-                }
-              }}
+              onFinish={() => kept.save(edit.mutateAsync(kept.edit()))}
             >
               <ProFormSwitch name="published" label="Fiche publiée dans l’annuaire" tooltip="Présentation de 30 caractères et un type de travail au moins pour publier." />
               <ProFormTextArea name="description" label="Présentation" fieldProps={{ rows: 5, maxLength: 4000, showCount: true }} />
@@ -77,6 +91,7 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
               </Row>
               <ProFormText name="website" label="Site web" rules={[{ type: 'url', message: 'Adresse http(s) attendue.' }]} />
             </ProForm>
+            </>
           ),
         },
         {
@@ -87,24 +102,9 @@ function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () => void 
               <Upload
                 accept="image/jpeg,image/png,image/webp"
                 showUploadList={false}
-                customRequest={async ({ file, onSuccess, onError }) => {
-                  setUploading(true);
-                  const fd = new FormData();
-                  fd.append('photo', file as File);
-                  try {
-                    await api(`/api/lab/my-labs/${orgId}/photos`, { form: fd });
-                    onSuccess?.({});
-                    void message.success('Photo ajoutée');
-                    refresh();
-                  } catch (e) {
-                    onError?.(e as Error);
-                    void message.error(explain(e));
-                  } finally {
-                    setUploading(false);
-                  }
-                }}
+                customRequest={({ file, onSuccess, onError }) => void upload.mutateAsync(file as File).then(() => onSuccess?.({}), (e: Error) => onError?.(e))}
               >
-                <Button loading={uploading}>Ajouter une photo</Button>
+                <Button loading={upload.isPending}>Ajouter une photo</Button>
               </Upload>
               <Row gutter={[8, 8]}>
                 {res.data.photos.map((ph) => (

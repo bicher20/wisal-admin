@@ -14,21 +14,23 @@ import {
   type ActionType,
 } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Image, Segmented, Space, Table, Tag, Typography, Upload } from 'antd';
+import { Button, Descriptions, Drawer, Image, Segmented, Space, Table, Tag, Typography, Upload } from 'antd';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { useRef, useState } from 'react';
-import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
+import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, variantChanges, variantInitial, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { api, ApiError, apiWithNewFields } from '@/lib/api';
+import { changedFields, NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { centsToMad, fmtCents } from '@/lib/rubrics';
+import { fmtCents } from '@/lib/rubrics';
 import { ExampleTag } from '@/components/example-tag';
 
 type ProductForm = { name: string; brand?: string; description?: string; categoryId?: string | null; status?: Product['status']; featured?: boolean; vatRateBp?: number; variants?: VariantForm[] };
 
-const variantInitial = (v: Variant): VariantForm => ({ sku: v.sku, label: v.label, priceMad: centsToMad(v.priceCents)!, compareAtMad: centsToMad(v.compareAtCents) ?? null, stock: v.stock, active: v.active, tiers: (v.tiers ?? []).map((t) => ({ minQty: t.minQty, unitPriceMad: centsToMad(t.unitPriceCents)! })) });
+const productBody = (v: ProductForm) => ({ name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp });
+const productInitial = (p: Product): ProductForm => ({ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured, vatRateBp: p.vatRateBp });
 
 function VariantFields() {
   return (
@@ -82,7 +84,7 @@ function NewProduct({ onDone }: { onDone: () => void }) {
       </ProFormGroup>
       <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 4, maxLength: 20000 }} />
       <ProFormGroup>
-        <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        <ProFormSelect name="status" allowClear={false} label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
         <ProFormSwitch name="featured" label="Mis en avant" />
         <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
       </ProFormGroup>
@@ -94,12 +96,43 @@ function NewProduct({ onDone }: { onDone: () => void }) {
 }
 
 function VariantModal({ productId, initial, trigger, onDone }: { productId: string; initial?: Variant; trigger: React.ReactElement; onDone: () => void }) {
-  const save = useAction((v: VariantForm) => (initial ? api(`/api/admin/supply/variants/${initial.id}`, { method: 'PATCH', body: variantBody(v) }) : api(`/api/admin/supply/products/${productId}/variants`, { body: variantBody(v) })), { success: 'Variante enregistrée', onSuccess: onDone });
+  // Variante telle qu'affichée à l'ouverture (la liste peut se rafraîchir derrière) et stock que la personne a vu
+  const [opened, setOpened] = useState(initial);
+  const [seenStock, setSeenStock] = useState(initial?.stock);
+  const save = useAction(
+    async (v: VariantForm) => {
+      if (!opened) return api(`/api/admin/supply/products/${productId}/variants`, { body: variantBody(v) });
+      const changes = variantChanges(opened, v, seenStock);
+      if (!Object.keys(changes).length) return null;
+      const path = `/api/admin/supply/variants/${opened.id}`;
+      if (changes.stock === undefined) return api(path, { method: 'PATCH', body: changes });
+      const moved = (now: number) => {
+        setSeenStock(now);
+        return new ApiError(409, 'STOCK_CHANGED', `Rien n’a été enregistré : le stock est passé de ${seenStock} à ${now} depuis l’ouverture (commandes ou retours). Vérifiez la quantité, puis enregistrez de nouveau ; pour ne pas y toucher, saisissez ${now}.`);
+      };
+      // Le stock s'écrit en valeur absolue : relu juste avant, pour ne pas effacer une commande passée entre-temps
+      const now = (await api<Product>(`/api/admin/supply/products/${productId}`)).variants.find((x) => x.id === opened.id)?.stock;
+      if (now !== undefined && now !== seenStock) throw moved(now);
+      try {
+        // `expectedStock` : l'API vérifie elle-même au moment d'écrire ; une API plus ancienne ne le connaît pas, la relecture suffit alors
+        return await apiWithNewFields(path, { method: 'PATCH', body: { ...changes, expectedStock: seenStock } }, ['expectedStock']);
+      } catch (e) {
+        const stock = e instanceof ApiError && e.code === 'STOCK_CHANGED' ? (e.details as { stock?: number } | undefined)?.stock : undefined;
+        throw stock === undefined ? e : moved(stock);
+      }
+    },
+    { success: (r) => (r === null ? NOTHING : 'Variante enregistrée'), onSuccess: onDone },
+  );
   return (
     <ModalForm<VariantForm>
       title={initial ? `Variante ${initial.sku}` : 'Nouvelle variante'}
       width={640}
       trigger={trigger}
+      onOpenChange={(open) => {
+        if (!open) return;
+        setOpened(initial);
+        setSeenStock(initial?.stock);
+      }}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? variantInitial(initial) : { active: true, stock: 0, tiers: [] }}
@@ -114,29 +147,32 @@ function VariantModal({ productId, initial, trigger, onDone }: { productId: stri
 }
 
 function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () => void; onClose: () => void }) {
-  const { message } = App.useApp();
   const cats = useSupplyCategories();
   const q = useQuery({ queryKey: ['supply-product', id], queryFn: () => api<Product>(`/api/admin/supply/products/${id}`) });
   const refresh = () => {
     void q.refetch();
     onChanged();
   };
-  const update = useAction((v: ProductForm) => api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: { name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp } }), { success: 'Produit enregistré', onSuccess: refresh });
+  const [opened, setOpened] = useState<Product | undefined>();
+  const update = useAction(
+    async (v: ProductForm) => {
+      const changes = opened ? changedFields(productBody(productInitial(opened)), productBody(v)) : productBody(v);
+      return Object.keys(changes).length ? api(`/api/admin/supply/products/${id}`, { method: 'PATCH', body: changes }) : null;
+    },
+    { success: (r) => (r === null ? NOTHING : 'Produit enregistré'), onSuccess: refresh },
+  );
   const trashDays = useTrashDays();
   const remove = useAction((reason?: string) => api<{ orders?: number }>(`/api/admin/supply/products/${id}`, { method: 'DELETE', body: reason ? { reason } : {} }), { success: `Produit mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: () => { onChanged(); onClose(); } });
   const trashConfirm = useTrashConfirm();
   const delImage = useAction((imageId: string) => api(`/api/admin/supply/products/${id}/images/${imageId}`, { method: 'DELETE' }), { success: 'Photo retirée', onSuccess: refresh });
-  const upload = async (files: File[]) => {
-    const form = new FormData();
-    for (const f of files) form.append('images', f);
-    try {
-      await api(`/api/admin/supply/products/${id}/images`, { form });
-      void message.success('Photos ajoutées');
-      refresh();
-    } catch (e) {
-      void message.error(errorMessage(e));
-    }
-  };
+  const upload = useAction(
+    (files: File[]) => {
+      const form = new FormData();
+      for (const f of files) form.append('images', f);
+      return api(`/api/admin/supply/products/${id}/images`, { form });
+    },
+    { success: 'Photos ajoutées', onSuccess: refresh },
+  );
   const p = q.data;
   return (
     <QueryState isPending={q.isPending} error={q.error}>
@@ -156,9 +192,10 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
               title="Modifier le produit"
               width={720}
               trigger={<Button>Modifier le produit</Button>}
+              onOpenChange={(open) => open && setOpened(p)}
               submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
               modalProps={{ destroyOnHidden: true }}
-              initialValues={{ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured, vatRateBp: p.vatRateBp }}
+              initialValues={productInitial(p)}
               onFinish={async (v) => {
                 await update.mutateAsync(v);
                 return true;
@@ -171,10 +208,9 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
               </ProFormGroup>
               <ProFormTextArea name="description" label="Description" fieldProps={{ rows: 6, maxLength: 20000 }} />
               <ProFormGroup>
-                <ProFormSelect name="status" label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+                <ProFormSelect name="status" allowClear={false} label="Statut" width="sm" options={Object.entries(PRODUCT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
                 <ProFormSwitch name="featured" label="Mis en avant" />
                 <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
-        <ProFormSelect name="vatRateBp" label="TVA" width="sm" options={VAT_OPTIONS} tooltip="Les prix saisis sont TTC ; la TVA est détaillée sur les reçus et devis." rules={[{ required: true }]} />
               </ProFormGroup>
             </ModalForm>
             {p.status === 'active' && (
@@ -222,11 +258,11 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
                   accept="image/jpeg,image/png,image/webp"
                   showUploadList={false}
                   beforeUpload={(f, list) => {
-                    if (f === list[0]) void upload(list.slice(0, 10 - (p.images ?? []).length));
+                    if (f === list[0]) upload.mutate(list.slice(0, 10 - (p.images ?? []).length));
                     return false;
                   }}
                 >
-                  <Button>Ajouter des photos</Button>
+                  <Button loading={upload.isPending}>Ajouter des photos</Button>
                 </Upload>
               )}
             </Space>
