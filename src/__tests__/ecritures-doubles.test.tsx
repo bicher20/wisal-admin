@@ -64,4 +64,42 @@ describe('écritures simultanées', { timeout: 60_000 }, () => {
     expect(fn).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(/Enregistrement en cours/)).toBeTruthy();
   });
+
+  it('valeur qui se contient elle-même : l’envoi part quand même', async () => {
+    const fn = vi.fn(async () => undefined);
+    afficher(<Essai fn={fn} />);
+    const boucle: Record<string, unknown> = {};
+    boucle.soi = boucle;
+    act(() => action.mutate(boucle));
+    await waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('envoi resté sans réponse', { timeout: 60_000 }, () => {
+  afterEach(() => void vi.restoreAllMocks());
+  it('abandonné après le délai, avec un message ; le même geste redevient possible', async () => {
+    // Délai d'un envoi raccourci (60 s → 40 ms) ; comme fetch, un signal abandonné rejette tout de suite
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms === 60_000 ? 40 : ms));
+    let envois = 0;
+    let muet = true;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (String(url).endsWith('/api/auth/csrf')) return new Response(JSON.stringify({ csrfToken: 'c' }), { status: 200 });
+      envois++;
+      if (!muet) return new Response('{}', { status: 200 });
+      return new Promise((_, non) => {
+        if (init.signal?.aborted) non(init.signal.reason);
+        else init.signal?.addEventListener('abort', () => non(init.signal!.reason));
+      });
+    });
+    const { api } = await import('@/lib/api');
+    afficher(<Essai fn={(v) => api('/api/x', { body: v })} />);
+    const b = screen.getByText('Envoyer').closest('button')!;
+    act(() => b.click());
+    expect((await screen.findByText(/Pas de réponse/, {}, { timeout: 5_000 })).textContent).toMatch(/vérifiez/i);
+    muet = false;
+    act(() => b.click());
+    expect(await screen.findByText('Fait', {}, { timeout: 5_000 })).toBeTruthy();
+    expect(envois).toBe(2);
+  });
 });

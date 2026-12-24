@@ -35,6 +35,10 @@ export function withQuery(path: string, query?: Query): string {
 /** Étapes de connexion : un 401 y dit « mauvais mot de passe » ou « code expiré », pas « session à renouveler ». */
 const SIGN_IN = /^\/api\/auth\/(refresh|login|forgot-password|reset-password)(\/|$)/;
 
+/** Une écriture sans réponse ne bloque pas l'écran pour toujours. Fichiers : le temps d'un envoi lent. */
+const WRITE_TIMEOUT = 60_000;
+const FILES_TIMEOUT = 600_000;
+
 /**
  * Appel à l'API depuis le navigateur : cookies httpOnly, jeton CSRF sur toute écriture, renouvellement automatique de la
  * session (jeton d'accès de 15 min), partagé entre requêtes et onglets, puis nouvel essai.
@@ -43,7 +47,8 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
   const method = init.method ?? (init.body !== undefined || init.form ? 'POST' : 'GET');
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-  return fetchWithSession(
+  const timeout = init.form ? FILES_TIMEOUT : method === 'GET' ? null : WRITE_TIMEOUT;
+  const response = fetchWithSession(
     method,
     (csrf) =>
       fetch(`${env.NEXT_PUBLIC_API_URL}${withQuery(path, init.query)}`, {
@@ -51,9 +56,14 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
         credentials: 'include',
         headers: csrf ? { ...headers, 'X-CSRF-Token': csrf } : headers,
         body: init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),
+        ...(timeout ? { signal: AbortSignal.timeout(timeout) } : {}),
       }),
     { renew: !SIGN_IN.test(path) },
   );
+  return response.catch((e: unknown) => {
+    if (!timeout || !(e instanceof Error) || e.name !== 'TimeoutError') throw e;
+    throw new ApiError(0, 'NO_ANSWER', 'Pas de réponse du serveur. L’enregistrement a peut-être été fait : vérifiez avant de recommencer.');
+  });
 }
 
 export async function api<T>(path: string, init: Parameters<typeof apiResponse>[1] = {}): Promise<T> {
