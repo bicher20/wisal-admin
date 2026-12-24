@@ -55,7 +55,10 @@ describe('Job « image » de la CI', () => {
     // Mêmes entrées : la publication reprend les couches déjà contrôlées
     for (const b of builds) expect(b).toMatch(/build-args: \|\n\s+WISAL_COMMIT=\$\{\{ github\.sha \}\}/);
     expect(steps[check]).toContain('run: bash scripts/verifier-image.sh "$IMAGE" "$GITHUB_SHA"');
-    expect(load).toContain(/IMAGE: (\S+)/.exec(steps[check]!)![1]!);
+    // Étiquette de contrôle propre à l'exécution (serveur partagé), et image locale retirée quoi qu'il arrive (T4)
+    expect(job).toMatch(/\n    env:\n(?: +#.*\n)* +IMAGE: wisal-image:\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}\n/);
+    expect(load).toContain('tags: ${{ env.IMAGE }}');
+    expect(steps.at(-1)).toMatch(/^if: always\(\)[\s\S]*docker image rm "\$IMAGE"/);
   });
   it('droits et étiquettes publiées inchangés', () => {
     expect(job).toMatch(/permissions:\n\s+contents: read\n\s+packages: write\n\s+steps:/);
