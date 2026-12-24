@@ -1,19 +1,17 @@
 'use client';
 
 import { Alert, Button, Form, Input } from 'antd';
-import { useQueryClient } from '@tanstack/react-query';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
 import { api, errorMessage } from '@/lib/api';
-import { safeNext, type Me } from '@/lib/session';
+import { hardRedirect } from '@/lib/navigation';
+import { rememberAccount, safeNext, type Me } from '@/lib/session';
 
 type Step = 'credentials' | 'totp' | 'email_otp';
 
 export function LoginForm() {
-  const router = useRouter();
   const next = safeNext(useSearchParams().get('suite'));
-  const qc = useQueryClient();
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,10 +19,11 @@ export function LoginForm() {
 
   const finish = async () => {
     const me = await api<Me>('/api/auth/me');
-    qc.setQueryData(['me'], me);
-    if (me.kind !== 'staff') router.replace('/acces-refuse');
-    else if (!me.mfaEnabled) router.replace(`/securite?suite=${encodeURIComponent(next)}`);
-    else router.replace(next);
+    rememberAccount(me.id);
+    // Page chargée à neuf : aucune donnée d'un compte précédent n'est réutilisée
+    if (me.kind !== 'staff') hardRedirect('/acces-refuse');
+    else if (!me.mfaEnabled) hardRedirect(`/securite?suite=${encodeURIComponent(next)}`);
+    else hardRedirect(next);
   };
 
   const run = async (fn: () => Promise<void>) => {

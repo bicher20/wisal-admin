@@ -1,8 +1,9 @@
 'use client';
 
 import { App } from 'antd';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, resetCsrf } from './api';
+import { hardRedirect } from './navigation';
 import { canAny, permissionsOf } from './permissions';
 
 export type Me = {
@@ -18,6 +19,39 @@ export type Me = {
   staffPermissions?: string[];
 };
 
+/** Compte connecté, partagé par les onglets : chacun sait ainsi que la session a été fermée ou qu'un autre compte l'a prise. */
+export const SESSION_ACCOUNT_KEY = 'wisal-admin.session.compte';
+/** Dernier compte connecté sur ce poste, gardé après la fin de session : ses brouillons ne sont pas pour le suivant. */
+const LAST_ACCOUNT_KEY = 'wisal-admin.dernier-compte';
+/** Brouillons gardés sur ce poste (épingles non enregistrées, location-picker). */
+export const LOCAL_DRAFT_PREFIX = 'wisal-admin:epingle:';
+
+function clearLocalDrafts() {
+  for (const k of Object.keys(localStorage)) if (k.startsWith(LOCAL_DRAFT_PREFIX)) localStorage.removeItem(k);
+}
+export function rememberAccount(id: string | null) {
+  try {
+    if (id === null) return localStorage.removeItem(SESSION_ACCOUNT_KEY);
+    if (localStorage.getItem(LAST_ACCOUNT_KEY) !== id) {
+      // Premier passage de cette version : le propriétaire des brouillons est inconnu, ils sont gardés
+      if (localStorage.getItem(LAST_ACCOUNT_KEY)) clearLocalDrafts();
+      localStorage.setItem(LAST_ACCOUNT_KEY, id);
+    }
+    if (localStorage.getItem(SESSION_ACCOUNT_KEY) !== id) localStorage.setItem(SESSION_ACCOUNT_KEY, id);
+  } catch {
+    // stockage indisponible (navigation privée stricte) : les autres onglets ne sont pas prévenus
+  }
+}
+
+let onLeave: ((url: string) => void) | null = null;
+/** Écran à vider avant de quitter la page (SessionGuard). */
+export function setLeaveHandler(fn: ((url: string) => void) | null) {
+  onLeave = fn;
+}
+/** Quitte la page en la vidant d'abord : rien du compte ne reste visible pendant le chargement de la suivante. */
+export const leavePage = (url: string) => (onLeave ?? hardRedirect)(url);
+export const currentUrl = () => window.location.pathname + window.location.search;
+
 /** Utilisateur connecté ; null si personne (les cookies httpOnly sont lus par l'API seulement). */
 export function useMe() {
   return useQuery({
@@ -26,7 +60,9 @@ export function useMe() {
     retry: false,
     queryFn: async () => {
       try {
-        return await api<Me>('/api/auth/me');
+        const me = await api<Me>('/api/auth/me');
+        rememberAccount(me.id);
+        return me;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
         throw e;
@@ -43,7 +79,6 @@ export function useCan() {
 }
 
 export function useLogout() {
-  const qc = useQueryClient();
   const { message } = App.useApp();
   return async () => {
     try {
@@ -56,8 +91,13 @@ export function useLogout() {
       }
     }
     resetCsrf();
-    qc.clear();
-    window.location.assign('/connexion');
+    rememberAccount(null);
+    try {
+      clearLocalDrafts();
+    } catch {
+      // stockage indisponible : rien n'y était gardé
+    }
+    leavePage('/connexion');
   };
 }
 

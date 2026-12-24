@@ -5,6 +5,7 @@ import frFR from 'antd/locale/fr_FR';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import '@/lib/format';
+import { SessionGuard } from '@/components/session-guard';
 import { BRAND } from '@/lib/brand';
 
 /**
@@ -72,7 +73,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <ConfigProvider locale={frFR} theme={theme} form={{ requiredMark }}>
-        <App>{children}</App>
+        <App>
+          <SessionGuard>{children}</SessionGuard>
+        </App>
       </ConfigProvider>
     </QueryClientProvider>
   );

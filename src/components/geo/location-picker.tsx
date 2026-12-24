@@ -1,5 +1,6 @@
 'use client';
 
+import { LOCAL_DRAFT_PREFIX } from '@/lib/session';
 import { Alert, AutoComplete, Button, Space, Tag, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
@@ -44,7 +45,7 @@ function pinElement() {
  * toujours à confirmer de nouveau. Fiches qui ont une épingle en attente : avertissement avant de quitter.
  */
 type PinDraft = { lat: number; lng: number; placeId: string | null; at: number };
-const DRAFT_PREFIX = 'wisal-admin:epingle:';
+const DRAFT_PREFIX = LOCAL_DRAFT_PREFIX;
 const DRAFT_TTL = 7 * 24 * 3600_000;
 const unsaved = new Set<string>();
 
@@ -70,9 +71,9 @@ function writePinDraft(key: string, d: PinDraft | null) {
     // stockage indisponible : l'avertissement avant de quitter reste actif
   }
 }
-/** Une épingle de la page n'est pas encore confirmée : à demander avant de fermer une fiche. */
-export function hasUnconfirmedPin(): boolean {
-  return unsaved.size > 0;
+/** Une épingle de la page (ou de la fiche `key`) n'est pas encore confirmée : à demander avant de fermer, à dire à l'enregistrement. */
+export function hasUnconfirmedPin(key?: string): boolean {
+  return key ? unsaved.has(key) : unsaved.size > 0;
 }
 const samePoint = (a: LatLng, b: LatLng) => Math.abs(a.lat - b.lat) < 1e-6 && Math.abs(a.lng - b.lng) < 1e-6;
 
