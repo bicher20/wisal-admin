@@ -41,7 +41,7 @@ export type LeadDetail = Lead & { message: string | null; data: Record<string, u
   consentRequests?: { partnerId: string; partnerName: string }[];
 };
 /** Partenaire proposé aux clients. `accepted` : déjà accepté au moins une fois, nom et structure figés. */
-export type Partner = { id: string; name: string; organizationId: string | null; organizationName: string | null; rubrics: string[]; active: boolean; activeConsents: number; accepted: boolean };
+export type Partner = { id: string; name: string; organizationId: string | null; organizationName: string | null; /** Nom que le client lit avant d'accepter ; absent des API antérieures. */ shownName?: string; rubrics: string[]; active: boolean; activeConsents: number; accepted: boolean };
 
 export type Stage = { id: string; key: string; label: string; position: number; kind: 'open' | 'won' | 'lost'; countsAsContact: boolean; active: boolean; isSystem?: boolean };
 export type LostReason = { id: string; key: string; label: string; excludeFromConversion: boolean; recontactAfterDays: number | null; active: boolean };

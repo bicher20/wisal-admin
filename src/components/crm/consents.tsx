@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Form, Popconfirm, Select, Skeleton, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage } from '@/lib/api';
@@ -53,11 +53,16 @@ const useLead = (id: string | undefined, enabled = true, fresh = false) => useQu
 /** Accords du client, partenaire par partenaire : date, retrait, et demande d'accord. Rien si l'API ne les connaît pas. */
 export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
   const leadId = l.id;
+  const qc = useQueryClient();
   const known = !!l.consents;
   const partners = usePartners(known);
   const ask = useAction((partnerId: string) => api(`/api/admin/crm/leads/${leadId}/consent-requests`, { body: { partnerId } }), {
     success: 'Accord demandé au client',
     invalidate: [['leads', leadId]],
+    onError: (e) => {
+      // Adresse effacée, ou accord donné entre-temps : la fiche relue le montre
+      if (e instanceof ApiError && ['NO_CLIENT_EMAIL', 'ALREADY_REQUESTED'].includes(e.code)) void qc.invalidateQueries({ queryKey: ['leads', leadId] });
+    },
   });
   // Heure de l'affichage : rendu stable
   const [now] = useState(() => Date.now());

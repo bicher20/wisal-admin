@@ -60,6 +60,8 @@ type AdminSession = {
   city: string | null;
   venue: string | null;
   online: boolean;
+  /** Lien de la classe virtuelle ; absent des API antérieures. */
+  onlineUrl?: string | null;
   capacity: number | null;
   seatsTaken: number;
   price: number;
@@ -72,7 +74,7 @@ type AdminSession = {
 
 const sessionColumns = {
   date: { title: 'Date', dataIndex: 'startsAt', width: 150, render: (_: unknown, s: AdminSession) => fmtDateTime(s.startsAt) },
-  place: { title: 'Lieu', dataIndex: 'city', width: 170, render: (_: unknown, s: AdminSession) => (s.online ? 'En ligne' : [s.venue, s.city].filter(Boolean).join(', ') || '—') },
+  place: { title: 'Lieu', dataIndex: 'city', width: 170, render: (_: unknown, s: AdminSession) => (s.online ? (s.onlineUrl ? `En ligne : ${s.onlineUrl}` : 'En ligne') : [s.venue, s.city].filter(Boolean).join(', ') || '—') },
   seats: { title: 'Places', dataIndex: 'seatsTaken', width: 90, render: (_: unknown, s: AdminSession) => (s.capacity ? `${s.seatsTaken} / ${s.capacity}` : s.seatsTaken) },
   regs: {
     title: 'Inscriptions',
@@ -111,7 +113,7 @@ function Sessions({ c }: { c: Course }) {
 /** Tout ce que le site publie d'une formation (API : `getCourse`), montré ici : si l'un change, il est à relire. */
 const COURSE_LABELS = { title: 'Titre', organizationName: 'Organisme', organizationVerified: 'Vérification', theme: 'Thème', audiences: 'Public', level: 'Niveau', language: 'Langue', format: 'Format', durationHours: 'Durée', trainers: 'Formateurs', accreditation: 'Accréditation', elearningPrice: 'Prix e-learning', elearningUrl: 'Lien e-learning', summary: 'Résumé', description: 'Programme', objectives: 'Objectifs', sessions: 'Sessions' };
 type Seen = Course & { sessions: unknown };
-const withSessions = (c: Course, sessions: AdminSession[]): Seen => ({ ...c, sessions: sessions.map((s) => [s.id, s.startsAt, s.endsAt, s.city, s.venue, s.online, s.capacity, s.price, s.status]) });
+const withSessions = (c: Course, sessions: AdminSession[]): Seen => ({ ...c, sessions: sessions.map((s) => [s.id, s.startsAt, s.endsAt, s.city, s.venue, s.online, s.onlineUrl, s.capacity, s.price, s.status]) });
 /** Champs changés entre deux versions. Seule la date a bougé : ce que l'écran ne montre pas a changé, à signaler aussi. */
 function courseChanges(shown: Seen, now: Seen): string[] {
   const names = differences(shown, now, COURSE_LABELS);

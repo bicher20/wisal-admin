@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, App, Button, Input, Space } from 'antd';
+import { Alert, App, Button, Input, Space, Tag } from 'antd';
 import { useState } from 'react';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { at, same } from '@/lib/fields';
@@ -90,6 +90,23 @@ export function useIdentityDecision<T extends Row>(o: { read: (id: string) => Pr
     />
   );
   return { approve: (row: T) => decide.mutate({ row, decision: 'approve' }), reject, notice, pending: decide.isPending };
+}
+
+/** Identité vérifiée puis changée par la personne : l'ancienne et la nouvelle valeur, avant toute décision. Rien pour une première demande. */
+export function VerifiedBefore<T extends object>({ row, previous, labels, show = {} }: { row: T; previous: object | null | undefined; labels: Record<string, string>; show?: Record<string, Record<string, string>> }) {
+  if (!previous) return null;
+  const text = (k: string, v: unknown) => (v === null || v === undefined || v === '' ? 'vide' : (show[k]?.[String(v)] ?? String(v)));
+  const changes = Object.keys(labels).filter((k) => k in previous && !same(at(previous, [k]), at(row, [k])));
+  return (
+    <div data-testid="identite-avant" style={{ fontSize: 12 }}>
+      <Tag color="warning">Déjà vérifiée, puis modifiée</Tag>
+      {changes.map((k) => (
+        <div key={k}>
+          {labels[k]} : <del>{text(k, at(previous, [k]))}</del> → <strong>{text(k, at(row, [k]))}</strong>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** « Valider » et « Refuser » d'une ligne ; motif du refus obligatoire, envoyé à l'intéressé. */

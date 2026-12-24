@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { LabProfiles } from '@/components/content/lab-profiles';
-import { DecisionButtons, pendingOrganizations, useIdentityDecision } from '@/components/identity-decision';
+import { DecisionButtons, pendingOrganizations, useIdentityDecision, VerifiedBefore } from '@/components/identity-decision';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
@@ -14,7 +14,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { pageQuery } from '@/lib/table';
 import { ExampleTag } from '@/components/example-tag';
 
-type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string; updatedAt?: string };
+type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string; updatedAt?: string; previous?: Record<string, string | null> | null };
 type DirectoryLab = { id: string; slug: string; name: string; city: string | null; verified: boolean };
 type OrderDetail = {
   order: { id: string; reference: string; patientRef: string; workTypeLabel: string; teeth: string[]; materialLabel: string | null; shadeSystem: string | null; shade: string | null; dueDate: string | null; status: string; statusLabel?: string; cancelReason: string | null; createdAt: string };
@@ -27,6 +27,8 @@ type OrderDetail = {
 const STEPS: Record<string, string> = { sent: 'Envoyé', received: 'Reçu', in_production: 'En fabrication', try_in: 'Essayage', shipped: 'Expédié', delivered: 'Livré', cancelled: 'Annulé' };
 const STATUS = { pending: 'À vérifier', approved: 'Vérifiés', rejected: 'Refusés' } as const;
 
+const IDENTITY = { name: 'Nom', city: 'Ville' };
+
 /** File de vérification des laboratoires (structures de type « lab ») : badge « Vérifié » et droit de recevoir des bons. */
 function Verification() {
   const ref = useRef<ActionType>(null);
@@ -34,7 +36,7 @@ function Verification() {
   const identity = useIdentityDecision<Org>({
     read: (id) => pendingOrganizations<Org>(id, 'lab'),
     path: (id) => `/api/admin/organizations/${id}/decision`,
-    labels: { name: 'Nom', city: 'Ville' },
+    labels: IDENTITY,
     name: (o) => o.name,
     reload: () => void ref.current?.reload(),
   });
@@ -57,7 +59,7 @@ function Verification() {
       }}
       pagination={{ pageSize: 25, showSizeChanger: false }}
       columns={[
-        { title: 'Laboratoire', dataIndex: 'name' },
+        { title: 'Laboratoire', dataIndex: 'name', render: (_, o) => <>{o.name}<VerifiedBefore row={o} previous={o.previous} labels={IDENTITY} /></> },
         { title: 'Ville', dataIndex: 'city', width: 160 },
         { title: 'Inscrit le', dataIndex: 'createdAt', width: 160, render: (_, o) => fmtDateTime(o.createdAt) },
         ...(status === 'rejected' ? [{ title: 'Motif', dataIndex: 'rejectionReason' as const }] : []),

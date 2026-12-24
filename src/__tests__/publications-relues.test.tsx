@@ -213,7 +213,7 @@ describe('produit d’équipement Wisal', { timeout: 120_000 }, () => {
     for (const t of ['Description lue', 'Face avant', '18 L']) expect(await trouver(t)).toBeTruthy();
     expect(envois()).toEqual([]);
     fireEvent.click(await screen.findByTestId('publier-produit'));
-    await waitFor(() => expect(envois()).toEqual([['POST', `${LISTE}/q1/status`, { status: 'published' }]]), { timeout: 20_000 });
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LISTE}/q1/status`, { status: 'published', updatedAt: 'v1' }]]), { timeout: 20_000 });
   });
   it.each([
     ['description', { description: 'Description du collègue' }, 'Description', 'Description du collègue'],
