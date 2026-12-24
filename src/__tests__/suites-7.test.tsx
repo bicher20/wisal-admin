@@ -81,6 +81,28 @@ describe('annonces à attribuer', { timeout: 120_000 }, () => {
     expect(await trouver(/Rien n’a été changé/)).toBeTruthy();
     expect(envois()).toEqual([]);
   });
+  it('Q3 : structure supprimée : « À la personne » reste possible et le dit ; « À la structure » impossible', async () => {
+    await ouvrir([annonce({ heldOrganizationId: null, heldOrganizationName: null })]);
+    await trouver('Cabinet à céder');
+    expect((screen.getByText('À la structure').closest('button') as HTMLButtonElement).disabled).toBe(true);
+    await cliquer('À la personne');
+    expect(await trouver(/n’existe plus/)).toBeTruthy();
+    await confirmer('Attribuer à la personne');
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LISTE}/a1/attribution`, { to: 'person' }]]), { timeout: 20_000 });
+  });
+  it.each([
+    ['nom donné avec l’annonce', { heldOrganizationName: 'Clinique Rif' }, (): void => void (etat.donnees[`${LISTE}/a1`] = annonce({ heldOrganizationName: 'Clinique Renommée' }))],
+    ['nom lu à part', {}, (): void => void (etat.donnees['/api/admin/accounts/organizations/o1'] = { id: 'o1', name: 'Clinique Renommée' })],
+  ])('Q6 : structure renommée depuis l’affichage (%s) : rien ne part', async (_n, over, renommer) => {
+    await ouvrir([annonce(over)]);
+    const tr = (await trouver('Cabinet à céder')).closest('tr')!;
+    await waitFor(() => expect(tr.textContent).toContain('Clinique Rif'), { timeout: 20_000 });
+    renommer();
+    await cliquer('À la structure');
+    await confirmer('Attribuer à la structure');
+    expect(await trouver(/Rien n’a été changé/)).toBeTruthy();
+    expect(envois()).toEqual([]);
+  });
   it('N5 : filtre de l’API : corbeille comprise, nom de la structure lu dans la ligne, archives pas parcourues', async () => {
     etat.donnees = { [LISTE]: un(annonce({ title: 'Déjà à la corbeille', trashId: 't1', heldOrganizationName: 'Clinique Rif' })) };
     afficher(await page(import('@/app/(admin)/moderation/a-attribuer/page')));

@@ -1,7 +1,7 @@
 'use client';
 
 import { PageContainer, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Popconfirm, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import type { ContentListing } from '@/components/content/listing-editor';
@@ -33,10 +33,12 @@ async function readHeld(): Promise<ContentListing[] | null> {
   }
 }
 
+const readName = (id: string) => api<{ name: string }>(`/api/admin/accounts/organizations/${id}`);
+
 /** Nom de la structure quittée : donné avec l'annonce, sinon lu à part (API d'avant). Null : illisible, ou pas encore lu. */
 function useStructure(l: ContentListing): { name: string | null; reading: boolean } {
   const id = l.heldOrganizationId;
-  const q = useQuery({ queryKey: ['held-org', id], enabled: !!id && !l.heldOrganizationName, retry: false, staleTime: 300_000, queryFn: () => api<{ name: string }>(`/api/admin/accounts/organizations/${id}`) });
+  const q = useQuery({ queryKey: ['held-org', id], enabled: !!id && !l.heldOrganizationName, retry: false, staleTime: 300_000, queryFn: () => readName(id!) });
   return { name: l.heldOrganizationName || q.data?.name || null, reading: q.isFetching };
 }
 
@@ -47,29 +49,31 @@ function Structure({ l }: { l: ContentListing }) {
 
 type To = 'organization' | 'person';
 /** Les deux choix. Chaque confirmation nomme l'annonce, la personne et la structure : une erreur de ligne doit se voir. */
-function Choice({ l, onDecide }: { l: ContentListing; onDecide: (to: To) => Promise<unknown> }) {
+function Choice({ l, onDecide }: { l: ContentListing; onDecide: (to: To, structure: string | null) => Promise<unknown> }) {
   const { name: structure } = useStructure(l);
   const person = l.ownerName?.trim();
-  const readable = !!structure && !!person && !!l.title?.trim();
+  // Structure supprimée depuis : il ne reste que la personne
+  const deleted = !l.heldOrganizationId;
+  const readable = (!!structure || deleted) && !!person && !!l.title?.trim();
   const confirm = (to: To) => (
     <div style={{ maxWidth: 360 }}>
       <ul style={{ margin: '4px 0', paddingInlineStart: 18 }}>
         <li>Annonce : <strong>« {l.title} »</strong></li>
         <li>Personne : <strong>{person}</strong> ({l.ownerEmail})</li>
-        <li>Structure : <strong>{structure}</strong></li>
+        <li>Structure : <strong>{deleted ? 'supprimée' : structure}</strong></li>
       </ul>
       {to === 'organization'
         ? <>Les responsables de {structure} verront cette annonce et sauront que {person} en est l’auteur. À choisir seulement si l’annonce est bien celle de la structure.</>
-        : <>{person} retrouve l’annonce dans son espace, en son nom. {structure} n’en est pas informée et ne la voit pas.</>}{' '}
+        : <>{person} retrouve l’annonce dans son espace, en son nom. {deleted ? 'La structure qu’elle a quittée n’existe plus.' : `${structure} n’en est pas informée et ne la voit pas.`}</>}{' '}
       <strong>C’est définitif : le choix ne se reprend pas.</strong>
     </div>
   );
   const button = (to: To) => {
     const text = to === 'organization' ? 'À la structure' : 'À la personne';
-    if (!readable) return <Tooltip key={to} title="Le titre, le nom de la personne et celui de la structure doivent être lisibles avant de décider."><Button size="small" disabled>{text}</Button></Tooltip>;
+    if (!readable || (deleted && to === 'organization')) return <Tooltip key={to} title={deleted ? 'Cette structure n’existe plus.' : 'Le titre, le nom de la personne et celui de la structure doivent être lisibles avant de décider.'}><Button size="small" disabled>{text}</Button></Tooltip>;
     const ok = to === 'organization' ? 'Attribuer à la structure' : 'Attribuer à la personne';
     return (
-      <Popconfirm key={to} title={`${ok} ?`} description={confirm(to)} okText={ok} cancelText="Annuler" onConfirm={() => onDecide(to)}>
+      <Popconfirm key={to} title={`${ok} ?`} description={confirm(to)} okText={ok} cancelText="Annuler" onConfirm={() => onDecide(to, structure)}>
         <Button size="small">{text}</Button>
       </Popconfirm>
     );
@@ -84,12 +88,15 @@ function Choice({ l, onDecide }: { l: ContentListing; onDecide: (to: To) => Prom
 export default function ToAttribute() {
   const ref = useRef<ActionType>(null);
   const [old, setOld] = useState(false);
+  const qc = useQueryClient();
   const reload = () => ref.current?.reload();
   const decide = useAction(
-    async ({ l, to }: { l: ContentListing; to: 'organization' | 'person' }) => {
+    async ({ l, to, structure }: { l: ContentListing; to: To; structure: string | null }) => {
       const now = await api<ContentListing>(`${LIST}/${l.id}`);
       if (!now.heldAt) throw new ApiError(409, 'ALREADY_DECIDED', 'Rien n’a été changé : cette annonce a déjà été attribuée. La liste est actualisée.');
-      if (now.heldOrganizationId !== l.heldOrganizationId || now.ownerId !== l.ownerId || now.title !== l.title || now.ownerName !== l.ownerName) throw new ApiError(409, 'CHANGED_SINCE', 'Rien n’a été changé : le titre, la personne ou la structure n’est plus le même. La liste est actualisée : relisez, puis décidez.');
+      // Nom de la structure tel qu'il a été confirmé : renommée depuis, elle est à relire
+      const name = now.heldOrganizationId ? now.heldOrganizationName || (await readName(now.heldOrganizationId)).name : null;
+      if (name !== structure || now.heldOrganizationId !== l.heldOrganizationId || now.ownerId !== l.ownerId || now.title !== l.title || now.ownerName !== l.ownerName) throw new ApiError(409, 'CHANGED_SINCE', 'Rien n’a été changé : le titre, la personne ou la structure n’est plus le même. La liste est actualisée : relisez, puis décidez.');
       await api(`${LIST}/${l.id}/attribution`, { body: { to } });
       return to;
     },
@@ -97,7 +104,9 @@ export default function ToAttribute() {
       success: (to) => `Annonce attribuée à ${to === 'organization' ? 'la structure' : 'la personne'}. Elle reste retirée du site : son nouveau responsable la remettra en ligne.`,
       onSuccess: reload,
       onError: (e) => {
-        if (e instanceof ApiError && e.status === 409) reload();
+        if (!(e instanceof ApiError) || e.status !== 409) return;
+        reload();
+        void qc.invalidateQueries({ queryKey: ['held-org'] });
       },
     },
   );
@@ -124,7 +133,7 @@ export default function ToAttribute() {
             title: '',
             valueType: 'option',
             width: 260,
-            render: (_, l) => [<Choice key="c" l={l} onDecide={(to) => saved(decide.mutateAsync({ l, to }))} />],
+            render: (_, l) => [<Choice key="c" l={l} onDecide={(to, structure) => saved(decide.mutateAsync({ l, to, structure }))} />],
           },
         ]}
       />
