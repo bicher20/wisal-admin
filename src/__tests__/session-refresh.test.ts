@@ -28,7 +28,13 @@ function createServer() {
     if (method !== 'GET' && (init.headers as Record<string, string>)['X-CSRF-Token'] !== sent.csrf) return json(403, { code: 'CSRF_INVALID', message: 'Jeton invalide.' });
     if (path === '/api/auth/refresh') {
       server.refreshes++;
-      if (server.mode === 'hang') return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason)));
+      // Comme fetch : un signal déjà abandonné rejette tout de suite (l'événement « abort » ne revient pas)
+      if (server.mode === 'hang') {
+        return new Promise((_, reject) => {
+          if (init.signal?.aborted) reject(init.signal.reason);
+          else init.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+        });
+      }
       if (server.refreshStatus) return json(server.refreshStatus, { code: 'ERROR', message: 'Refus.' });
       if (server.mode === 'down') return json(503, { code: 'ERROR', message: 'Panne' });
       if (server.mode === 'refused' || used.has(sent.refresh) || server.reuse) {
