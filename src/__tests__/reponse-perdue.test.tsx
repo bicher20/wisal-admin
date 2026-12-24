@@ -113,7 +113,7 @@ describe('clé d’envoi', () => {
   });
   it('422, clé déjà prise par un autre contenu : écran à relire, puis clé neuve', async () => {
     s.ecriture = json(422, { code: 'IDEMPOTENCY_KEY_REUSED', message: 'Clé déjà utilisée.' });
-    expect(await echec(ecrire())).toMatchObject({ code: 'NO_ANSWER' });
+    expect(await echec(ecrire())).toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Clé déjà utilisée.', details: { doubt: true } });
     s.ecriture = json(200, {});
     await ecrire();
     expect(new Set(cles()).size).toBe(2);

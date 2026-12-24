@@ -129,7 +129,8 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
   // Clé déjà prise par un autre contenu : quelque chose est parti, l'écran se relit ; le prochain envoi aura une clé neuve
   if (gesture !== null && (await codeOf(res, 422)) === 'IDEMPOTENCY_KEY_REUSED') {
     lost.delete(gesture);
-    throw noAnswer();
+    const { message } = (await res.json()) as { message?: string };
+    throw new ApiError(422, 'IDEMPOTENCY_KEY_REUSED', message ?? noAnswer().message, { doubt: true });
   }
   if (!read && (await doubtful(res))) throw doubt();
   if (gesture !== null) lost.delete(gesture);
