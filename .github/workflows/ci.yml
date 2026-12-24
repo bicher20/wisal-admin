@@ -40,6 +40,14 @@ jobs:
       - name: Build
         run: npm run build
 
+  parcours:
+    # Parcours de bout en bout, dans Chrome (wisal-backend, e2e/README.md) : ce commit de l'admin, API et site de main
+    uses: bicher20/wisal-backend/.github/workflows/parcours.yml@main
+    permissions:
+      contents: read
+    with:
+      admin: ${{ github.sha }}
+
   image:
     needs: qualite
     # Image Docker construite seulement sur main (ou à la demande) : les PR ne la construisent plus.
