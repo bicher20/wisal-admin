@@ -154,10 +154,30 @@ describe('vente flash (A02-10)', { timeout: 120_000 }, () => {
     fireEvent.click(await screen.findByText('Nouvelle vente flash', {}, { timeout: 40_000 }));
     const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
     const champ = await within(d).findByLabelText('Produits', {}, { timeout: 40_000 });
-    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2, 1, 2]), { timeout: 20_000 }); // relu une fois : deux listes identiques
+    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').filter((a) => !a.query?.q).map((a) => a.query?.page)).toEqual([1, 2, 1, 2]), { timeout: 20_000 }); // relu une fois : deux listes identiques
     fireEvent.mouseDown(champ);
     fireEvent.change(champ, { target: { value: 'ancien' } });
     expect((await screen.findAllByText('Produit le plus ancien', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('vente flash : recherche de l’API', { timeout: 120_000 }, () => {
+  const liste = () => appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query);
+  it('API avec recherche : le produit est cherché, le catalogue n’est pas relu, les produits déjà choisis gardent leur nom', async () => {
+    recherche = true;
+    ventes = [{ id: 'f1', name: 'Soldes', discountPercent: 15, startsAt: '2027-01-01T09:00:00.000Z', endsAt: '2027-01-08T09:00:00.000Z', active: true, productIds: ['q7'] }];
+    afficher(<Promotions />);
+    fireEvent.click(await screen.findByText('Ventes flash', {}, { timeout: 40_000 }));
+    fireEvent.click(await screen.findByText('Modifier', {}, { timeout: 40_000 }));
+    const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
+    expect((await within(d).findAllByText('Produit 7', {}, { timeout: 40_000 })).length).toBeGreaterThan(0);
+    const champ = within(d).getByLabelText('Produits');
+    fireEvent.mouseDown(champ);
+    fireEvent.change(champ, { target: { value: '299' } });
+    fireEvent.click((await screen.findAllByText('Produit 299', {}, { timeout: 20_000 })).at(-1)!);
+    expect(liste().every((q) => q?.page === undefined || q.page === 1)).toBe(true);
+    fireEvent.click(within(d).getByRole('button', { name: /Enregistrer/ }));
+    await waitFor(() => expect((appels.find((a) => a.method === 'PUT')?.body as { productIds: string[] } | undefined)?.productIds).toEqual(['q299', 'q7']), { timeout: 20_000 });
   });
 });
 
