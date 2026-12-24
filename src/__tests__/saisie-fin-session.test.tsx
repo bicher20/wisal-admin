@@ -179,6 +179,135 @@ describe('quand la saisie ne doit pas rester', { timeout: 120_000 }, () => {
   });
 });
 
+describe('onglet resté sur la connexion (H2)', { timeout: 120_000 }, () => {
+  const COMPTE = 'wisal-admin.session.compte';
+  const garder = async () => {
+    const fiche = CAS[0]![1];
+    etat.donnees = fiche.donnees();
+    await montrer(fiche.url, fiche.ecran);
+    await pret('headline');
+    saisir('headline', SAISIE);
+    await expirer();
+    expect(gardees()).toHaveLength(1);
+    etat.moi = '';
+  };
+  const connexion = () => render(<Providers><p>Connexion</p></Providers>);
+  it.each([
+    ['déconnexion voulue ailleurs', null, 0],
+    ['autre personne connectée ailleurs', 'bob', 0],
+    ['même personne connectée ailleurs', 'u', 1],
+    ['session finie, encore dite par un autre onglet', 'finie', 1],
+  ])('%s', async (_n, newValue, n) => {
+    await garder();
+    connexion();
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: COMPTE, newValue })));
+    expect(gardees()).toHaveLength(n);
+  });
+  it('déconnexion voulue pendant que la page se chargeait : effacée à l’affichage', async () => {
+    await garder();
+    localStorage.removeItem(COMPTE);
+    connexion();
+    expect(gardees()).toEqual([]);
+  });
+});
+
+describe('seulement ce qui a été tapé (H3)', { timeout: 120_000 }, () => {
+  it('ni les membres de la structure, ni leurs e-mails, ni les champs intacts', async () => {
+    const fiche = CAS[0]![1];
+    etat.donnees = { '/api/admin/content/pros/p1': { ...pro(), members: [{ name: 'Tiers Exemple', email: 'tiers@exemple.test', role: 'owner' }] } };
+    await montrer(fiche.url, fiche.ecran);
+    await pret('headline');
+    saisir('headline', SAISIE);
+    await expirer();
+    const garde = sessionStorage.getItem(gardees()[0]!)!;
+    expect(garde).not.toMatch(/tiers@exemple|Tiers Exemple|a\.ma/);
+    const { values, base } = JSON.parse(garde) as { values: Doc; base: Doc };
+    expect([values, base]).toEqual([{ headline: SAISIE }, { headline: 'Architecte' }]);
+  });
+  it('position : ses champs sont gardés ensemble, jamais une seule coordonnée', async () => {
+    const { registerCapture, setDraftAccount, storeDrafts } = await import('@/lib/form-drafts');
+    setDraftAccount('u');
+    window.history.replaceState(null, '', '/x');
+    const fini = registerCapture(() => [{ id: 'f', values: { lat: 34, lng: -5, titre: 'A' }, base: { lat: 33, lng: -5, titre: 'A' }, label: 'F', together: [['lat', 'lng']] }]);
+    storeDrafts();
+    fini();
+    expect(JSON.parse(sessionStorage.getItem(gardees()[0]!)!)).toMatchObject({ values: { lat: 34, lng: -5 }, base: { lat: 33, lng: -5 } });
+  });
+  it('ni nom ni e-mail d’un compte dans l’adresse gardée', async () => {
+    const { registerCapture, setDraftAccount, storeDrafts } = await import('@/lib/form-drafts');
+    setDraftAccount('u');
+    window.history.replaceState(null, '', '/credits?user=x1&email=tiers%40exemple.test&nom=Tiers');
+    const fini = registerCapture(() => [{ id: 'credits#x1', values: { note: 'a' }, base: {}, label: 'Crédits' }]);
+    storeDrafts();
+    fini();
+    expect(sessionStorage.getItem(gardees()[0]!)).not.toMatch(/tiers/i);
+    expect(sessionStorage.getItem(gardees()[0]!)).toContain('user=x1');
+  });
+});
+
+describe('après un enregistrement (H4)', { timeout: 120_000 }, () => {
+  const taperPuisExpirer = async (c: Cas) => {
+    etat.donnees = c.donnees();
+    await montrer(c.url, c.ecran);
+    await c.ouvrir?.();
+    await attendre(c.id);
+    await new Promise((r) => setTimeout(r, 200));
+    taper(c.id, SAISIE);
+    await expirer();
+    await montrer(c.url, c.ecran);
+    await c.ouvrir?.();
+    await screen.findByText(REPRENDRE, {}, { timeout: 40_000 });
+  };
+  const envoyer = (id: string, texte: RegExp) => fireEvent.click([...(champ(id).closest('.ant-modal') ?? champ(id).closest('form')!).querySelectorAll('button')].find((b) => texte.test(b.textContent ?? ''))!);
+  it('fenêtre : offre ignorée, texte retapé puis enregistré, plus rien n’est proposé', async () => {
+    await taperPuisExpirer(CAS[2]![1]);
+    saisir('city', 'Oujda');
+    envoyer('city', /Enregistrer/);
+    await waitFor(() => expect(gardees()).toEqual([]), { timeout: 20_000 });
+  });
+  it('crédits : après l’ajout, « Reprendre ma saisie » disparaît', async () => {
+    await taperPuisExpirer({ url: '/credits', donnees: () => ({ '/api/admin/credits/x1': { balance: 1, history: [] } }), ecran: async () => ((etat.adresse = 'user=x1&nom=Compte'), page(import('@/app/(admin)/credits/page'))), id: 'note' });
+    saisir('note', 'Virement reçu');
+    saisir('amount', '10');
+    envoyer('note', /Valider|Ajouter|Enregistrer|Appliquer/);
+    await waitFor(() => expect(etat.appels.length).toBeGreaterThan(0), { timeout: 20_000 });
+    await waitFor(() => expect(screen.queryByText(REPRENDRE)).toBeNull(), { timeout: 20_000 });
+    expect(gardees()).toEqual([]);
+  });
+  it('refusé par l’API : la saisie reste proposée', async () => {
+    await taperPuisExpirer(CAS[2]![1]);
+    etat.refus = () => new Error('Panne');
+    saisir('city', 'Oujda');
+    envoyer('city', /Enregistrer/);
+    await waitFor(() => expect(etat.appels.length).toBeGreaterThan(0), { timeout: 20_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(gardees()).toHaveLength(1);
+  });
+});
+
+describe('création proposée dans sa liste seulement (H5)', { timeout: 120_000 }, () => {
+  it('catégorie de fournitures : pas sous une autre catégorie parente', async () => {
+    const CATS = '/api/supply/categories';
+    const arbre = { items: [{ id: 'k1', name: 'Soins', slug: 'soins', children: [] }, { id: 'k2', name: 'Prothèse', slug: 'prothese', children: [] }] };
+    const ouvrir = async (ligne: string) => {
+      etat.donnees = { [CATS]: arbre, '/api/admin/supply/categories': arbre };
+      await montrer('/supply/categories', () => page(import('@/app/(admin)/supply/categories/page')));
+      const tr = (await screen.findByText(ligne, {}, { timeout: 40_000 })).closest('tr')!;
+      fireEvent.click([...tr.querySelectorAll('a, button')].find((b) => /sous-catégorie/i.test(b.textContent ?? ''))!);
+      await attendre('name');
+      await new Promise((r) => setTimeout(r, 200));
+    };
+    await ouvrir('Soins');
+    saisir('name', SAISIE);
+    await expirer();
+    await ouvrir('Prothèse');
+    expect(screen.queryByText(REPRENDRE)).toBeNull();
+    cleanup();
+    await ouvrir('Soins');
+    expect(await screen.findByText(REPRENDRE)).toBeTruthy();
+  });
+});
+
 describe('contenu gardé', () => {
   it('jamais un mot de passe, un code à usage unique, un secret ni un fichier ; dates retrouvées', async () => {
     const { freeze, thaw } = await import('@/lib/form-drafts');

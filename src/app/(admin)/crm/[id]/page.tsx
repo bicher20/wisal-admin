@@ -22,6 +22,7 @@ import { useDisplay } from '@/lib/display';
 import { useCrmStaff } from '@/lib/staff';
 import type { LeadDetail, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 export default function LeadPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,7 +35,7 @@ export default function LeadPage() {
   const [form] = Form.useForm();
   const inv = [['leads'], ['overview']];
   const changeStage = useStageChange(() => setTarget(null));
-  const addActivity = useAction((v: { type: string; body: string }) => api(`/api/admin/crm/leads/${id}/activities`, { body: v }), { success: 'Ajouté à l’historique', invalidate: inv, onSuccess: () => form.resetFields(['body']) });
+  const addActivity = useAction((v: { type: string; body: string }) => api(`/api/admin/crm/leads/${id}/activities`, { body: v }), { success: 'Ajouté à l’historique', invalidate: inv, onSuccess: () => { form.resetFields(['body']); removeDraft('activite'); } });
   const assign = useAction((assigneeId: string | null) => api(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId } }), { success: 'Responsable mis à jour', invalidate: inv });
   const invoiced = useAction(() => api(`/api/admin/crm/leads/${id}/invoiced`, { method: 'POST' }), { success: 'Marquée comme facturée', invalidate: inv });
 

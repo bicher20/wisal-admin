@@ -7,19 +7,24 @@ import { ApiError, explain } from './api';
 
 /**
  * Ce qui rend deux écritures identiques : leurs valeurs. `form` : saisie d'un formulaire (`edit()`, qui porte sa signature).
- * `key` nul : un fichier ne se compare pas, il part toujours.
+ * `key` nul : un fichier, ou une valeur qui se contient elle-même, ne se compare pas ; l'envoi part toujours.
  */
 function signatureOf(v: unknown): { key: string | null; form: boolean } {
   let form = false;
   let file = false;
-  const key = JSON.stringify(v, (_k, x: unknown) => {
+  const compared = (_k: string, x: unknown) => {
     if (x instanceof Blob || x instanceof FormData) file = true;
     if (typeof x !== 'function') return x;
     const { signature } = x as { signature?: string };
     if (signature !== undefined) form = true;
     return signature ?? 'fonction';
-  });
-  return { key: file ? null : (key ?? ''), form };
+  };
+  try {
+    const key = JSON.stringify(v, compared);
+    return { key: file ? null : (key ?? ''), form };
+  } catch {
+    return { key: null, form };
+  }
 }
 
 /**

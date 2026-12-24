@@ -5,11 +5,11 @@ import { Alert, Button, Drawer, Dropdown, Segmented, Space, Tag, Typography } fr
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { ProductForm, type AdminProduct } from '@/components/equip/product-form';
+import { PublishProduct } from '@/components/equip/publish-product';
 import { ResaleForm } from '@/components/equip/resale-form';
 import { ResaleReview } from '@/components/equip/resale-review';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
 import { api, ApiError } from '@/lib/api';
-import { differences } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -32,17 +32,8 @@ function Products() {
   const trash = useAction((v: { id: string; reason?: string }) => api(`/api/admin/equip/products/${v.id}`, { method: 'DELETE', body: v.reason ? { reason: v.reason } : {} }), { success: `Produit mis à la corbeille (restaurable pendant ${trashDuration(trashDays)})`, onSuccess: reload });
   const restore = useAction((id: string) => api(`/api/admin/equip/products/${id}/restore`, { body: {} }), { success: 'Produit restauré', onSuccess: reload });
   const submit = useAction((id: string) => api(`/api/admin/equip/resales/${id}/submit`, { body: {} }), { success: 'Envoyée en vérification', onSuccess: reload });
-  const setStatus = useAction(async (v: { p: AdminProduct; status: 'draft' | 'published' | 'archived' }) => {
-    // La ligne affichée doit être à jour ; description et photos se relisent dans « Modifier »
-    if (v.status === 'published') {
-      const names = differences(v.p, await api<AdminProduct>(`/api/equip/products/${v.p.slug}`), { name: 'Nom', brand: 'Marque', model: 'Modèle', condition: 'État', priceMode: 'Mode de prix', price: 'Prix' });
-      if (names.length) {
-        reload();
-        throw new ApiError(409, 'CHANGED_SINCE', `Rien n’a été publié : ${names.join(', ')} ${names.length > 1 ? 'ont' : 'a'} changé depuis l’affichage. La liste est actualisée : relisez, puis publiez.`);
-      }
-    }
-    return api(`/api/admin/equip/products/${v.p.id}/status`, { body: { status: v.status } });
-  }, { success: 'Statut mis à jour', onSuccess: reload });
+  const setStatus = useAction((v: { id: string; status: 'draft' | 'archived' }) => api(`/api/admin/equip/products/${v.id}/status`, { body: { status: v.status } }), { success: 'Statut mis à jour', onSuccess: reload });
+  const [publishing, setPublishing] = useState<AdminProduct | null>(null);
   const [review, setReview] = useState<AdminProduct | null>(null);
   if (refused) return <Alert type="info" showIcon title="Accès refusé" description="La vérification des reventes ne vous est pas encore ouverte : elle le sera à la prochaine mise à jour. D’ici là, demandez à un super admin." />;
   return (
@@ -142,7 +133,7 @@ function Products() {
                       { key: 'draft', label: 'Repasser en brouillon', disabled: p.status === 'draft' },
                       { key: 'archived', label: 'Archiver', disabled: p.status === 'archived' },
                     ],
-                    onClick: ({ key }) => setStatus.mutate({ p, status: key as 'draft' | 'published' | 'archived' }),
+                    onClick: ({ key }) => (key === 'published' ? setPublishing(p) : setStatus.mutate({ id: p.id, status: key as 'draft' | 'archived' })),
                   }}
                 >
                   <a>Statut</a>
@@ -153,6 +144,9 @@ function Products() {
           },
         ]}
       />
+      <Drawer open={!!publishing} onClose={() => setPublishing(null)} size={640} title={publishing ? `Publier « ${publishing.name} »` : ''} destroyOnHidden>
+        {publishing && <PublishProduct key={publishing.id} p={publishing} onDone={() => { setPublishing(null); reload(); }} />}
+      </Drawer>
       <Drawer open={!!review} onClose={() => setReview(null)} size={640} title={review ? `Vérifier « ${review.name} »` : ''} destroyOnHidden>
         {review && <ResaleReview key={review.id} p={review} onDone={() => { setReview(null); reload(); }} />}
       </Drawer>

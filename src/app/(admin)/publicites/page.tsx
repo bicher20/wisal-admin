@@ -1,11 +1,12 @@
 'use client';
 
 import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Form, Tag } from 'antd';
 import { MediaInput } from '@/components/cms/media-input';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
+import { NOTHING, refuseUnseen, stillThere, useWholeEdit } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';
@@ -30,20 +31,34 @@ type Campaign = {
 };
 type FormValues = Omit<Campaign, 'id' | 'startsAt' | 'endsAt'> & { period: [string, string] };
 
+const LABELS = { advertiserName: 'Annonceur', placement: 'Emplacement', rubric: 'Rubrique', title: 'Titre', text: 'Texte', href: 'Lien', imageKey: 'Visuel', startsAt: 'Début', endsAt: 'Fin', priority: 'Priorité', active: 'Active' };
+/** Secondes entières : le champ de date n'a pas les millisecondes, qui passeraient pour un changement. */
+const iso = (d: string) => dayjs(d).millisecond(0).toISOString();
+/** Champs de la fenêtre ; la structure de l'annonceur n'y est pas, elle n'est donc jamais envoyée. */
+const fields = (c: Omit<Campaign, 'id' | 'organizationId'>) => ({ advertiserName: c.advertiserName, placement: c.placement, rubric: c.rubric || null, title: c.title, text: c.text || null, href: c.href, imageKey: c.imageKey || null, startsAt: iso(c.startsAt), endsAt: iso(c.endsAt), priority: c.priority, active: c.active });
+
 function CampaignForm({ initial, placements, trigger }: { initial?: Campaign; placements: Record<string, string>; trigger: React.ReactElement }) {
+  const qc = useQueryClient();
+  const edit = useWholeEdit(initial && fields(initial), LABELS, () => void qc.invalidateQueries({ queryKey: ['ads'] }));
   const save = useAction(
-    (v: FormValues) => {
+    async (v: FormValues) => {
       const { period, ...rest } = v;
-      const body = { ...rest, text: rest.text || null, imageKey: rest.imageKey || null, rubric: rest.rubric || null, organizationId: rest.organizationId ?? null, startsAt: dayjs(period[0]).toISOString(), endsAt: dayjs(period[1]).toISOString() };
-      return initial ? api(`/api/admin/ads/${initial.id}`, { method: 'PATCH', body }) : api('/api/admin/ads', { body });
+      const after = fields({ ...rest, startsAt: period[0], endsAt: period[1] });
+      if (!initial) return api('/api/admin/ads', { body: { ...after, organizationId: null } });
+      let now = after;
+      const diff = await edit.merge(after, async () => (now = fields(stillThere((await api<{ items: Campaign[] }>('/api/admin/ads')).items, initial.id))));
+      // Mise en diffusion : jamais avec un texte ou un visuel qu'un collègue vient de changer
+      if (diff?.changes.active) refuseUnseen(fields(initial), now, LABELS);
+      return diff && api(`/api/admin/ads/${initial.id}`, { method: 'PATCH', body: diff.changes });
     },
-    { success: 'Campagne enregistrée', invalidate: [['ads']] },
+    { success: (r) => (r === null ? NOTHING : 'Campagne enregistrée'), invalidate: [['ads']], onError: edit.onError },
   );
   return (
     <ModalForm<FormValues>
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={initial ? `Modifier « ${initial.title} »` : 'Nouvelle campagne'}
       trigger={trigger}
+      onOpenChange={edit.onOpenChange}
       width={640}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, period: [initial.startsAt, initial.endsAt] } : { priority: 0, active: true }}

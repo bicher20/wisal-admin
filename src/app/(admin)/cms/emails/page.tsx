@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { NOTHING, useWholeEdit } from '@/lib/changes';
 import { loaded, useAction } from '@/lib/hooks';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 type Parts = { subject: string; preheader: string; body: string; buttonLabel: string };
 type Item = {
@@ -146,7 +147,7 @@ function Editor({ item, onClose }: { item: Item; onClose: () => void }) {
       const diff = await edit.merge(v, async () => partsOf(loaded((await api<Data>('/api/admin/cms/email-templates')).items.find((i) => i.key === item.key))));
       return diff && api(`/api/admin/cms/email-templates/${item.key}`, { method: 'PUT', body: diff.merged });
     },
-    { success: (r) => (r === null ? NOTHING : 'Modèle enregistré'), invalidate: [['email-templates']], onSuccess: onClose, onError: edit.onError },
+    { success: (r) => (r === null ? NOTHING : 'Modèle enregistré'), invalidate: [['email-templates']], onSuccess: () => { removeDraft(`modele#${item.key}`); onClose(); }, onError: edit.onError },
   );
   const reset = useAction(() => api(`/api/admin/cms/email-templates/${item.key}`, { method: 'DELETE' }), { success: 'Texte par défaut rétabli', invalidate: [['email-templates']], onSuccess: onClose });
   const draft = useAction((v: Parts) => api<Preview & { errors: string[] }>(`/api/admin/emails/previews/template/${item.key}`, { method: 'POST', body: v }), {

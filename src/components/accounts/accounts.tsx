@@ -13,6 +13,7 @@ import { useCan } from '@/lib/session';
 import { ACCOUNT_TYPES, ORG_TYPES, USER_STATUS } from '@/lib/labels';
 import { ExportButton, History, OwnerSelect } from '@/components/content/shared';
 import { KeepDraft } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 type Account = {
   id: string;
@@ -47,7 +48,10 @@ export function AccountCreate({ onCreated }: { onCreated: (id: string) => void }
   const [type, setType] = useState<string | undefined>();
   const create = useAction((v: Record<string, unknown>) => api<{ id: string }>('/api/admin/accounts/users', { body: v }).then((r) => ({ ...r, invited: !!v.sendInvite })), {
     success: (r) => (r.invited ? 'Compte créé : invitation envoyée au client' : 'Compte créé'),
-    onSuccess: (r) => onCreated(r.id),
+    onSuccess: (r) => {
+      removeDraft('creation-compte');
+      onCreated(r.id);
+    },
   });
   return (
     <ProForm
@@ -434,6 +438,7 @@ export function OrganizationsTable() {
   const create = useAction((v: Record<string, unknown>) => api<{ id: string }>('/api/admin/accounts/organizations', { body: v }), {
     success: 'Structure créée',
     onSuccess: (r) => {
+      removeDraft('creation-structure');
       ref.current?.reload();
       setOpen(r.id);
     },

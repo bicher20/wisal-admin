@@ -13,6 +13,7 @@ import { saved, useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
 import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
 import { KeepDraft, ModalForm } from '@/components/keep-draft';
+import { removeDraft } from '@/lib/form-drafts';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
@@ -357,7 +358,7 @@ export function CourseEditor({ id, onChanged }: { id: string; onChanged: () => v
 }
 
 export function CourseCreate({ onCreated }: { onCreated: (id: string) => void }) {
-  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/courses', { body }), { success: 'Formation créée : ajoutez une session puis publiez-la.', onSuccess: (r) => onCreated(r.id) });
+  const create = useAction((body: Record<string, unknown>) => api<{ id: string }>('/api/admin/content/courses', { body }), { success: 'Formation créée : ajoutez une session puis publiez-la.', onSuccess: (r) => { removeDraft('creation'); onCreated(r.id); } });
   return (
     <ProForm
       submitter={{ searchConfig: { submitText: 'Créer en brouillon' }, resetButtonProps: false }}

@@ -2,18 +2,18 @@
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { LabProfiles } from '@/components/content/lab-profiles';
+import { DecisionButtons, pendingOrganizations, useIdentityDecision } from '@/components/identity-decision';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
 import { pageQuery } from '@/lib/table';
 import { ExampleTag } from '@/components/example-tag';
 
-type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string };
+type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; rejectionReason: string | null; createdAt: string; updatedAt?: string };
 type DirectoryLab = { id: string; slug: string; name: string; city: string | null; verified: boolean };
 type OrderDetail = {
   order: { id: string; reference: string; patientRef: string; workTypeLabel: string; teeth: string[]; materialLabel: string | null; shadeSystem: string | null; shade: string | null; dueDate: string | null; status: string; statusLabel?: string; cancelReason: string | null; createdAt: string };
@@ -28,26 +28,18 @@ const STATUS = { pending: 'À vérifier', approved: 'Vérifiés', rejected: 'Ref
 
 /** File de vérification des laboratoires (structures de type « lab ») : badge « Vérifié » et droit de recevoir des bons. */
 function Verification() {
-  const { modal } = App.useApp();
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<keyof typeof STATUS>('pending');
-  const decide = useAction((v: { id: string; decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/organizations/${v.id}/decision`, { body: { decision: v.decision, reason: v.reason } }), {
-    success: 'Décision enregistrée',
-    invalidate: [['overview']],
-    onSuccess: () => ref.current?.reload(),
+  const identity = useIdentityDecision<Org>({
+    read: (id) => pendingOrganizations<Org>(id, 'lab'),
+    path: (id) => `/api/admin/organizations/${id}/decision`,
+    labels: { name: 'Nom', city: 'Ville' },
+    name: (o) => o.name,
+    reload: () => void ref.current?.reload(),
   });
-  const reject = (o: Org) => {
-    let reason = '';
-    modal.confirm({
-      title: `Refuser « ${o.name} » ?`,
-      content: <Input.TextArea rows={3} maxLength={500} placeholder="Motif (envoyé au laboratoire)" onChange={(e) => (reason = e.target.value)} />,
-      okText: 'Refuser',
-      cancelText: 'Annuler',
-      okButtonProps: { danger: true },
-      onOk: () => (reason.trim().length < 3 ? Promise.reject(new Error('Motif requis')) : decide.mutateAsync({ id: o.id, decision: 'reject', reason: reason.trim() })),
-    });
-  };
   return (
+    <>
+      {identity.notice}
     <ProTable<Org>
       actionRef={ref}
       rowKey="id"
@@ -72,22 +64,11 @@ function Verification() {
           title: '',
           valueType: 'option',
           width: 200,
-          render: (_, o) =>
-            status === 'pending'
-              ? [
-                  <Space key="a">
-                    <Button size="small" type="primary" onClick={() => decide.mutate({ id: o.id, decision: 'approve' })}>
-                      Vérifier
-                    </Button>
-                    <Button size="small" danger onClick={() => reject(o)}>
-                      Refuser
-                    </Button>
-                  </Space>,
-                ]
-              : [],
+          render: (_, o) => (status === 'pending' ? [<DecisionButtons key="a" row={o} on={identity} approveText="Vérifier" placeholder="Motif (envoyé au laboratoire)" />] : []),
         },
       ]}
     />
+    </>
   );
 }
 

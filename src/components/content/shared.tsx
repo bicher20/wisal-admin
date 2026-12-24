@@ -240,7 +240,7 @@ export function ExportButton({ path, filters, selected, name, testId = 'export-c
 }
 
 /** Compteurs et suivi : ils bougent sans que le contenu publié change. */
-const COUNTERS = new Set(['viewsCount', 'contactsCount', 'impact', 'forwards', 'seatsTaken', 'members']);
+const COUNTERS = new Set(['viewsCount', 'contactsCount', 'impact', 'forwards', 'seatsTaken', 'members', 'registrations', 'upcomingSessions']);
 const published = (x: unknown) => JSON.stringify(x, (k, v: unknown) => (COUNTERS.has(k) ? undefined : v));
 
 /**
