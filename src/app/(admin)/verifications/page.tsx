@@ -1,55 +1,33 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Input, Segmented, Space, Tabs, Tag } from 'antd';
+import { Segmented, Tabs, Tag } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
+import { DecisionButtons, pendingOrganizations, useIdentityDecision } from '@/components/identity-decision';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
 import { ORG_TYPES } from '@/lib/labels';
 
 type Status = 'pending' | 'approved' | 'rejected';
 const STATUS: Record<Status, string> = { pending: 'À traiter', approved: 'Validées', rejected: 'Refusées' };
-type Practitioner = { id: string; firstName: string; lastName: string; email: string; phone: string; professionalNumber: string | null; createdAt: string };
-type Org = { id: string; type: string; name: string; city: string | null; verificationStatus: Status; rejectionReason: string | null; createdAt: string };
-
-/** Bouton « Refuser » avec motif obligatoire, envoyé à l'intéressé. */
-function RejectButton({ onReject }: { onReject: (reason: string) => Promise<unknown> }) {
-  const { modal } = App.useApp();
-  return (
-    <Button
-      size="small"
-      danger
-      onClick={() => {
-        let reason = '';
-        modal.confirm({
-          title: 'Motif du refus',
-          content: <Input.TextArea rows={3} maxLength={500} onChange={(e) => (reason = e.target.value)} placeholder="Expliquez ce qui manque (envoyé à l’intéressé)" />,
-          okText: 'Refuser',
-          cancelText: 'Annuler',
-          okButtonProps: { danger: true },
-          onOk: async () => {
-            if (reason.trim().length < 3) throw new Error('Motif trop court');
-            await onReject(reason.trim());
-          },
-        });
-      }}
-    >
-      Refuser
-    </Button>
-  );
-}
+type Practitioner = { id: string; firstName: string; lastName: string; email: string; phone: string; professionalNumber: string | null; city?: string | null; createdAt: string; updatedAt?: string };
+type Org = { id: string; type: string; name: string; city: string | null; verificationStatus: Status; rejectionReason: string | null; createdAt: string; updatedAt?: string };
 
 function Practitioners() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<Status>('pending');
-  const decide = useAction((v: { id: string; decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/verifications/${v.id}`, { body: { decision: v.decision, reason: v.reason } }), {
-    success: 'Décision enregistrée',
-    invalidate: [['overview']],
-    onSuccess: () => ref.current?.reload(),
+  const read = (which: Status) => api<{ items: Practitioner[] }>('/api/admin/verifications', { query: { status: which } }).then((r) => r.items);
+  const identity = useIdentityDecision<Practitioner>({
+    read: () => read('pending'),
+    path: (id) => `/api/admin/verifications/${id}`,
+    labels: { firstName: 'Prénom', lastName: 'Nom', professionalNumber: 'N° d’inscription', city: 'Ville d’exercice' },
+    name: (p) => `${p.firstName} ${p.lastName}`,
+    reload: () => void ref.current?.reload(),
   });
   return (
+    <>
+      {identity.notice}
     <ProTable<Practitioner>
       actionRef={ref}
       rowKey="id"
@@ -58,7 +36,7 @@ function Practitioners() {
       params={{ status }}
       headerTitle="Badge « Praticien vérifié » (numéro d’inscription à l’Ordre)"
       toolBarRender={() => [<Segmented key="s" value={status} onChange={(v) => setStatus(v as Status)} options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />]}
-      request={async () => ({ data: (await api<{ items: Practitioner[] }>('/api/admin/verifications', { query: { status } })).items, success: true })}
+      request={async () => ({ data: await read(status), success: true })}
       columns={[
         { title: 'Praticien', dataIndex: 'lastName', render: (_, p) => `${p.firstName} ${p.lastName}` },
         { title: 'N° d’inscription', dataIndex: 'professionalNumber', copyable: true },
@@ -68,32 +46,28 @@ function Practitioners() {
         {
           title: '',
           valueType: 'option',
-          render: (_, p) =>
-            status === 'pending'
-              ? [
-                  <Space key="a">
-                    <Button size="small" type="primary" onClick={() => decide.mutate({ id: p.id, decision: 'approve' })}>
-                      Valider
-                    </Button>
-                    <RejectButton onReject={(reason) => decide.mutateAsync({ id: p.id, decision: 'reject', reason })} />
-                  </Space>,
-                ]
-              : [],
+          render: (_, p) => (status === 'pending' ? [<DecisionButtons key="a" row={p} on={identity} />] : []),
         },
       ]}
     />
+    </>
   );
 }
 
 function Organizations() {
   const ref = useRef<ActionType>(null);
   const [status, setStatus] = useState<Status>('pending');
-  const decide = useAction((v: { id: string; decision: 'approve' | 'reject'; reason?: string }) => api(`/api/admin/organizations/${v.id}/decision`, { body: { decision: v.decision, reason: v.reason } }), {
-    success: 'Décision enregistrée',
-    invalidate: [['overview']],
-    onSuccess: () => ref.current?.reload(),
+  const identity = useIdentityDecision<Org>({
+    read: (id) => pendingOrganizations<Org>(id),
+    path: (id) => `/api/admin/organizations/${id}/decision`,
+    labels: { name: 'Nom', type: 'Type', city: 'Ville' },
+    show: { type: ORG_TYPES },
+    name: (o) => o.name,
+    reload: () => void ref.current?.reload(),
   });
   return (
+    <>
+      {identity.notice}
     <ProTable<Org>
       actionRef={ref}
       rowKey="id"
@@ -118,20 +92,11 @@ function Organizations() {
         {
           title: '',
           valueType: 'option',
-          render: (_, o) =>
-            status === 'pending'
-              ? [
-                  <Space key="a">
-                    <Button size="small" type="primary" onClick={() => decide.mutate({ id: o.id, decision: 'approve' })}>
-                      Valider
-                    </Button>
-                    <RejectButton onReject={(reason) => decide.mutateAsync({ id: o.id, decision: 'reject', reason })} />
-                  </Space>,
-                ]
-              : [],
+          render: (_, o) => (status === 'pending' ? [<DecisionButtons key="a" row={o} on={identity} />] : []),
         },
       ]}
     />
+    </>
   );
 }
 
