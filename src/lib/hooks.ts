@@ -1,6 +1,7 @@
 'use client';
 
 import { App } from 'antd';
+import { useRef } from 'react';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { ApiError, explain } from './api';
 
@@ -8,10 +9,11 @@ import { ApiError, explain } from './api';
  * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
  * puis rafraîchissement des listes concernées. `onError` rend vrai quand il a lui-même affiché le refus.
  */
-export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void } = {}) {
+export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void; /** Décision ou publication : un second clic pendant l'envoi est ignoré (le bouton ne se grise qu'à l'affichage suivant). */ once?: boolean } = {}) {
+  const running = useRef<Promise<TRes> | null>(null);
   const { message } = App.useApp();
   const qc = useQueryClient();
-  return useMutation({
+  const action = useMutation({
     mutationFn: fn,
     onSuccess: (r, v) => {
       if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
@@ -24,6 +26,9 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       if (!opts.onError?.(e, v)) void message.error(explain(e));
     },
   });
+  if (!opts.once) return action;
+  const start = (v: TVars) => (running.current ??= action.mutateAsync(v).finally(() => (running.current = null)));
+  return { ...action, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as typeof action;
 }
 
 /** Donnée indispensable à un envoi : sans elle, rien ne part (un formulaire vide effacerait le contenu enregistré). */

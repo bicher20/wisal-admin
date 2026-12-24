@@ -8,11 +8,13 @@ import { api, ApiError, apiWithNewFields, errorMessage } from '@/lib/api';
 import { differences } from '@/lib/changes';
 import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
-import { CONDITIONS, PRICE_MODES } from '@/lib/labels';
+import { CONDITIONS, PRICE_MODES, SERVICES } from '@/lib/labels';
+import { useCan } from '@/lib/session';
 import type { AdminProduct } from './product-form';
 
-type Detail = Pick<AdminProduct, 'name' | 'brand' | 'model' | 'condition' | 'priceMode' | 'price'> & { description: string | null; specs: Record<string, string> | null; warrantyMonths: number | null; photos: ReviewPhoto[]; updatedAt?: string };
-const LABELS = { name: 'Nom', brand: 'Marque', model: 'Modèle', condition: 'État', priceMode: 'Mode de prix', price: 'Prix', description: 'Description', specs: 'Caractéristiques', warrantyMonths: 'Garantie', photos: 'Photos' };
+type Detail = Pick<AdminProduct, 'name' | 'brand' | 'model' | 'condition' | 'priceMode' | 'price'> & { description: string | null; specs: Record<string, string> | null; warrantyMonths: number | null; services?: string[]; breadcrumb?: { slug: string; name: string }[]; photos: ReviewPhoto[]; updatedAt?: string };
+/** Tout ce que le site publie d'un produit (API : `getProduct`), montré ici. Les produits proches ne dépendent pas du vendeur. */
+const LABELS = { breadcrumb: 'Catégorie', name: 'Nom', brand: 'Marque', model: 'Modèle', condition: 'État', priceMode: 'Mode de prix', price: 'Prix', description: 'Description', specs: 'Caractéristiques', warrantyMonths: 'Garantie', services: 'Services', photos: 'Photos' };
 
 /**
  * Vérification d'une revente : tout ce que le site affichera est montré avant la décision. L'API ne donne pas encore ce détail à
@@ -29,7 +31,9 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
   const [first, setFirst] = useState<Set<string> | null>(null);
   if (q.data && !first) setFirst(new Set(q.data.photos.map((ph) => ph.id)));
   const d = q.data;
-  const hidden = !d && q.error instanceof ApiError && [403, 404].includes(q.error.status);
+  const missing = !d && q.error instanceof ApiError && [403, 404].includes(q.error.status);
+  // Qui gère le catalogue voit toutes les reventes : pour cette personne, « introuvable » veut bien dire introuvable
+  const catalog = useCan()('can_manage_catalog');
   const show = (now: Detail) => {
     const labels = differences(d ?? {}, now, LABELS);
     setChanged(labels.length ? labels : ['une information non affichée ici']);
@@ -45,7 +49,7 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
       return d?.updatedAt ? apiWithNewFields<{ status: string }>(path, { body: { ...v, updatedAt: d.updatedAt } }, ['updatedAt']) : api<{ status: string }>(path, { body: v });
     },
     {
-      success: (r) => (r.status === 'published' ? 'Revente vérifiée et publiée' : 'Revente refusée'),
+      once: true, success: (r) => (r.status === 'published' ? 'Revente vérifiée et publiée' : 'Revente refusée'),
       invalidate: [['overview']],
       onSuccess: onDone,
       onError: (e) => {
@@ -66,10 +70,12 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
         column={1}
         items={[
           { key: 'n', label: 'Matériel', children: [x.name, x.brand, x.model].filter(Boolean).join(' · ') },
+          ...(d ? [{ key: 'c', label: 'Catégorie', children: d.breadcrumb?.map((c) => c.name).join(' › ') || '—' }] : []),
           { key: 'v', label: 'Vendeur', children: p.sellerName ?? 'Praticien' },
           { key: 'e', label: 'État', children: CONDITIONS[x.condition] ?? x.condition },
           { key: 'p', label: 'Prix', children: x.priceMode === 'quote' ? PRICE_MODES.quote : fmtMad(x.price) },
           ...(d?.warrantyMonths ? [{ key: 'g', label: 'Garantie', children: `${d.warrantyMonths} mois` }] : []),
+          ...(d?.services?.length ? [{ key: 'z', label: 'Services', children: d.services.map((x) => SERVICES[x] ?? x).join(', ') }] : []),
           ...Object.entries(d?.specs ?? {}).map(([k, value]) => ({ key: `s-${k}`, label: k, children: value })),
         ]}
       />
@@ -81,8 +87,10 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
           </div>
           <ReviewPhotos photos={d.photos} of="de la revente" fresh={new Set(d.photos.filter((ph) => first && !first.has(ph.id)).map((ph) => ph.id))} />
         </>
-      ) : hidden ? (
-        <Alert type="warning" showIcon title="Description, caractéristiques et photos non fournies" description="L’API ne les donne pas encore à la modération : cet écran ne montre donc pas tout. Une personne qui gère aussi le catalogue peut voir la fiche entière et la publier. Vous pouvez la refuser." />
+      ) : missing && catalog ? (
+        <Alert type="warning" showIcon title="Revente introuvable" description="Elle a été supprimée ou retirée entre-temps. Fermez cette fiche et actualisez la liste." />
+      ) : missing ? (
+        <Alert type="warning" showIcon title="Description, caractéristiques et photos non affichées" description="Votre rôle ne permet pas encore de les voir : cette fiche ne montre donc pas tout. Une personne qui gère aussi le catalogue peut la vérifier en entier et la publier. Vous pouvez la refuser." />
       ) : q.error ? (
         <Alert type="error" showIcon title="Fiche non chargée" description={errorMessage(q.error)} action={<Button size="small" onClick={() => void q.refetch()}>Réessayer</Button>} />
       ) : (

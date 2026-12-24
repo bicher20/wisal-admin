@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { afficher, installerNavigateur } from './aide/ecran';
 import { cliquer, envois, etat, page, type Doc } from './aide/collegue';
@@ -21,7 +21,7 @@ const bouton = (t: string) => screen.getByText(t).closest('button') as HTMLButto
 describe('fiche professionnelle (E16)', { timeout: 120_000 }, () => {
   const LISTE = '/api/admin/designbuild/profiles';
   const MODERER = '/api/admin/designbuild/profiles/p1/moderate';
-  const fiche = (over: Doc = {}) => ({ id: 'p1', slug: 'atelier', organizationName: 'Atelier Atlas', verified: true, rubrics: ['design'], headline: 'Architecte', description: 'Texte lu', cities: ['Fès'], services: [], status: 'pending', rejectionReason: null, submittedAt: null, website: null, yearsExperience: null, dentalProjectsCount: null, updatedAt: 'v1', photos: [photo(1)], ...over });
+  const fiche = (over: Doc = {}) => ({ id: 'p1', slug: 'atelier', organizationName: 'Atelier Atlas', verified: true, rubrics: ['design'], headline: 'Architecte', description: 'Texte lu', cities: ['Fès'], services: [], status: 'pending', rejectionReason: null, submittedAt: null, website: null, yearsExperience: null, dentalProjectsCount: null, priceMinMad: 1000, priceMaxMad: 3000, priceUnit: 'm2', updatedAt: 'v1', photos: [photo(1)], ...over });
   const poser = (...items: Doc[]) => void (etat.donnees[LISTE] = { total: items.length, items });
   const ouvrir = async () => {
     etat.droits = ['can_moderate'];
@@ -48,6 +48,36 @@ describe('fiche professionnelle (E16)', { timeout: 120_000 }, () => {
     expect(screen.getAllByText('Nouvelle')).toHaveLength(1);
     fireEvent.click(bouton('Publier la fiche'));
     await waitFor(() => expect(envois()).toEqual([['POST', MODERER, { decision: 'approve', updatedAt: 'v2' }]]), { timeout: 20_000 });
+  });
+
+  it('le tarif est montré, et un tarif changé depuis l’affichage arrête la publication (F2)', async () => {
+    etat.donnees['/api/pros/meta'] = { designServices: {}, buildTrades: {}, priceUnits: { m2: 'par m²' } };
+    await ouvrir();
+    expect((await trouver('Tarif')).closest('tr')!.textContent!.replace(/\s/g, ' ')).toMatch(/1 000.*3 000.*par m²/);
+    poser(fiche({ priceMinMad: 9000, updatedAt: 'v2' }));
+    fireEvent.click(bouton('Publier la fiche'));
+    expect((await trouver(/Rien n’a été publié/)).textContent).toContain('Tarif');
+    expect(envois()).toEqual([]);
+  });
+
+  it('changement que l’écran ne montre pas (date de la fiche seule) : arrêté aussi, et dit (F2)', async () => {
+    await ouvrir();
+    poser(fiche({ updatedAt: 'v2' }));
+    fireEvent.click(bouton('Publier la fiche'));
+    expect((await trouver(/Rien n’a été publié/)).textContent).toContain('une information non affichée ici');
+    expect(envois()).toEqual([]);
+  });
+
+  it('double clic sur « Publier » : une seule décision', async () => {
+    await ouvrir();
+    const b = bouton('Publier la fiche');
+    act(() => {
+      b.click();
+      b.click();
+    });
+    await waitFor(() => expect(envois().length).toBeGreaterThan(0), { timeout: 20_000 });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(envois()).toHaveLength(1);
   });
 
   it('fiche retirée de la file entre-temps : rien n’est publié, et c’est dit', async () => {
@@ -83,7 +113,7 @@ describe('revente d’un praticien (E17)', { timeout: 120_000 }, () => {
   const DETAIL = '/api/equip/products/fauteuil';
   const VERIFIER = '/api/admin/equip/resales/r1/verify';
   const ligne = { id: 'r1', slug: 'fauteuil', name: 'Fauteuil', brand: 'Planmeca', model: 'Compact', sku: null, condition: 'used', priceMode: 'shown', price: 25000, sellerType: 'practitioner', sellerName: 'Dr A', status: 'pending_review', photo: null };
-  const detail = (over: Doc = {}) => ({ ...ligne, description: 'Très bon état, révisé en 2026.', specs: { 'Année d’achat': '2020' }, warrantyMonths: null, services: [], photos: [photo(1), photo(2)], ...over });
+  const detail = (over: Doc = {}) => ({ ...ligne, description: 'Très bon état, révisé en 2026.', specs: { 'Année d’achat': '2020' }, warrantyMonths: null, services: ['installation'], breadcrumb: [{ slug: 'soins', name: 'Soins' }, { slug: 'fauteuils', name: 'Fauteuils' }], photos: [photo(1), photo(2)], ...over });
   const ouvrir = async (d: unknown) => {
     etat.donnees = { [LISTE]: { items: [ligne] }, [DETAIL]: d };
     afficher(await page(import('@/app/(admin)/equip/produits/page')));
@@ -94,7 +124,7 @@ describe('revente d’un praticien (E17)', { timeout: 120_000 }, () => {
 
   it('un clic dans la liste ouvre la fiche : description, prix, état, caractéristiques et toutes les photos, puis décision', async () => {
     await ouvrir(detail());
-    for (const t of ['Très bon état, révisé en 2026.', 'Photos (2)', 'Année d’achat', 'Matériel']) expect(await trouver(t)).toBeTruthy();
+    for (const t of ['Très bon état, révisé en 2026.', 'Photos (2)', 'Année d’achat', 'Matériel', 'Soins › Fauteuils', 'Installation']) expect(await trouver(t)).toBeTruthy();
     expect(screen.getAllByRole('img', { name: /de la revente/ })).toHaveLength(2);
     expect(envois()).toEqual([]);
     fireEvent.click(bouton('Vérifier et publier'));
@@ -111,10 +141,27 @@ describe('revente d’un praticien (E17)', { timeout: 120_000 }, () => {
     expect(screen.getAllByText('Nouvelle')).toHaveLength(1);
   });
 
+  it('catégorie changée depuis l’affichage : rien n’est publié (F3)', async () => {
+    await ouvrir(detail());
+    await trouver('Photos (2)');
+    etat.donnees[DETAIL] = detail({ breadcrumb: [{ slug: 'radio', name: 'Radiologie' }] });
+    fireEvent.click(bouton('Vérifier et publier'));
+    expect((await trouver(/Rien n’a été publié/)).textContent).toContain('Catégorie');
+    expect(envois()).toEqual([]);
+  });
+
+  it('revente introuvable pour qui gère le catalogue : dit comme telle, sans parler de droits (F8)', async () => {
+    await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
+    expect(await trouver('Revente introuvable')).toBeTruthy();
+    expect(screen.queryByText(/non affichées/)).toBeNull();
+    expect(bouton('Vérifier et publier').disabled).toBe(true);
+  });
+
   it('modérateur à qui l’API ne donne pas le détail : ce qui manque est nommé, publication bloquée, refus possible', async () => {
     etat.droits = ['can_moderate'];
     await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
-    expect((await trouver(/Description, caractéristiques et photos non fournies/)).textContent).toBeTruthy();
+    expect(await trouver('Description, caractéristiques et photos non affichées')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('l’API');
     expect(bouton('Vérifier et publier').disabled).toBe(true);
     fireEvent.change(screen.getByPlaceholderText(/Motif/), { target: { value: 'Prix manquant' } });
     fireEvent.click(bouton('Refuser'));

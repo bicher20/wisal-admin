@@ -44,7 +44,7 @@ type ProjectDetail = Project & {
   documents: { id: string; filename: string }[];
 };
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
-type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; photos?: ReviewPhoto[]; updatedAt?: string };
+type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; priceMinMad?: number | null; priceMaxMad?: number | null; priceUnit?: string | null; photos?: ReviewPhoto[]; updatedAt?: string };
 type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
 
 const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
@@ -250,8 +250,23 @@ function Projects() {
   );
 }
 
-/** Ce que la fiche montre au modérateur : si l'un de ces champs change, il doit le relire avant de publier. */
-const PROFILE_LABELS = { organizationName: 'Structure', verified: 'Vérification', rubrics: 'Rubriques', cities: 'Villes', services: 'Prestations', yearsExperience: 'Expérience', dentalProjectsCount: 'Projets dentaires', website: 'Site', headline: 'Accroche', description: 'Présentation', photos: 'Photos' };
+/** Tout ce que le site publie d'une fiche (API : `publicProfile` et `getPublicPro`), montré ici : si l'un change, il est à relire. */
+const PROFILE_LABELS = { organizationName: 'Structure', verified: 'Vérification', rubrics: 'Rubriques', cities: 'Villes', services: 'Prestations', yearsExperience: 'Expérience', dentalProjectsCount: 'Projets dentaires', tarif: 'Tarif', website: 'Site', headline: 'Accroche', description: 'Présentation', photos: 'Photos' };
+
+/** Champs changés entre deux versions. Seule la date a bougé : ce que l'écran ne montre pas a changé, à signaler aussi. */
+function profileChanges(shown: Profile, now: Profile): string[] {
+  const view = (p: Profile) => ({ ...p, tarif: [p.priceMinMad, p.priceMaxMad, p.priceUnit] });
+  const labels = differences(view(shown), view(now), PROFILE_LABELS);
+  return labels.length || shown.updatedAt === now.updatedAt ? labels : ['une information non affichée ici'];
+}
+
+/** « 1 000 MAD à 3 000 MAD par m² », comme sur le site. */
+function priceText(p: Profile, units: Record<string, string> = {}): string {
+  const prices = [...new Set([p.priceMinMad, p.priceMaxMad].filter((x) => x != null))].map((x) => fmtMad(x));
+  if (!prices.length) return 'Non indiqué';
+  const text = prices.length === 2 ? prices.join(' à ') : p.priceMinMad == null ? `Jusqu’à ${prices[0]}` : p.priceMaxMad == null ? `À partir de ${prices[0]}` : prices[0]!;
+  return p.priceUnit ? `${text} ${units[p.priceUnit] ?? p.priceUnit}` : text;
+}
 
 /** Fiche relue dans sa file (l'API n'en donne pas une seule à la modération), ou null si elle n'y est plus. */
 async function readProfile(p: Profile): Promise<Profile | null> {
@@ -265,11 +280,12 @@ async function readProfile(p: Profile): Promise<Profile | null> {
 
 function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => void }) {
   const { message } = App.useApp();
+  const units = useQuery({ queryKey: ['pros-meta'], staleTime: 3600_000, queryFn: () => api<{ priceUnits: Record<string, string> }>('/api/pros/meta') }).data?.priceUnits;
   const [reason, setReason] = useState('');
   const [p, setShown] = useState(opened);
   const [changed, setChanged] = useState<string[]>([]);
   const show = (now: Profile) => {
-    const labels = differences(p, now, PROFILE_LABELS);
+    const labels = profileChanges(p, now);
     setChanged(labels.length ? labels : ['une information non affichée ici']);
     setShown(now);
   };
@@ -282,13 +298,13 @@ function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => vo
       if (v.decision === 'approve') {
         // Relue juste avant : une photo ajoutée depuis l'affichage ne se publie pas sans avoir été vue
         const now = await readProfile(p);
-        if (!now || differences(p, now, PROFILE_LABELS).length) throw new ApiError(409, 'PROFILE_CHANGED', 'Fiche modifiée depuis son affichage.');
+        if (!now || profileChanges(p, now).length) throw new ApiError(409, 'PROFILE_CHANGED', 'Fiche modifiée depuis son affichage.');
       }
       // Version affichée, contrôlée par l'API quand elle connaîtra ce champ ; en attendant, envoi sans lui
       return apiWithNewFields(`/api/admin/designbuild/profiles/${p.id}/moderate`, { body: { ...v, updatedAt: p.updatedAt } }, ['updatedAt']);
     },
     {
-      success: 'Décision enregistrée',
+      once: true, success: 'Décision enregistrée',
       onSuccess: onDone,
       onError: (e) => {
         if (!(e instanceof ApiError) || e.code !== 'PROFILE_CHANGED') return false;
@@ -311,6 +327,7 @@ function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => vo
           { key: 'c', label: 'Villes', children: p.cities.join(', ') },
           { key: 's', label: 'Prestations', children: p.services.map((x) => SERVICES[x] ?? x).join(', ') || '—' },
           { key: 'y', label: 'Expérience', children: [p.yearsExperience && `${p.yearsExperience} ans`, p.dentalProjectsCount && `${p.dentalProjectsCount} projets dentaires`].filter(Boolean).join(' · ') || '—' },
+          { key: 't', label: 'Tarif', children: priceText(p, units) },
           { key: 'w', label: 'Site', children: p.website ?? '—' },
           ...(p.rejectionReason ? [{ key: 'x', label: 'Dernier motif', children: p.rejectionReason }] : []),
         ]}
@@ -432,7 +449,7 @@ function InspirationForm({ initial, trigger, onDone }: { initial?: Inspiration; 
         <TagSelect target="inspiration" allowCreate />
       </Form.Item>
       <ProFormDigit name="position" label="Ordre" min={0} max={10000} />
-      {initial && <ProFormSelect name="status" label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
+      {initial && <ProFormSelect name="status" allowClear={false} label="Statut" options={[{ value: 'draft', label: 'Brouillon' }, { value: 'published', label: 'Publiée' }]} tooltip="Une inspiration publiée doit avoir une photo." />}
     </ModalForm>
   );
 }

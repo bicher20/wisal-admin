@@ -33,7 +33,7 @@ function Products() {
   const submit = useAction((id: string) => api(`/api/admin/equip/resales/${id}/submit`, { body: {} }), { success: 'Envoyée en vérification', onSuccess: reload });
   const setStatus = useAction((v: { id: string; status: 'draft' | 'published' | 'archived' }) => api(`/api/admin/equip/products/${v.id}/status`, { body: { status: v.status } }), { success: 'Statut mis à jour', onSuccess: reload });
   const [review, setReview] = useState<AdminProduct | null>(null);
-  if (refused) return <Alert type="info" showIcon title="Accès refusé" description="La vérification des reventes ne vous est pas encore ouverte par l’API : elle le sera à sa prochaine mise à jour. D’ici là, demandez à un super admin." />;
+  if (refused) return <Alert type="info" showIcon title="Accès refusé" description="La vérification des reventes ne vous est pas encore ouverte : elle le sera à la prochaine mise à jour. D’ici là, demandez à un super admin." />;
   return (
     <>
       <ProTable<AdminProduct>
