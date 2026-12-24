@@ -127,3 +127,30 @@ describe('demandes : étape affichée envoyée avec le déplacement', { timeout:
     vi.mocked(api).mockImplementation(simulee);
   });
 });
+
+describe('Équipement ouvert à la modération', { timeout: 120_000 }, () => {
+  const produit = (id: string, status: string) => ({ id, slug: id, name: `Fauteuil ${id}`, brand: null, model: null, sku: null, condition: 'used', priceMode: 'shown', price: 1000, sellerType: 'practitioner', sellerName: 'Dr A', status });
+  const LISTE = '/api/admin/equip/products';
+  it('modérateur : décision possible, aucune action du catalogue, vendeur « Wisal » jamais demandé', async () => {
+    role = ['can_moderate'];
+    donnees[LISTE] = { items: [produit('a', 'pending_review'), produit('b', 'draft'), produit('c', 'published')] };
+    await page(import('@/app/(admin)/equip/produits/page'));
+    expect(await trouver('Vérifier et publier')).toBeTruthy();
+    expect(screen.getByText('Refuser')).toBeTruthy();
+    for (const t of ['Nouveau produit', 'Corbeille', 'Modifier / photos', 'Envoyer en vérification']) expect(screen.queryByText(t), t).toBeNull();
+    expect(appels.filter((a) => a.path === LISTE).every((a) => a.query?.seller !== 'wisal')).toBe(true);
+  });
+  it('modérateur, API d’avant : refus expliqué au lieu d’une liste vide', async () => {
+    role = ['can_moderate'];
+    refus[LISTE] = () => new ApiError(403, 'FORBIDDEN', 'Accès refusé.');
+    await page(import('@/app/(admin)/equip/produits/page'));
+    expect(await trouver(/ne vous est pas encore ouverte/)).toBeTruthy();
+  });
+  it('catalogue : toutes les actions restent', async () => {
+    role = ['can_manage_catalog'];
+    donnees[LISTE] = { items: [produit('b', 'draft')] };
+    await page(import('@/app/(admin)/equip/produits/page'));
+    expect(await trouver('Modifier / photos')).toBeTruthy();
+    for (const t of ['Nouveau produit', 'Envoyer en vérification']) expect(screen.getByText(t)).toBeTruthy();
+  });
+});

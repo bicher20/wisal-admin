@@ -60,7 +60,9 @@ describe('sections à plusieurs droits (rôles OpenFGA de la plateforme)', () =>
     ['/design-build', true, true, true],
     ['/career', true, true, true],
     ['/transfer', true, true, false],
-    ['/equip/produits', false, true, true],
+    ['/equip/produits', true, true, true],
+    ['/equip/categories', false, true, true],
+    ['/equip/import', false, true, true],
     ['/immo', true, false, false],
   ])('%s : modérateur %s, commercial %s, rédacteur %s', (url, m, c, r) => {
     expect([moderateur, commercial, redacteur].map((p) => canOpen(url, p))).toEqual([m, c, r]);

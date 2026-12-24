@@ -23,7 +23,8 @@ export const SECTION_PERMISSIONS: [prefix: string, any: string[]][] = [
   ['/transfer', ['can_manage_content', 'can_manage_leads']],
   ['/career', ['can_manage_content', 'can_edit_content', 'can_supervise_career']],
   ['/academy', ['can_manage_content', 'can_manage_wisal_content']],
-  // Vérification des reventes (can_moderate) : à ouvrir ici quand l'API laissera la modération lire GET /api/admin/equip/products
+  // Vérification des reventes : la modération lit les produits des praticiens seulement (lot B5, A10-4)
+  ['/equip/produits', ['can_manage_catalog', 'can_moderate']],
   ['/equip', ['can_manage_catalog']],
   ['/media', ['can_edit_content']],
   ['/lab', ['can_moderate', 'can_supervise_lab']],

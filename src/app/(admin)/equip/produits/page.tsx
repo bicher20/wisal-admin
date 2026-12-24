@@ -1,13 +1,13 @@
 'use client';
 
 import { PageContainer, ProTable, type ActionType } from '@ant-design/pro-components';
-import { App, Button, Dropdown, Input, Segmented, Space, Tag, Typography } from 'antd';
+import { Alert, App, Button, Dropdown, Input, Segmented, Space, Tag, Typography } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { ProductForm, type AdminProduct } from '@/components/equip/product-form';
 import { ResaleForm } from '@/components/equip/resale-form';
 import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/content/shared';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { env } from '@/lib/env';
 import { fmtMad } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -19,6 +19,9 @@ import { ExampleTag } from '@/components/example-tag';
 function Products() {
   const sp = useSearchParams();
   const can = useCan();
+  // Modération sans le catalogue : l'API ne lui donne que les reventes des praticiens, et la décision
+  const catalog = can('can_manage_catalog');
+  const [refused, setRefused] = useState(false);
   const ref = useRef<ActionType>(null);
   const { modal, message } = App.useApp();
   const reload = () => ref.current?.reload();
@@ -51,6 +54,7 @@ function Products() {
       },
     });
   };
+  if (refused) return <Alert type="info" showIcon title="Accès refusé" description="La vérification des reventes ne vous est pas encore ouverte par l’API : elle le sera à sa prochaine mise à jour. D’ici là, demandez à un super admin." />;
   return (
     <ProTable<AdminProduct>
       actionRef={ref}
@@ -59,16 +63,23 @@ function Products() {
       form={{ initialValues: { status: sp.get('statut') ?? undefined } }}
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
       params={{ trash: view }}
-      toolBarRender={() => [
+      toolBarRender={() => (!catalog ? [] : [
         <Segmented key="v" value={view} onChange={(v) => setView(v as typeof view)} options={[{ value: 'exclude', label: 'Produits' }, { value: 'only', label: 'Corbeille' }]} />,
         // Choisir le compte du praticien demande l'accès aux membres (GET /api/admin/content/owners)
         can('can_manage_content') && <ResaleForm key="resale" trigger={<Button data-testid="new-resale">Revente au nom d’un praticien</Button>} onSaved={reload} />,
         <ProductForm key="new" trigger={<Button type="primary">Nouveau produit</Button>} onSaved={reload} />,
-      ]}
+      ])}
       request={async (params) => {
         const p = pageQuery(params);
-        const items = (await api<{ items: AdminProduct[] }>('/api/admin/equip/products', { query: { q: params.q, status: params.status, seller: params.seller, trash: view, limit: p.limit, offset: p.offset } })).items;
-        return pageResult(items, p.current, p.pageSize);
+        try {
+          const items = (await api<{ items: AdminProduct[] }>('/api/admin/equip/products', { query: { q: params.q, status: params.status, seller: catalog ? params.seller : undefined, trash: view, limit: p.limit, offset: p.offset } })).items;
+          return pageResult(items, p.current, p.pageSize);
+        } catch (e) {
+          // API d'avant : liste réservée au catalogue
+          if (catalog || !(e instanceof ApiError) || e.status !== 403) throw e;
+          setRefused(true);
+          return pageResult<AdminProduct>([], p.current, p.pageSize);
+        }
       }}
       pagination={{ pageSize: 20, showSizeChanger: false }}
       scroll={{ x: 1000 }}
@@ -92,14 +103,14 @@ function Products() {
         },
         { title: 'État', dataIndex: 'condition', search: false, render: (_, p) => CONDITIONS[p.condition] ?? p.condition },
         { title: 'Prix', dataIndex: 'price', search: false, render: (_, p) => (p.priceMode === 'quote' ? PRICE_MODES.quote : `${p.priceMode === 'from' ? 'dès ' : ''}${fmtMad(p.price)}`) },
-        { title: 'Vendeur', dataIndex: 'seller', valueType: 'select', valueEnum: { wisal: { text: 'Wisal' }, practitioner: { text: 'Praticien (revente)' } }, render: (_, p) => (p.sellerType === 'wisal' ? <Tag color="blue">Wisal</Tag> : <Tag>{p.sellerName ?? 'Praticien'}</Tag>) },
+        { title: 'Vendeur', dataIndex: 'seller', search: catalog ? undefined : false, valueType: 'select', valueEnum: { wisal: { text: 'Wisal' }, practitioner: { text: 'Praticien (revente)' } }, render: (_, p) => (p.sellerType === 'wisal' ? <Tag color="blue">Wisal</Tag> : <Tag>{p.sellerName ?? 'Praticien'}</Tag>) },
         { title: 'Statut', dataIndex: 'status', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(PRODUCT_STATUS).map(([k, v]) => [k, { text: v.label }])), render: (_, p) => <Tag color={PRODUCT_STATUS[p.status]?.color}>{PRODUCT_STATUS[p.status]?.label ?? p.status}</Tag> },
         {
           title: '',
           valueType: 'option',
           width: 260,
           render: (_, p) => {
-            const del = (
+            const del = catalog && (
               <a key="t" style={{ color: 'var(--ant-color-error)' }} onClick={() => trashConfirm(p.name, null, (reason) => trash.mutateAsync({ id: p.id, reason }))} data-testid={`trash-${p.id}`}>
                 Corbeille
               </a>
@@ -110,6 +121,7 @@ function Products() {
                   Restaurer
                 </a>,
               ];
+            if (p.sellerType === 'practitioner' && ['draft', 'rejected'].includes(p.status) && !catalog) return [];
             if (p.sellerType === 'practitioner' && ['draft', 'rejected'].includes(p.status))
               return [
                 <ProductForm key="e" product={p} trigger={<a>Modifier / photos</a>} onSaved={reload} />,
