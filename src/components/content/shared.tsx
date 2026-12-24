@@ -36,7 +36,7 @@ export function useCsvDownload() {
 export type Owner = { id: string; email: string; name: string; accountType: string; status: string; organizations: { id: string; name: string; type: string; role: string }[] };
 
 /** Recherche d'un compte (client) au nom duquel créer un contenu. */
-export function OwnerSelect({ value, onChange, onOwner }: { value?: string; onChange?: (v: string) => void; onOwner?: (o: Owner | null) => void }) {
+export function OwnerSelect({ value, onChange, onOwner, initial }: { value?: string; onChange?: (v: string) => void; onOwner?: (o: Owner | null) => void; /** Compte déjà choisi à l'ouverture. */ initial?: Owner | null }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -44,7 +44,8 @@ export function OwnerSelect({ value, onChange, onOwner }: { value?: string; onCh
     return () => clearTimeout(t);
   }, [q]);
   const res = useQuery({ queryKey: ['content-owners', debounced], enabled: debounced.length >= 2, queryFn: () => api<{ items: Owner[] }>('/api/admin/content/owners', { query: { q: debounced } }) });
-  const items = res.data?.items ?? [];
+  const found = res.data?.items ?? [];
+  const items = initial && !found.some((o) => o.id === initial.id) ? [initial, ...found] : found;
   return (
     <Select
       showSearch={{ filterOption: false, onSearch: setQ }}

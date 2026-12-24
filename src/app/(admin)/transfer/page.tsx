@@ -4,7 +4,8 @@ import { PageContainer, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { Alert, Button, Popconfirm, Segmented, Space, Tabs, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useRef, useState } from 'react';
 import { ContentListings } from '@/components/content/content-listings';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtMad } from '@/lib/format';
@@ -134,14 +135,14 @@ function Dossiers() {
   );
 }
 
-export default function TransferAdmin() {
+function Sections() {
   const can = useCan();
+  const lead = useSearchParams().get('demande') ?? undefined;
   return (
-    <PageContainer title="Cession de cabinets">
       <Tabs
         destroyOnHidden
         items={allowedTabs([
-          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" /> },
+          { key: 'annonces', droits: ['can_manage_content'], label: 'Annonces', children: <ContentListings rubric="transfer" leadId={lead} /> },
           { key: 'req', droits: ['can_manage_leads'], label: 'Demandes d’accès aux dossiers', children: <Requests /> },
           { key: 'dossiers', droits: ['can_moderate'], label: 'Dossiers de cession', children: <Dossiers /> },
           {
@@ -158,6 +159,15 @@ export default function TransferAdmin() {
           },
         ], can)}
       />
+  );
+}
+
+export default function TransferAdmin() {
+  return (
+    <PageContainer title="Cession de cabinets">
+      <Suspense>
+        <Sections />
+      </Suspense>
     </PageContainer>
   );
 }

@@ -22,7 +22,7 @@ const BULK_LABEL: Record<BulkAction, string> = { publish: 'Publier', unpublish: 
  * fiche éditable (photos, position), publication/retrait/correction, corbeille, actions groupées, export CSV.
  * `levels` restreint la vue Campus (stages : student, premiers emplois : junior).
  */
-export function ContentListings({ rubric, levels, title }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string }) {
+export function ContentListings({ rubric, levels, title, leadId }: { rubric: ListingRubric; levels?: (keyof typeof EXPERIENCE_LEVELS)[]; title?: string; /** Demande d'après laquelle créer une annonce : la création s'ouvre tout de suite. */ leadId?: string }) {
   const { modal } = App.useApp();
   const runBulk = useBulk();
   const spec = RUBRIC_SPECS[rubric];
@@ -35,7 +35,8 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
   const [category, setCategory] = useState<string | undefined>();
   const [level, setLevel] = useState<string | undefined>(levels?.length === 1 ? levels[0] : undefined);
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState<string | 'new' | null>(null);
+  const [open, setOpen] = useState<string | 'new' | null>(leadId ? 'new' : null);
+  const [from, setFrom] = useState(leadId);
   // #61 : épingle posée mais non confirmée → avertissement avant de fermer la fiche (elle reste en brouillon local)
   const closeDrawer = () => {
     if (!hasUnconfirmedPin()) return setOpen(null);
@@ -103,7 +104,7 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
           <Button key="csv" loading={csv.loading} onClick={() => csv.download('/api/admin/content/listings/export.csv', filters, `annonces-${rubric}.csv`)} data-testid="export-csv">
             Exporter (CSV)
           </Button>,
-          <Button key="new" type="primary" onClick={() => setOpen('new')} data-testid="new-listing">
+          <Button key="new" type="primary" onClick={() => { setFrom(undefined); setOpen('new'); }} data-testid="new-listing">
             Nouvelle annonce
           </Button>,
         ]}
@@ -141,7 +142,9 @@ export function ContentListings({ rubric, levels, title }: { rubric: ListingRubr
         {open === 'new' && (
           <ListingCreate
             rubric={rubric}
+            leadId={from}
             onCreated={(id) => {
+              setFrom(undefined);
               reload();
               setOpen(id);
             }}
