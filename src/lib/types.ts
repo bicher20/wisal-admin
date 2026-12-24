@@ -34,7 +34,14 @@ export type Lead = {
 };
 
 export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string };
-export type LeadDetail = Lead & { message: string | null; data: Record<string, unknown>; source: Record<string, string>; partnerConsentAt: string | null; lostReasonId: string | null; events: LeadEvent[] };
+export type LeadDetail = Lead & { message: string | null; data: Record<string, unknown>; source: Record<string, string>; /** Accord général d'avant le 24/12/2026 : historique dès que `consents` existe. */ partnerConsentAt: string | null; lostReasonId: string | null; events: LeadEvent[] } & {
+  /** Accords par partenaire, le plus récent d'abord ; absents des API antérieures. */
+  consents?: { partnerId: string; partnerName: string; grantedAt: string; withdrawnAt: string | null }[];
+  /** Accords demandés par l'équipe, pas encore donnés. */
+  consentRequests?: { partnerId: string; partnerName: string }[];
+};
+/** Partenaire proposé aux clients. `accepted` : déjà accepté au moins une fois, nom et structure figés. */
+export type Partner = { id: string; name: string; organizationId: string | null; organizationName: string | null; rubrics: string[]; active: boolean; activeConsents: number; accepted: boolean };
 
 export type Stage = { id: string; key: string; label: string; position: number; kind: 'open' | 'won' | 'lost'; countsAsContact: boolean; active: boolean; isSystem?: boolean };
 export type LostReason = { id: string; key: string; label: string; excludeFromConversion: boolean; recontactAfterDays: number | null; active: boolean };

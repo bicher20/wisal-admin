@@ -7,7 +7,7 @@ import { Badge, Button, Card, Segmented, Select, Space, Tag, Tooltip, Typography
 import Link from 'next/link';
 import { useState } from 'react';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
-import { StageChangeModal } from '@/components/crm/stage-change-modal';
+import { StageChangeModal, TRANSFERRED } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -107,7 +107,7 @@ export default function Pipeline() {
     const lead = e.active.data.current?.lead as Lead | undefined;
     const stage = e.over?.data.current?.stage as Stage | undefined;
     if (!lead || !stage || stage.key === lead.stage) return;
-    if (stage.kind === 'lost') setPending({ lead, stage });
+    if (stage.kind === 'lost' || stage.key === TRANSFERRED) setPending({ lead, stage });
     else move.mutate({ id: lead.id, stage: stage.key, seenStage: lead.stage });
   };
 

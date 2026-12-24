@@ -67,6 +67,11 @@ describe('sections à plusieurs droits (rôles OpenFGA de la plateforme)', () =>
   ])('%s : modérateur %s, commercial %s, rédacteur %s', (url, m, c, r) => {
     expect([moderateur, commercial, redacteur].map((p) => canOpen(url, p))).toEqual([m, c, r]);
   });
+  it('demande confiée à un membre sans droit commercial : cette fiche s’ouvre, le reste du CRM non ; l’API refuse les autres fiches', () => {
+    const id = '40e3fdc1-f41f-4518-828e-acb04626a72d';
+    for (const url of [`/crm/${id}`, `/crm/leads/${id}`]) expect(canOpen(url, redacteur), url).toBe(true);
+    for (const url of ['/crm', '/crm/liste', '/crm/partenaires', '/crm/configuration', `/crm/${id}/autre`]) expect(canOpen(url, redacteur), url).toBe(false);
+  });
   it('onglets : seulement ceux que l’API accepte ; droits inconnus : tous', () => {
     const tabs = [{ key: 'a', droits: ['can_moderate'] }, { key: 'b', droits: ['can_manage_leads', 'can_edit_content'] }, { key: 'c' }];
     const can = (p?: Set<string>) => (...any: string[]) => canAny(p, any);
