@@ -215,10 +215,24 @@ describe('relecture en échec : la saisie reste et c’est elle qui est enregist
     panne = true;
     await relire(client);
     expect(champ(c.id).value).toBe(c.valeur ?? SAISIE);
+    // Un réglage envoyé en entier est relu juste avant (E15) : l'envoi attend que l'API réponde de nouveau
+    panne = false;
     const formulaire = champ(c.id).closest('form')!;
     const bouton = [...formulaire.querySelectorAll('button')].find((b) => /Enregistrer/.test(b.textContent ?? '')) ?? [...document.querySelectorAll('.ant-drawer-footer button')].find((b) => /Enregistrer/.test(b.textContent ?? ''));
     fireEvent.click(bouton!);
     await waitFor(() => expect(JSON.stringify(appels.map((a) => a.body))).toContain(c.valeur ?? SAISIE), { timeout: 20_000 });
+  });
+});
+
+describe('API en panne au moment d’enregistrer un réglage envoyé en entier (E15)', { timeout: 120_000 }, () => {
+  it('rien ne part, c’est dit, et la saisie reste', async () => {
+    const c = REGLAGES[0]!;
+    await ouvrir(c);
+    panne = true;
+    fireEvent.click([...champ(c.id).closest('form')!.querySelectorAll('button')].find((b) => /Enregistrer/.test(b.textContent ?? ''))!);
+    expect(await screen.findByText('Panne momentanée.', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(appels).toEqual([]);
+    expect(champ(c.id).value).toBe(SAISIE);
   });
 });
 

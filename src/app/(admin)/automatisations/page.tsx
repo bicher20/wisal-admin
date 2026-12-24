@@ -26,8 +26,9 @@ import { RichText } from '@/components/cms/rich-text';
 import { EmailFrame } from '@/components/emails/email-frame';
 import { PRIORITY } from '@/components/emails/api';
 import { QueryState } from '@/components/query-state';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
+import { ChangedElsewhere, changedFields, mergeChanges, NOTHING, stillThere } from '@/lib/changes';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
 import { inOrder, useAction } from '@/lib/hooks';
 
@@ -86,19 +87,29 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
     void qc.invalidateQueries({ queryKey: ['automation', ruleKey] });
   };
   const save = useAction(
-    async (v: FormValues) => {
+    async (onto: OntoFresh) => {
+      const now = await api<RuleDetail>(`/api/admin/automations/${ruleKey}`);
+      const before = ruleInitial(now);
+      const v = onto(before, () => qc.setQueryData(['automation', ruleKey], now));
+      if (!v) return null;
       const steps: (() => Promise<unknown>)[] = [];
-      const managed = r!.cadence === 'event';
-      if (!managed) steps.push(() => api(`/api/admin/automations/${ruleKey}`, { method: 'PATCH', body: { enabled: v.enabled, channel: v.channel, params: v.params ?? {}, ...(r!.hasBell ? { bellTitle: v.bellTitle, bellBody: v.bellBody } : {}) } }));
-      const tplChanged = r!.template && (v.subject !== r!.template.subject || v.body !== r!.template.body);
-      if (tplChanged && v.subject && v.body) steps.push(() => api(`/api/admin/automations/${ruleKey}/template`, { method: 'PUT', body: { subject: v.subject, body: v.body } }));
-      for (const e of r!.extraTemplates ?? []) {
-        const x = v.extra?.[e.key];
+      // L'API complète avec ce qu'elle a : seuls les champs changés partent
+      const params = changedFields(before.params, v.params ?? {});
+      const rule = {
+        ...changedFields({ enabled: before.enabled, channel: before.channel }, { enabled: v.enabled, channel: v.channel }),
+        ...(Object.keys(params).length ? { params } : {}),
+        ...(now.hasBell ? changedFields({ bellTitle: before.bellTitle, bellBody: before.bellBody }, { bellTitle: v.bellTitle, bellBody: v.bellBody }) : {}),
+      };
+      if (now.cadence !== 'event' && Object.keys(rule).length) steps.push(() => api(`/api/admin/automations/${ruleKey}`, { method: 'PATCH', body: rule }));
+      if (now.template && v.subject && v.body && (v.subject !== before.subject || v.body !== before.body)) steps.push(() => api(`/api/admin/automations/${ruleKey}/template`, { method: 'PUT', body: { subject: v.subject, body: v.body } }));
+      for (const e of now.extraTemplates ?? []) {
+        const x = v.extra[e.key];
         if (x?.subject && x.body && (x.subject !== e.template.subject || x.body !== e.template.body)) steps.push(() => api(`/api/admin/automations/${ruleKey}/template/${e.key}`, { method: 'PUT', body: x }));
       }
       await inOrder(steps);
+      return steps.length || null;
     },
-    { success: 'Automatisation enregistrée', invalidate: [['automations'], ['automation', ruleKey]] },
+    { success: (n) => (n ? 'Automatisation enregistrée' : NOTHING), invalidate: [['automations'], ['automation', ruleKey]] },
   );
   const doPreview = useAction(
     (variant?: string) => {
@@ -146,7 +157,7 @@ function RuleDrawer({ ruleKey, onClose }: { ruleKey: string; onClose: () => void
               form={form}
               layout="vertical"
               initialValues={ruleInitial(r)}
-              onFinish={(v) => void kept.save(save.mutateAsync(v))}
+              onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}
               data-testid="rule-form"
               disabled={save.isPending}
             >
@@ -391,17 +402,36 @@ function RulesTab({ data, onOpen }: { data: RuleList; onOpen: (k: string) => voi
 // ------------------------------------------------------------------ Garde-fous, accueil, sauvegardes
 
 function SettingsTab() {
-  const q = useQuery({ queryKey: ['automations-settings'], queryFn: () => api<{ guards: Guards; welcomeTips: Record<string, WelcomeTip>; backup: BackupStatus }>('/api/admin/automations/settings') });
+  const qc = useQueryClient();
+  const read = () => api<{ guards: Guards; welcomeTips: Record<string, WelcomeTip>; backup: BackupStatus }>('/api/admin/automations/settings');
+  const q = useQuery({ queryKey: ['automations-settings'], queryFn: read });
+  const [guardsForm] = Form.useForm<Guards>();
   const [tipsForm] = Form.useForm<{ tips: Record<string, WelcomeTip> }>();
-  const saveGuards = useAction((v: Guards) => api('/api/admin/automations/settings/guards', { method: 'PUT', body: v }), { success: 'Garde-fous enregistrés', invalidate: [['automations-settings'], ['automations']] });
-  const saveTips = useAction((v: Record<string, WelcomeTip>) => api('/api/admin/automations/settings/welcomeTips', { method: 'PUT', body: v }), { success: 'Conseils enregistrés', invalidate: [['automations-settings']] });
+  const saveGuards = useAction(
+    async (onto: OntoFresh) => {
+      const now = await read();
+      const body = onto(now.guards, () => qc.setQueryData(['automations-settings'], now));
+      return body && api('/api/admin/automations/settings/guards', { method: 'PUT', body });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Garde-fous enregistrés'), invalidate: [['automations-settings'], ['automations']] },
+  );
+  const saveTips = useAction(
+    async (onto: OntoFresh) => {
+      const now = await read();
+      const v = onto({ tips: now.welcomeTips }, () => qc.setQueryData(['automations-settings'], now));
+      return v && api('/api/admin/automations/settings/welcomeTips', { method: 'PUT', body: v.tips });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Conseils enregistrés'), invalidate: [['automations-settings']] },
+  );
+  const keptGuards = useKeptForm(guardsForm, 'garde-fous', q.data?.guards);
   const kept = useKeptForm(tipsForm, 'conseils', q.data && { tips: q.data.welcomeTips });
   return (
     <QueryState isPending={q.isPending} error={q.error}>
       {q.data && (
         <Space orientation="vertical" style={{ width: '100%' }} size="large">
           <Card size="small" title="Garde-fous anti-spam">
-            <Form layout="vertical" initialValues={q.data.guards} onFinish={(v: Guards) => saveGuards.mutate(v)} data-testid="guards-form">
+            {keptGuards.notice()}
+            <Form form={guardsForm} layout="vertical" initialValues={q.data.guards} onFinish={() => void keptGuards.save(saveGuards.mutateAsync(keptGuards.edit()))} data-testid="guards-form">
               <Form.Item name="weeklyCapPerUser" label="Relances au plus par utilisateur et par semaine" extra="Concerne les relances non indispensables (panier, devis, brouillon, accueil, avis). Une relance au plus par sujet, toujours.">
                 <InputNumber min={1} max={50} precision={0} />
               </Form.Item>
@@ -426,7 +456,7 @@ function SettingsTab() {
           </Card>
           <Card size="small" title="Accueil J+3 et J+7 : conseil par type de compte">
             {kept.notice()}
-            <Form form={tipsForm} layout="vertical" onFinish={(v) => void kept.save(saveTips.mutateAsync(v.tips))}>
+            <Form form={tipsForm} layout="vertical" onFinish={() => void kept.save(saveTips.mutateAsync(kept.edit()))}>
               {Object.keys(q.data.welcomeTips).map((k) => (
                 <Card key={k} size="small" type="inner" title={q.data.welcomeTips[k]!.profil} style={{ marginBottom: 12 }}>
                   <Form.Item name={['tips', k, 'profil']} label="Nom du profil" rules={[{ required: true, min: 2, max: 60 }]}>
@@ -458,10 +488,29 @@ function SettingsTab() {
 
 function NewsletterTab({ proMode }: { proMode: boolean }) {
   const q = useQuery({ queryKey: ['automations-newsletter'], queryFn: () => api<{ items: NewsletterDraft[] }>('/api/admin/automations/newsletter') });
+  const qc = useQueryClient();
   const [editing, setEditing] = useState<NewsletterDraft | null>(null);
   const [preview, setPreview] = useState<RulePreview | null>(null);
   const [form] = Form.useForm<{ subject: string; body: string }>();
-  const save = useAction((v: { subject: string; body: string }) => api(`/api/admin/automations/newsletter/${editing!.id}`, { method: 'PUT', body: v }), { success: 'Brouillon enregistré', invalidate: [['automations-newsletter']], onSuccess: () => setEditing(null) });
+  const save = useAction(
+    async (v: { subject: string; body: string }) => {
+      const parts = (d: { subject: string; body: string }) => ({ subject: d.subject, body: d.body });
+      const now = stillThere((await api<{ items: NewsletterDraft[] }>('/api/admin/automations/newsletter')).items, editing!.id);
+      const diff = mergeChanges(parts(editing!), parts(now), parts(v), { subject: 'Objet', body: 'Contenu' });
+      return diff && api(`/api/admin/automations/newsletter/${editing!.id}`, { method: 'PUT', body: diff.merged });
+    },
+    {
+      success: (r) => (r === null ? NOTHING : 'Brouillon enregistré'),
+      invalidate: [['automations-newsletter']],
+      onSuccess: () => setEditing(null),
+      // Un second enregistrement garde la saisie ; la liste derrière la fenêtre montre déjà la version du collègue
+      onError: (e) => {
+        if (!(e instanceof ChangedElsewhere)) return;
+        setEditing((d) => d && { ...d, ...(e.seen as { subject: string; body: string }) });
+        void qc.invalidateQueries({ queryKey: ['automations-newsletter'] });
+      },
+    },
+  );
   const decide = useAction((v: { id: string; decision: 'approve' | 'discard' | 'send' }) => api(`/api/admin/automations/newsletter/${v.id}/${v.decision}`, { body: {} }), {
     success: (r) => ((r as NewsletterDraft).status === 'sent' ? 'Newsletter envoyée' : (r as NewsletterDraft).status === 'approved' ? 'Newsletter validée' : 'Brouillon écarté'),
     invalidate: [['automations-newsletter']],

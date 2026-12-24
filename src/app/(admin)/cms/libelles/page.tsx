@@ -2,12 +2,13 @@
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HistoryOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons';
 import { PageContainer } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Col, Drawer, Empty, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { useMemo, useState } from 'react';
 import { QueryState } from '@/components/query-state';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -128,9 +129,24 @@ function readableLabel(label: string): string {
   return label.replace(/\s[—-]\s[A-Z][A-Z0-9_]{2,}$/, ' — message d’erreur');
 }
 
+type EntryFields = { fr?: string; ar?: string; items?: ListItem[] };
+const entryFields = (e: Entry): EntryFields => (e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items });
+/** Champs saisis → valeur de l'API : textes sans espaces autour, arabe et description vides retirés. */
+function entryValue(kind: Entry['kind'], v: EntryFields): Value {
+  const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
+  if (kind === 'text') return loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' };
+  return {
+    items: (v.items ?? []).map((i) => {
+      const description = loc(i.description);
+      return { value: i.value, label: loc(i.label) ?? { fr: '' }, ...(description ? { description } : {}), ...(i.hidden ? { hidden: true } : {}) };
+    }),
+  };
+}
+
 function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => void }) {
   const { message } = App.useApp();
-  const [form] = Form.useForm<{ fr?: string; ar?: string; items?: ListItem[] }>();
+  const qc = useQueryClient();
+  const [form] = Form.useForm<EntryFields>();
   const [history, setHistory] = useState(false);
   const staff = useStaff();
   const q = useQuery({ queryKey: ['content-entry', entryKey], queryFn: () => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`) });
@@ -140,26 +156,24 @@ function EntryEditor({ entryKey, onClose }: { entryKey: string; onClose: () => v
     queryFn: async () => (await api<{ items: { version: number; value: Value; isDefault: boolean; createdById: string | null; createdAt: string }[] }>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions`)).items,
   });
   const e = q.data;
-  const kept = useKeptForm(form, entryKey, e && (e.kind === 'text' ? { fr: (e.value as Loc).fr, ar: (e.value as Loc).ar } : { items: (e.value as { items: ListItem[] }).items }), { items: 'Options de la liste' });
+  const kept = useKeptForm(form, entryKey, e && entryFields(e), { items: 'Options de la liste' });
   const inv = [['content-entry', entryKey], ['content-versions', entryKey], ['content-entries']];
-  const save = useAction((value: Value) => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value } }), { success: 'Enregistré : visible sur le site', invalidate: inv });
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`);
+      const v = onto(entryFields(now), () => qc.setQueryData(['content-entry', entryKey], now));
+      return v && api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'PUT', body: { value: entryValue(now.kind, v) } });
+    },
+    { success: (r) => (r ? 'Enregistré : visible sur le site' : NOTHING), invalidate: inv },
+  );
   const reset = useAction(() => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}`, { method: 'DELETE' })), { success: 'Texte par défaut rétabli', invalidate: inv });
   const restore = useAction((v: number) => kept.replacing(() => api<Entry>(`/api/admin/dictionary/entries/${encodeURIComponent(entryKey)}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
 
-  const submit = (v: { fr?: string; ar?: string; items?: ListItem[] }) => {
+  const submit = (v: EntryFields) => {
     // Formulaire pas encore à l'écran : rien ne part, une liste vide effacerait les options du site
     if (!e) return;
     if (e.kind === 'list' && !v.items) return void message.error('Rien n’a été envoyé : la liste n’est pas affichée. Rechargez la page.');
-    const loc = (l?: Partial<Loc>): Loc | undefined => (l?.fr?.trim() ? { fr: l.fr.trim(), ...(l.ar?.trim() ? { ar: l.ar.trim() } : {}) } : undefined);
-    const send = (value: Value) => void kept.save(save.mutateAsync(value));
-    if (e.kind === 'text') send(loc({ fr: v.fr, ar: v.ar }) ?? { fr: '' });
-    else
-      send({
-        items: (v.items ?? []).map((i) => {
-          const description = loc(i.description);
-          return { value: i.value, label: loc(i.label) ?? { fr: '' }, ...(description ? { description } : {}), ...(i.hidden ? { hidden: true } : {}) };
-        }),
-      });
+    void kept.save(save.mutateAsync(kept.edit()));
   };
   const defaultText = useMemo(() => (e ? (e.kind === 'text' ? (e.default as Loc).fr : null) : null), [e]);
   const defaults = e?.kind === 'list' ? new Map((e.default as { items: ListItem[] }).items.map((i) => [i.value, i])) : new Map<string, ListItem>();

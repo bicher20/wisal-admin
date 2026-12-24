@@ -4,8 +4,9 @@ import { ProForm, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFo
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Drawer, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useState } from 'react';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api, explain } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
 import { History } from './shared';
 
@@ -30,7 +31,14 @@ export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () =
     void qc.invalidateQueries({ queryKey: ['content-history', 'organization', orgId] });
     onChanged();
   };
-  const edit = useAction((body: Record<string, unknown>) => api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body }), { success: 'Fiche du laboratoire enregistrée', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<LabProfile>(`/api/lab/my-labs/${orgId}/profile`);
+      const v = onto(labInitial(now.profile), () => qc.setQueryData(['lab-profile', orgId], now));
+      return v && api(`/api/lab/my-labs/${orgId}/profile`, { method: 'PUT', body: { ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null } });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Fiche du laboratoire enregistrée'), onSuccess: refresh },
+  );
   const upload = useAction(
     (file: File) => {
       const fd = new FormData();
@@ -63,9 +71,7 @@ export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () =
               form={form}
               initialValues={labInitial(p)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={async (v: Record<string, unknown>) => {
-                return kept.save(edit.mutateAsync({ ...v, turnaroundDays: v.turnaroundDays ?? null, phone: v.phone || null, website: v.website || null }));
-              }}
+              onFinish={() => kept.save(edit.mutateAsync(kept.edit()))}
             >
               <ProFormSwitch name="published" label="Fiche publiée dans l’annuaire" tooltip="Présentation de 30 caractères et un type de travail au moins pour publier." />
               <ProFormTextArea name="description" label="Présentation" fieldProps={{ rows: 5, maxLength: 4000, showCount: true }} />

@@ -1,7 +1,9 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ApiError } from './api';
+
+export const NOTHING = 'Aucune modification à enregistrer';
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -15,8 +17,9 @@ export class ChangedElsewhere<T extends object> extends ApiError {
   constructor(
     labels: string[],
     public readonly seen: T,
+    next = 'Enregistrez de nouveau pour garder vos valeurs, ou annulez pour voir les siennes.',
   ) {
-    super(409, 'CHANGED_ELSEWHERE', `Rien n’a été enregistré : quelqu’un d’autre a modifié ${labels.map((l) => `« ${l} »`).join(', ')} depuis l’ouverture. Enregistrez de nouveau pour garder vos valeurs, ou annulez pour voir les siennes.`);
+    super(409, 'CHANGED_ELSEWHERE', `Rien n’a été enregistré : quelqu’un d’autre a modifié ${labels.map((l) => `« ${l} »`).join(', ')} depuis l’ouverture. ${next}`);
   }
 }
 
@@ -53,6 +56,27 @@ export function useOutdatedList(reload: () => void) {
     closed: () => {
       if (outdated.current) reload();
       outdated.current = false;
+    },
+  };
+}
+
+/**
+ * Fenêtre de modification d'un élément que l'API reçoit en entier (étape, rôle, ville…) : `merge` le relit juste avant l'envoi et
+ * n'y pose que les champs changés ici ; le même champ changé par quelqu'un d'autre est nommé, et rien ne part. Un second
+ * enregistrement garde la valeur saisie. `initial` absent : création, rien à relire.
+ */
+export function useWholeEdit<T extends object>(initial: T | undefined, labels: Partial<Record<keyof T, string>>, reload: () => void) {
+  const [seen, setSeen] = useState(initial);
+  const outdated = useOutdatedList(reload);
+  return {
+    merge: async (after: T, read: () => Promise<T>) => (seen ? mergeChanges(seen, await read(), after, labels) : { changes: after as Partial<T>, merged: after }),
+    onError: (e: unknown) => {
+      outdated.note(e);
+      if (e instanceof ChangedElsewhere) setSeen(e.seen as T);
+    },
+    onOpenChange: (open: boolean) => {
+      if (open) setSeen(initial);
+      else outdated.closed();
     },
   };
 }

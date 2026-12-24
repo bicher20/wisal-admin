@@ -103,6 +103,42 @@ describe('Référencement : une rubrique ne reçoit jamais le texte d’une autr
   });
 });
 
+describe('Référencement : le travail d’un collègue n’est jamais remis à son ancien état (E15)', { timeout: 120_000 }, () => {
+  const champ = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)!;
+  const enregistrer = () => fireEvent.click([...document.querySelectorAll('form button')].find((b) => /Enregistrer/.test(b.textContent ?? ''))!);
+  const ouvrir = async () => {
+    enBase = { immo: { title: 'SEO immo', description: 'Description immo' }, transfer: { title: 'SEO cession' } };
+    const { default: Page } = await import('@/app/(admin)/cms/referencement/page');
+    afficher(<Page />);
+    fireEvent.click(await screen.findByText('Pages des rubriques', {}, { timeout: 40_000 }));
+    await waitFor(() => expect(champ('title')?.value).toBe('SEO immo'), { timeout: 40_000 });
+    fireEvent.change(champ('title'), { target: { value: 'Mon titre' } });
+  };
+
+  it('autre rubrique et autre champ changés par un collègue : gardés, et affichés ensuite', async () => {
+    await ouvrir();
+    enBase = { immo: { title: 'SEO immo', description: 'Description du collègue' }, transfer: { title: 'Cession du collègue' } };
+    enregistrer();
+    await waitFor(() => expect(envois).toHaveLength(1), { timeout: 20_000 });
+    expect(envois[0]).toEqual({ immo: { title: 'Mon titre', description: 'Description du collègue' }, transfer: { title: 'Cession du collègue' } });
+    await waitFor(() => expect(champ('description').value).toBe('Description du collègue'), { timeout: 20_000 });
+    expect(champ('title').value).toBe('Mon titre');
+  });
+
+  it('même champ changé : rien ne part, le champ est nommé et sa version montrée ; un second enregistrement garde la mienne', async () => {
+    await ouvrir();
+    enBase = { immo: { title: 'Titre du collègue', description: 'Description immo' }, transfer: { title: 'SEO cession' } };
+    enregistrer();
+    expect(await screen.findByText(/a modifié « Titre SEO »/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois).toEqual([]);
+    expect((await screen.findByTestId('saisie-gardee', {}, { timeout: 20_000 })).textContent).toContain('Titre du collègue');
+    expect(champ('title').value).toBe('Mon titre');
+    enregistrer();
+    await waitFor(() => expect(envois).toHaveLength(1), { timeout: 20_000 });
+    expect(envois[0]!.immo!.title).toBe('Mon titre');
+  });
+});
+
 /** Banc d'essai du composant : fiche `id`, version enregistrée `v`. */
 let kept: ReturnType<typeof useKeptForm>;
 function Banc({ id = 'a', v, names }: { id?: string; v: object; names?: Record<string, Record<string, string>> }) {
