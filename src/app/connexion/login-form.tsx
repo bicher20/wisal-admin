@@ -6,14 +6,15 @@ import { useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { hardRedirect } from '@/lib/navigation';
-import { LEFT_HERE, rememberAccount, safeNext, type Me } from '@/lib/session';
+import { LEFT_HERE, OTHERS_OPEN, rememberAccount, safeNext, type Me } from '@/lib/session';
 
 type Step = 'credentials' | 'totp' | 'email_otp';
 
 export function LoginForm() {
   const params = useSearchParams();
   const next = safeNext(params.get('suite'));
-  const leftHere = params.toString().split('&').includes(LEFT_HERE);
+  const left = params.toString().split('&');
+  const leftHere = left.includes(LEFT_HERE);
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +78,7 @@ export function LoginForm() {
 
   return (
     <AuthCard title="Connexion de l’équipe">
+      {left.includes(OTHERS_OPEN) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Vous êtes déconnecté de ce poste, mais le service était momentanément indisponible : vos autres appareils sont peut-être encore connectés. Reconnectez-vous plus tard et choisissez de nouveau « Déconnecter tous les appareils »." />}
       {leftHere && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Vous êtes déconnecté de ce poste. Le service est momentanément indisponible : votre session n’a pas pu être fermée sur le serveur. Si vous craignez un accès, reconnectez-vous plus tard et choisissez « Déconnecter tous les appareils »." />}
       <Form
         layout="vertical"

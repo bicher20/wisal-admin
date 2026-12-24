@@ -196,3 +196,44 @@ describe('droits illisibles (503 de « moi »)', { timeout: 120_000 }, () => {
     expect(await trouver('Vous êtes déconnecté de ce poste. Le service est momentanément indisponible : votre session n’a pas pu être fermée sur le serveur. Si vous craignez un accès, reconnectez-vous plus tard et choisissez « Déconnecter tous les appareils ».')).toBeTruthy();
   });
 });
+
+describe('mes appareils connectés', { timeout: 120_000 }, () => {
+  const SESSIONS = '/api/account/sessions';
+  const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+  const TEL = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  const session = (over: Doc): Doc => ({ id: 's1', userAgent: UA, ip: '192.0.2.1', createdAt: '2026-12-20T10:00:00Z', lastUsedAt: '2026-12-24T10:00:00Z', current: true, ...over });
+  const ouvrir = async () => {
+    const { AdminShell } = await import('@/components/admin-shell');
+    etat.donnees = { [SESSIONS]: { items: [session({}), session({ id: 's2', userAgent: TEL, ip: '192.0.2.2', current: false })] } };
+    afficher(<AdminShell><p>Contenu de la page</p></AdminShell>);
+    await trouver('Contenu de la page');
+    fireEvent.mouseEnter(document.querySelector('.ant-pro-sider-actions-avatar, [class*="actions-avatar"]')!);
+    fireEvent.mouseOver(document.querySelector('.ant-avatar')!);
+  };
+  it('menu du compte : tout déconnecter demande une confirmation qui cite ce poste', async () => {
+    await ouvrir();
+    await cliquer('Déconnecter tous les appareils');
+    expect(await trouver(/celui-ci compris/)).toBeTruthy();
+    expect(envois()).toEqual([]);
+    fireEvent.click(document.querySelector('.ant-modal-confirm-btns button:last-child')!);
+    await waitFor(() => expect(envois().map((e) => e.slice(0, 2))).toEqual([['POST', '/api/auth/logout-all']]), { timeout: 20_000 });
+    await waitFor(() => expect(partis).toEqual(['/connexion']), { timeout: 20_000 });
+  });
+  it('liste : appareil lisible, ce poste reconnu ; un seul se ferme, pas ce poste', async () => {
+    await ouvrir();
+    await cliquer('Mes appareils connectés');
+    const tel = (await trouver('Safari sur iPhone')).closest('tr')!;
+    const ici = screen.getByText('Chrome sur Windows').closest('tr')!;
+    expect(ici.textContent).toContain('Ce poste');
+    expect(ici.querySelector('a, button')).toBeNull();
+    fireEvent.click(tel.querySelector('a, button')!);
+    await confirmer('Déconnecter');
+    await waitFor(() => expect(envois().map((e) => e.slice(0, 2))).toEqual([['DELETE', `${SESSIONS}/s2`]]), { timeout: 20_000 });
+    expect(partis).toEqual([]);
+  });
+  it('page de connexion : les autres appareils ne sont pas dits fermés', async () => {
+    etat.adresse = 'deconnexion=autres';
+    afficher(await page(import('@/app/connexion/page')));
+    expect(await trouver(/vos autres appareils sont peut-être encore connectés/i)).toBeTruthy();
+  });
+});

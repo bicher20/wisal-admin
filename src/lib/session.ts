@@ -99,33 +99,63 @@ export function useCan() {
   return (...any: string[]) => canAny(perms, any);
 }
 
-/** Connexion affichée après une déconnexion que le serveur n'a pas pu finir. */
+/** Connexion affichée après une déconnexion que le serveur n'a pas pu finir : session d'ici, ou autres appareils, encore ouverts. */
 export const LEFT_HERE = 'deconnexion=poste';
+export const OTHERS_OPEN = 'deconnexion=autres';
+
+/** Base coupée : l'API l'a dit elle-même (503), ce n'est ni une coupure ni un serveur intermédiaire. */
+const databaseDown = (e: unknown) => e instanceof ApiError && e.status === 503 && e.code === 'SERVICE_UNAVAILABLE';
+
+function goToLogin(why?: string) {
+  resetCsrf();
+  forgetAccount(false);
+  leavePage(why ? `/connexion?${why}` : '/connexion');
+}
+
+/** Ferme la session de ce poste ; `why` : à dire sur la page de connexion. Faux si elle est toujours ouverte. */
+async function signOutHere(why?: string): Promise<boolean> {
+  try {
+    await api('/api/auth/logout', { method: 'POST' });
+  } catch (e) {
+    // Base coupée : l'API efface les cookies puis répond 503. Plus personne n'est connecté ici, mais la session vit encore sur le
+    // serveur. L'API d'avant répondait 503 sans les effacer : elle se reconnaît à la clé d'envoi, arrivée dans la même version
+    if (databaseDown(e) && acceptsKeys()) {
+      goToLogin(LEFT_HERE);
+      return true;
+    }
+    // 401 : la session était déjà finie. Sinon elle reste ouverte sur ce poste : ne pas afficher la connexion
+    if (!(e instanceof ApiError) || e.status !== 401) return false;
+  }
+  goToLogin(why);
+  return true;
+}
+
+const STILL_HERE = 'Déconnexion impossible : votre session est toujours ouverte sur ce poste. Réessayez.';
 
 export function useLogout() {
   const { message } = App.useApp();
   return async () => {
+    if (!(await signOutHere())) void message.error(STILL_HERE, 8);
+  };
+}
+
+/** Ferme toutes les sessions du compte, celle-ci comprise. Rien n'est dit fermé sans la réponse de l'API. */
+export function useLogoutAll() {
+  const { message } = App.useApp();
+  return async () => {
     try {
-      await api('/api/auth/logout', { method: 'POST' });
+      await api('/api/auth/logout-all', { method: 'POST' });
     } catch (e) {
-      const refused = e instanceof ApiError ? e : null;
-      // Base coupée : l'API efface les cookies puis répond 503. Plus personne n'est connecté ici, mais la session vit encore sur le
-      // serveur. L'API d'avant répondait 503 sans les effacer : elle se reconnaît à la clé d'envoi, arrivée dans la même version
-      const left = refused?.status === 503 && refused.code === 'SERVICE_UNAVAILABLE' && acceptsKeys();
-      if (left) {
-        resetCsrf();
-        forgetAccount(false);
-        leavePage(`/connexion?${LEFT_HERE}`);
+      // Base coupée : rien n'est fermé et les cookies restent. Ce poste au moins se ferme, comme par « Se déconnecter »
+      if (databaseDown(e)) {
+        if (!(await signOutHere(OTHERS_OPEN))) void message.error(STILL_HERE, 8);
         return;
       }
-      // 401 : la session était déjà finie. Sinon elle reste ouverte sur ce poste : le dire, ne pas afficher la connexion
-      if (refused?.status !== 401) {
-        void message.error('Déconnexion impossible : votre session est toujours ouverte sur ce poste. Réessayez.', 8);
-        return;
-      }
+      // Session d'ici déjà finie : rien ne dit que les autres le sont
+      if (e instanceof ApiError && e.status === 401) return goToLogin(OTHERS_OPEN);
+      void message.error('Pas de réponse sûre du serveur : vos appareils sont peut-être toujours connectés, celui-ci compris. Recommencez dans un instant.', 8);
+      return;
     }
-    resetCsrf();
-    forgetAccount(false);
-    leavePage('/connexion');
+    goToLogin();
   };
 }

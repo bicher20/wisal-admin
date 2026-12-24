@@ -310,3 +310,42 @@ describe('déconnexion, base coupée (B8-9)', { timeout: 60_000 }, () => {
     expect(partis).toEqual([]);
   });
 });
+
+describe('« Déconnecter tous les appareils »', { timeout: 60_000 }, () => {
+  const TOUS = '/api/auth/logout-all';
+  /** Réponse de chaque route de déconnexion. */
+  const jouer = async (tous: Reponse, simple: Reponse) => {
+    s.ecriture = () => (s.envois.at(-1)!.path === TOUS ? tous() : simple());
+    const { useLogoutAll } = await import('@/lib/session');
+    function Ecran() {
+      const sortir = useLogoutAll();
+      return <button onClick={() => void sortir()}>Partout</button>;
+    }
+    partis.length = 0;
+    render(<Providers><Ecran /></Providers>);
+    fireEvent.click(await screen.findByText('Partout'));
+  };
+  const fait: Reponse = () => new Response(null, { status: 204 });
+  const panne = json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Service momentanément indisponible.' });
+  const chemins = () => s.envois.map((e) => e.path);
+  it('fait : ce poste retourne à la connexion', async () => {
+    await jouer(fait, fait);
+    await waitFor(() => expect(partis).toEqual(['/connexion']), { timeout: 20_000 });
+    expect(chemins()).toEqual([TOUS]);
+  });
+  it('503 : les autres appareils ne sont pas fermés, et c’est dit ; ce poste l’est par la déconnexion simple', async () => {
+    await jouer(panne, fait);
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=autres']), { timeout: 20_000 });
+    expect(chemins()).toEqual([TOUS, '/api/auth/logout']);
+  });
+  it('503 aux deux : même traitement que la déconnexion simple', async () => {
+    await jouer(panne, panne);
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=poste']), { timeout: 20_000 });
+  });
+  it('réseau coupé : rien n’est annoncé comme fermé, on reste', async () => {
+    await jouer(coupure, fait);
+    expect(await screen.findByText(/vos appareils sont peut-être toujours connectés/i, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(partis).toEqual([]);
+    expect(chemins()).toEqual([TOUS]);
+  });
+});
