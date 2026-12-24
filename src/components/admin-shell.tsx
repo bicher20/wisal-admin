@@ -57,6 +57,7 @@ const route = {
       routes: [
         { path: '/crm', name: 'Pipeline' },
         { path: '/crm/liste', name: 'Toutes les demandes' },
+        { path: '/crm/partenaires', name: 'Partenaires' },
         { path: '/crm/configuration', name: 'Configuration' },
       ],
     },
