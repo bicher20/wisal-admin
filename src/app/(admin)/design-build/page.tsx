@@ -2,10 +2,11 @@
 
 import { TagSelect } from '@/components/tags/tag-select';
 import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, ProTable, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
+import { LeadConsents } from '@/components/crm/consents';
 import { QueryState } from '@/components/query-state';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
@@ -40,8 +41,10 @@ const PROFILE_STATUS: Record<string, { label: string; color: string }> = {
 type Project = { id: string; leadId: string; reference: string; rubric: Rubric; city: string; details: Record<string, unknown>; status: string; createdAt: string; wishedProfileIds: string[] | null };
 type ProjectDetail = Project & {
   partnerConsent: boolean;
+  /** Absent des API d'avant les accords nommés (24/12/2026). */
+  generalConsentAt?: string | null;
   events: { id: string; type: string; note: string | null; createdAt: string }[];
-  forwards: { forwardId: string; forwardStatus: string; profileSlug: string; proName: string; verified: boolean; quoteId: string | null; amountMad: number | null; delayWeeks: number | null; quotedAt: string | null }[];
+  forwards: { forwardId: string; forwardStatus: string; profileSlug: string; proName: string; verified: boolean; quoteId: string | null; amountMad: number | null; delayWeeks: number | null; quotedAt: string | null; /** Accord du client pour ce professionnel. */ consentAt?: string | null }[];
   documents: { id: string; filename: string }[];
 };
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
@@ -119,7 +122,7 @@ function Forward({ p, already, onDone }: { p: ProjectDetail; already: number; on
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
       <Typography.Text type="secondary">
-        {already} transmission(s) sur {max} autorisées. {p.partnerConsent ? 'Le demandeur accepte que ses coordonnées soient partagées.' : 'Sans consentement : les professionnels voient la demande sans les coordonnées.'}
+        {already} transmission(s) sur {max} autorisées. {p.generalConsentAt !== undefined ? 'Un professionnel ne lit les coordonnées, le message et les pièces qu’avec l’accord du client pour lui. Sinon, son accord lui est demandé à la transmission.' : p.partnerConsent ? 'Le demandeur accepte que ses coordonnées soient partagées.' : 'Sans consentement : les professionnels voient la demande sans les coordonnées.'}
       </Typography.Text>
       <Space.Compact style={{ width: '100%' }}>
         <Input placeholder="Ville" value={city} onChange={(e) => setCity(e.target.value)} style={{ width: 160 }} />
@@ -149,7 +152,9 @@ function Forward({ p, already, onDone }: { p: ProjectDetail; already: number; on
 }
 
 function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: ['db-project', id], queryFn: () => api<ProjectDetail>(`/api/admin/designbuild/projects/${id}`) });
+  const named = q.data?.generalConsentAt !== undefined;
   const [note, setNote] = useState('');
   const setStatus = useAction((status: 'in_progress' | 'completed' | 'cancelled') => api(`/api/admin/designbuild/projects/${id}/status`, { body: { status, ...(note.trim() ? { note: note.trim() } : {}) } }), {
     success: 'Statut mis à jour',
@@ -184,14 +189,21 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               columns={[
                 { title: 'Professionnel', render: (_, f) => <Space>{f.proName}{f.verified && <Tag color="success">Vérifié</Tag>}</Space> },
                 { title: 'Suivi', render: (_, f) => FORWARD_STATUS[f.forwardStatus] ?? f.forwardStatus },
+                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag color="processing">En attente</Tag>) }] : []),
                 { title: 'Devis', render: (_, f) => (f.quoteId ? `${fmtMad(f.amountMad)}${f.delayWeeks ? ` · ${f.delayWeeks} sem.` : ''}` : '—') },
               ]}
             />
           </div>
+          {named && (
+            <div>
+              <Typography.Title level={5}>Accords du client</Typography.Title>
+              <LeadConsents leadId={q.data.leadId} />
+            </div>
+          )}
           {!['completed', 'cancelled'].includes(q.data.status) && (
             <div>
               <Typography.Title level={5}>Transmettre</Typography.Title>
-              <Forward p={q.data} already={q.data.forwards.length} onDone={() => { void q.refetch(); onChanged(); }} />
+              <Forward p={q.data} already={q.data.forwards.length} onDone={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ['leads', q.data.leadId] }); onChanged(); }} />
             </div>
           )}
           {!['completed', 'cancelled'].includes(q.data.status) && (

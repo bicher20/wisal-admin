@@ -1,12 +1,16 @@
 'use client';
 
-import { Form, Input, Modal, Select } from 'antd';
+import { Form, Input, Modal, Select, Skeleton } from 'antd';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
+import { PartnerField, useTransmission } from './consents';
 import { stageDraft } from './use-crm';
 
-/** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », note facultative. */
+/** Étape qui annonce la transmission au client : elle demande à quel partenaire. */
+export const TRANSFERRED = 'transferred';
+
+/** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », partenaire pour une transmission, note facultative. */
 export function StageChangeModal({
   open,
   leadId,
@@ -23,9 +27,10 @@ export function StageChangeModal({
   lostReasons: LostReason[];
   pending: boolean;
   onCancel: () => void;
-  onConfirm: (v: { lostReason?: string; note?: string }) => void;
+  onConfirm: (v: { lostReason?: string; note?: string; partnerId?: string }) => void;
 }) {
   const [form] = Form.useForm();
+  const t = useTransmission(leadId, open && stage?.key === TRANSFERRED);
   useEffect(() => {
     if (open) form.resetFields();
   }, [open, form]);
@@ -36,12 +41,14 @@ export function StageChangeModal({
       okText="Confirmer"
       cancelText="Annuler"
       confirmLoading={pending}
+      okButtonProps={{ disabled: t.loading || !!t.error || (t.named && !t.accepted.length) }}
       onCancel={onCancel}
-      onOk={() => void form.validateFields().then((v) => onConfirm({ lostReason: v.lostReason || undefined, note: v.note?.trim() || undefined }))}
+      onOk={() => void form.validateFields().then((v) => onConfirm({ lostReason: v.lostReason || undefined, note: v.note?.trim() || undefined, ...(v.partnerId ? { partnerId: v.partnerId } : {}) }), () => undefined)}
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
         <KeepDraft id={stageDraft(leadId, stage?.key)} />
+        {t.loading ? <Skeleton active paragraph={{ rows: 1 }} /> : <PartnerField t={t} />}
         {stage?.kind === 'lost' && (
           <Form.Item name="lostReason" label="Motif" rules={[{ required: true, message: 'Choisissez un motif.' }]}>
             <Select options={lostReasons.filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} placeholder="Motif de perte" />
