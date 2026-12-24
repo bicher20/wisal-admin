@@ -3,12 +3,12 @@
 import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Form, Input, Popconfirm, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { changedFields, NOTHING } from '@/lib/changes';
 import { NOT_YET } from '@/components/crm/consents';
-import { api, explain } from '@/lib/api';
+import { api, ApiError, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { useCan } from '@/lib/session';
@@ -324,7 +324,7 @@ const orgInitial = (o: OrgDetail) => ({ name: o.name, city: o.city ?? undefined,
 
 export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { modal } = App.useApp();
+  const { message, modal } = App.useApp();
   const res = useQuery({ queryKey: ['account-org', id], queryFn: () => api<OrgDetail>(`/api/admin/accounts/organizations/${id}`) });
   const [member, setMember] = useState<string | undefined>();
   const [role, setRole] = useState<'owner' | 'admin' | 'member'>('member');
@@ -344,8 +344,18 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
     },
     { success: (r) => (r === null ? NOTHING : 'Structure enregistrée'), onSuccess: refresh },
   );
-  const setRoleOf = useAction((v: { userId: string; role: string }) => api<{ invited?: boolean } | null>(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: (r) => (r?.invited ? 'Invitation envoyée : la personne devient membre quand elle l’accepte' : 'Membres mis à jour'), onSuccess: refresh });
+  const setRoleOf = useAction((v: { userId: string; role: string }) => api<{ invited?: boolean } | null>(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: (r) => (r?.invited ? 'Invitation enregistrée : la personne devient membre quand elle l’accepte' : 'Membres mis à jour'), onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
+  /** Invitation finie entre-temps, ou API sans ces routes : la même réponse 404, donc les deux sont dites. */
+  const invitationGone = (e: unknown) => {
+    if (!(e instanceof ApiError) || e.status !== 404) return false;
+    void message.warning(`Rien n’a été fait : cette invitation n’est plus en attente (acceptée, annulée ou remplacée), ou la fonction n’est pas encore disponible sur ce serveur. La liste est relue.`, 8);
+    refresh();
+    return true;
+  };
+  // Ni « e-mail parti », ni « compte existant » : l'API ne le dit pas, l'écran non plus
+  const renew = useAction((i: string) => api(`/api/admin/accounts/organizations/${id}/invitations/${i}/resend`, { method: 'POST' }), { success: 'Invitation renouvelée. Si la personne ne reçoit rien d’ici demain, renvoyez-la.', onSuccess: refresh, onError: invitationGone });
+  const cancel = useAction((i: string) => api(`/api/admin/accounts/organizations/${id}/invitations/${i}`, { method: 'DELETE' }), { success: 'Invitation annulée : son lien ne marche plus', onSuccess: refresh, onError: invitationGone });
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && orgInitial(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
@@ -423,13 +433,27 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
                     { title: 'Rôle', dataIndex: 'role', width: 130, render: (r: string) => ROLES[r] ?? r },
                     { title: 'Envoyée le', dataIndex: 'sentAt', width: 150, render: (d: string) => fmtDateTime(d) },
                     { title: 'État', width: 200, render: (_: unknown, i) => (i.expired ? <Tag color="error">Expirée le {fmtDateTime(i.expiresAt)}</Tag> : <Tag color="processing">En attente</Tag>) },
+                    {
+                      title: '',
+                      width: 220,
+                      render: (_: unknown, i) => (
+                        <Space>
+                          <Popconfirm title={`Renvoyer l’invitation à ${i.email} ?`} description="Sa durée de validité repart de zéro." okText="Renvoyer" cancelText="Fermer" onConfirm={() => saved(renew.mutateAsync(i.id))}>
+                            <a>Renvoyer</a>
+                          </Popconfirm>
+                          <Popconfirm title={`Annuler l’invitation de ${i.email} ?`} description="Son lien ne marchera plus. Vous pourrez l’inviter de nouveau." okText="Annuler l’invitation" cancelText="Fermer" okButtonProps={{ danger: true }} onConfirm={() => saved(cancel.mutateAsync(i.id))}>
+                            <a style={{ color: 'var(--ant-color-error)' }}>Annuler l’invitation</a>
+                          </Popconfirm>
+                        </Space>
+                      ),
+                    },
                   ]}
                 />
               ) : (
                 <Typography.Text type="secondary">Invitations d’une structure. {NOT_YET}</Typography.Text>
               )}
               <Typography.Text strong>Ajouter un membre (compte existant)</Typography.Text>
-              {o.invitations && <Typography.Text type="secondary">Une invitation lui est envoyée : elle devient membre quand elle l’accepte. Pour renvoyer une invitation perdue, ajoutez de nouveau la même personne.</Typography.Text>}
+              {o.invitations && <Typography.Text type="secondary">Elle reçoit une invitation, et devient membre quand elle l’accepte.</Typography.Text>}
               <Space.Compact block>
                 <div style={{ flex: 1 }}>
                   <OwnerSelect value={member} onChange={setMember} />

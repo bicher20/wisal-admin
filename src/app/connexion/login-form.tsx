@@ -4,21 +4,29 @@ import { Alert, Button, Form, Input } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
-import { api, errorMessage } from '@/lib/api';
+import { api, ApiError, errorMessage } from '@/lib/api';
 import { hardRedirect } from '@/lib/navigation';
-import { rememberAccount, safeNext, type Me } from '@/lib/session';
+import { LEFT_HERE, OTHERS_OPEN, rememberAccount, safeNext, type Me } from '@/lib/session';
 
 type Step = 'credentials' | 'totp' | 'email_otp';
 
 export function LoginForm() {
-  const next = safeNext(useSearchParams().get('suite'));
+  const params = useSearchParams();
+  const next = safeNext(params.get('suite'));
+  const left = params.toString().split('&');
+  const leftHere = left.includes(LEFT_HERE);
   const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const finish = async () => {
-    const me = await api<Me>('/api/auth/me');
+    // Connexion faite, droits illisibles un instant : l'admin s'ouvre sur « Réessayer », le code n'est pas à redemander
+    const me = await api<Me>('/api/auth/me').catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 503) return null;
+      throw e;
+    });
+    if (!me) return hardRedirect(next);
     rememberAccount(me.id);
     // Page chargée à neuf : aucune donnée d'un compte précédent n'est réutilisée
     if (me.kind !== 'staff') hardRedirect('/acces-refuse');
@@ -70,6 +78,8 @@ export function LoginForm() {
 
   return (
     <AuthCard title="Connexion de l’équipe">
+      {left.includes(OTHERS_OPEN) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Vous êtes déconnecté de ce poste, mais le service était momentanément indisponible : vos autres appareils sont peut-être encore connectés. Reconnectez-vous plus tard et choisissez de nouveau « Déconnecter tous les appareils »." />}
+      {leftHere && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title="Vous êtes déconnecté de ce poste. Le service est momentanément indisponible : votre session n’a pas pu être fermée sur le serveur. Si vous craignez un accès, reconnectez-vous plus tard et choisissez « Déconnecter tous les appareils »." />}
       <Form
         layout="vertical"
         onFinish={(v: { email: string; password: string }) =>

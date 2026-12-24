@@ -19,6 +19,7 @@ import {
   FundOutlined,
   GiftOutlined,
   HomeOutlined,
+  LaptopOutlined,
   LogoutOutlined,
   MailOutlined,
   NotificationOutlined,
@@ -32,16 +33,17 @@ import {
 } from '@ant-design/icons';
 import { ProLayout } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, Dropdown, Result, Spin } from 'antd';
+import { App, Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DraftsBanner } from '@/components/keep-draft';
 import { Unreachable } from '@/components/unreachable';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
-import { useLogout, useMe } from '@/lib/session';
+import { DevicesModal } from '@/components/devices';
+import { useLogout, useLogoutAll, useMe } from '@/lib/session';
 import { BRAND } from '@/lib/brand';
 
 const route = {
@@ -154,6 +156,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const logout = useLogout();
+  const logoutAll = useLogoutAll();
+  const { modal } = App.useApp();
+  const [devices, setDevices] = useState(false);
+  const everywhere = () =>
+    modal.confirm({
+      title: 'Déconnecter tous les appareils ?',
+      content: 'Tous les appareils connectés à votre compte sont déconnectés, celui-ci compris. Vous devrez vous reconnecter avec votre mot de passe et votre code.',
+      okText: 'Tout déconnecter',
+      cancelText: 'Annuler',
+      okButtonProps: { danger: true },
+      onOk: logoutAll,
+    });
   const { data: me, isPending, error, refetch } = useMe();
   const unreachable = me === undefined && !!error;
   const ready = !!me && me.kind === 'staff' && me.mfaEnabled;
@@ -202,11 +216,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         size: 'small',
         icon: <UserOutlined />,
         render: (_, dom) => (
-          <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
+          <Dropdown menu={{ items: [{ key: 'devices', icon: <LaptopOutlined />, label: 'Mes appareils connectés', onClick: () => setDevices(true) }, { key: 'logout-all', icon: <LogoutOutlined />, label: 'Déconnecter tous les appareils', onClick: everywhere }, { key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
         ),
       }}
       menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px', overflowWrap: 'anywhere' }}>Connecté : {me.email}</div>)}
     >
+      <DevicesModal open={devices} onClose={() => setDevices(false)} />
       <DraftsBanner />
       {allowed ? (
         children
