@@ -77,3 +77,56 @@ describe('fiche professionnelle (E16)', { timeout: 120_000 }, () => {
     await waitFor(() => expect(envois()).toEqual([['POST', MODERER, { decision: 'approve' }]]), { timeout: 20_000 });
   });
 });
+
+describe('revente d’un praticien (E17)', { timeout: 120_000 }, () => {
+  const LISTE = '/api/admin/equip/products';
+  const DETAIL = '/api/equip/products/fauteuil';
+  const VERIFIER = '/api/admin/equip/resales/r1/verify';
+  const ligne = { id: 'r1', slug: 'fauteuil', name: 'Fauteuil', brand: 'Planmeca', model: 'Compact', sku: null, condition: 'used', priceMode: 'shown', price: 25000, sellerType: 'practitioner', sellerName: 'Dr A', status: 'pending_review', photo: null };
+  const detail = (over: Doc = {}) => ({ ...ligne, description: 'Très bon état, révisé en 2026.', specs: { 'Année d’achat': '2020' }, warrantyMonths: null, services: [], photos: [photo(1), photo(2)], ...over });
+  const ouvrir = async (d: unknown) => {
+    etat.donnees = { [LISTE]: { items: [ligne] }, [DETAIL]: d };
+    afficher(await page(import('@/app/(admin)/equip/produits/page')));
+    await trouver('Examiner');
+    expect(screen.queryByText('Vérifier et publier')).toBeNull();
+    fireEvent.click(screen.getByText('Examiner'));
+  };
+
+  it('un clic dans la liste ouvre la fiche : description, prix, état, caractéristiques et toutes les photos, puis décision', async () => {
+    await ouvrir(detail());
+    for (const t of ['Très bon état, révisé en 2026.', 'Photos (2)', 'Année d’achat', 'Matériel']) expect(await trouver(t)).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: /de la revente/ })).toHaveLength(2);
+    expect(envois()).toEqual([]);
+    fireEvent.click(bouton('Vérifier et publier'));
+    await waitFor(() => expect(envois()).toEqual([['POST', VERIFIER, { decision: 'approve' }]]), { timeout: 20_000 });
+  });
+
+  it('photo ou prix changés depuis l’affichage : rien n’est publié, la nouvelle version est montrée', async () => {
+    await ouvrir(detail());
+    await trouver('Photos (2)');
+    etat.donnees[DETAIL] = detail({ price: 9000, photos: [photo(1), photo(3)] });
+    fireEvent.click(bouton('Vérifier et publier'));
+    expect((await trouver(/Rien n’a été publié/)).textContent).toMatch(/Prix.*Photos/);
+    expect(envois()).toEqual([]);
+    expect(screen.getAllByText('Nouvelle')).toHaveLength(1);
+  });
+
+  it('modérateur à qui l’API ne donne pas le détail : ce qui manque est nommé, publication bloquée, refus possible', async () => {
+    etat.droits = ['can_moderate'];
+    await ouvrir(new ApiError(404, 'NOT_FOUND', 'Produit introuvable.'));
+    expect((await trouver(/Description, caractéristiques et photos non fournies/)).textContent).toBeTruthy();
+    expect(bouton('Vérifier et publier').disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText(/Motif/), { target: { value: 'Prix manquant' } });
+    fireEvent.click(bouton('Refuser'));
+    await waitFor(() => expect(envois()).toEqual([['POST', VERIFIER, { decision: 'reject', reason: 'Prix manquant' }]]), { timeout: 20_000 });
+  });
+
+  it('panne : dite comme une panne, nouvel essai proposé, publication bloquée', async () => {
+    await ouvrir(new ApiError(503, 'ERROR', 'Panne momentanée.'));
+    expect(await trouver('Panne momentanée.')).toBeTruthy();
+    expect(bouton('Vérifier et publier').disabled).toBe(true);
+    etat.donnees[DETAIL] = detail();
+    fireEvent.click(bouton('Réessayer'));
+    expect(await trouver('Photos (2)')).toBeTruthy();
+  });
+});
