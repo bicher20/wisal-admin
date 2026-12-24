@@ -49,7 +49,7 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
       return d?.updatedAt ? apiWithNewFields<{ status: string }>(path, { body: { ...v, updatedAt: d.updatedAt } }, ['updatedAt']) : api<{ status: string }>(path, { body: v });
     },
     {
-      once: true, success: (r) => (r.status === 'published' ? 'Revente vérifiée et publiée' : 'Revente refusée'),
+      success: (r) => (r.status === 'published' ? 'Revente vérifiée et publiée' : 'Revente refusée'),
       invalidate: [['overview']],
       onSuccess: onDone,
       onError: (e) => {

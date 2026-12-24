@@ -22,10 +22,10 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
   const [body, setBody] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const q = useQuery({ queryKey: ['admin-chat', row.c.id], refetchInterval: 10_000, queryFn: () => api<{ conversation: Conversation; messages: Message[] }>(`/api/admin/chat/${row.c.id}`) });
-  const send = useAction(() => api(`/api/admin/chat/${row.c.id}/messages`, { body: { body: body.trim() } }), {
+  const send = useAction((text: string) => api(`/api/admin/chat/${row.c.id}/messages`, { body: { body: text } }), {
     invalidate: [['admin-chat', row.c.id], ['chat-unread-staff']],
-    onSuccess: () => {
-      setBody('');
+    onSuccess: (_r, text) => {
+      setBody((typed) => (typed.trim() === text ? '' : typed));
       onChanged();
     },
   });
@@ -82,11 +82,11 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                if (body.trim()) send.mutate(undefined);
+                if (body.trim()) send.mutate(body.trim());
               }
             }}
           />
-          <Button type="primary" icon={<SendOutlined />} loading={send.isPending} disabled={!body.trim()} onClick={() => send.mutate(undefined)} aria-label="Envoyer" style={{ height: 'auto' }} />
+          <Button type="primary" icon={<SendOutlined />} loading={send.isPending} disabled={!body.trim()} onClick={() => send.mutate(body.trim())} aria-label="Envoyer" style={{ height: 'auto' }} />
         </Space.Compact>
       ) : (
         <Typography.Text type="secondary">Conversation clôturée.</Typography.Text>

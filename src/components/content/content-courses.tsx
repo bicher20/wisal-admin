@@ -245,7 +245,7 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/courses/${c.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Formation mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/courses/${c.id}/restore`, { body: {} }), { success: 'Formation restaurée', onSuccess: onChange });
   if (c.trash)

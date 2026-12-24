@@ -304,7 +304,7 @@ function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => vo
       return apiWithNewFields(`/api/admin/designbuild/profiles/${p.id}/moderate`, { body: { ...v, updatedAt: p.updatedAt } }, ['updatedAt']);
     },
     {
-      once: true, success: 'Décision enregistrée',
+      success: 'Décision enregistrée',
       onSuccess: onDone,
       onError: (e) => {
         if (!(e instanceof ApiError) || e.code !== 'PROFILE_CHANGED') return false;

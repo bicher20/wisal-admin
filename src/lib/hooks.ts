@@ -6,11 +6,30 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { ApiError, explain } from './api';
 
 /**
- * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
- * puis rafraîchissement des listes concernées. `onError` rend vrai quand il a lui-même affiché le refus.
+ * Ce qui rend deux écritures identiques : leurs valeurs. `form` : saisie d'un formulaire (`edit()`, qui porte sa signature).
+ * `key` nul : un fichier ne se compare pas, il part toujours.
  */
-export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void; /** Décision ou publication : un second clic pendant l'envoi est ignoré (le bouton ne se grise qu'à l'affichage suivant). */ once?: boolean } = {}) {
-  const running = useRef<Promise<TRes> | null>(null);
+function signatureOf(v: unknown): { key: string | null; form: boolean } {
+  let form = false;
+  let file = false;
+  const key = JSON.stringify(v, (_k, x: unknown) => {
+    if (x instanceof Blob || x instanceof FormData) file = true;
+    if (typeof x !== 'function') return x;
+    const { signature } = x as { signature?: string };
+    if (signature !== undefined) form = true;
+    return signature ?? 'fonction';
+  });
+  return { key: file ? null : (key ?? ''), form };
+}
+
+/**
+ * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
+ * puis rafraîchissement des listes concernées. Une même écriture n'est jamais envoyée deux fois en même temps (double clic,
+ * touche Entrée répétée) : la seconde demande suit la première. Deux lignes différentes partent toutes les deux.
+ * `onError` rend vrai quand il a lui-même affiché le refus.
+ */
+export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void } = {}) {
+  const running = useRef(new Map<string, Promise<TRes>>());
   const { message } = App.useApp();
   const qc = useQueryClient();
   const action = useMutation({
@@ -26,8 +45,20 @@ export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>
       if (!opts.onError?.(e, v)) void message.error(explain(e));
     },
   });
-  if (!opts.once) return action;
-  const start = (v: TVars) => (running.current ??= action.mutateAsync(v).finally(() => (running.current = null)));
+  const start = (v: TVars): Promise<TRes> => {
+    const { key, form } = signatureOf(v);
+    const same = key === null ? undefined : running.current.get(key);
+    if (same) return same;
+    if (form && running.current.size) {
+      void message.info('Enregistrement en cours : votre dernière saisie n’est pas encore envoyée. Enregistrez de nouveau dans un instant.');
+      return Promise.reject(new ApiError(409, 'BUSY', 'Enregistrement en cours.'));
+    }
+    const sent = action.mutateAsync(v);
+    if (key === null) return sent;
+    const done = sent.finally(() => running.current.delete(key));
+    running.current.set(key, done);
+    return done;
+  };
   return { ...action, mutateAsync: start, mutate: (v: TVars) => void start(v).catch(() => undefined) } as typeof action;
 }
 

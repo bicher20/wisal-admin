@@ -130,7 +130,7 @@ export default function CmsEditor() {
       base.current = baseOf(page);
       return page;
     },
-    { once: true, success: 'Publié : le site est à jour', onSuccess: (page, v) => written(page, v.sent), onError },
+    { success: 'Publié : le site est à jour', onSuccess: (page, v) => written(page, v.sent), onError },
   );
   /** « Programmer » : enregistre d'abord le formulaire, puis programme ; la page sort avec son dernier brouillon (A04-1). */
   const schedule = useAction(

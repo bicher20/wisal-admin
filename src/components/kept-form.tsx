@@ -172,7 +172,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     const typed = plain(form.getFieldsValue(true)) as Record<string, unknown>;
     for (const p of leaves(finished, undefined)) if (p.length && at(finished, p) !== undefined) put(typed, p, at(finished, p));
     const units = unitsOf(leaves(opened, typed).filter((p) => p.length && !same(at(opened, p), at(typed, p))), groups).map((u) => ({ ...u, label: u.label ?? labelOf(u.paths[0]!, id) ?? labels[u.paths[0]![0]!] ?? 'Un champ' }));
-    return (now, show) => {
+    const onto: OntoFresh = (now, show) => {
       loaded(opened); // fiche jamais chargée : rien à comparer, un formulaire vide écraserait tout
       if (!units.length) return null;
       const clash = units.filter((u) => u.paths.some((p) => !same(at(now, p), at(opened, p))) && u.paths.some((p) => !same(at(now, p), at(typed, p))));
@@ -184,6 +184,8 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       for (const p of units.flatMap((u) => u.paths)) put(merged, p, at(typed, p));
       return merged as typeof now;
     };
+    // Deux envois de la même saisie se reconnaissent (useAction)
+    return Object.assign(onto, { signature: JSON.stringify(typed) });
   };
   /** `show` : affichage propre à l'écran d'une valeur qui ne se résume pas en texte (liens d'un menu), par nom de champ. */
   const notice = (names: Names = {}, show: Record<string, (value: unknown) => React.ReactNode> = {}) => kept.length > 0 && (
