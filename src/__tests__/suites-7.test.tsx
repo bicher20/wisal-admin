@@ -145,7 +145,7 @@ describe('invitations d’une structure', { timeout: 120_000 }, () => {
     await ouvrir({ invitations: [] });
     reponse.valeur = { invited: true };
     await choisirRole();
-    expect(await trouver(/Invitation envoyée/)).toBeTruthy();
+    expect(await trouver(/Invitation enregistrée/)).toBeTruthy();
     expect(screen.queryByText('Membres mis à jour')).toBeNull();
   });
   it('API d’avant : dit que les invitations arrivent', async () => {
