@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
-import { LeadConsents } from '@/components/crm/consents';
+import { LeadConsentsOf } from '@/components/crm/consents';
 import { QueryState } from '@/components/query-state';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
@@ -197,7 +197,7 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
           {named && (
             <div>
               <Typography.Title level={5}>Accords du client</Typography.Title>
-              <LeadConsents leadId={q.data.leadId} />
+              <LeadConsentsOf leadId={q.data.leadId} />
             </div>
           )}
           {!['completed', 'cancelled'].includes(q.data.status) && (

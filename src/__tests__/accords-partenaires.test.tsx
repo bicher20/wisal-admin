@@ -37,6 +37,8 @@ const demande = (over: Doc = {}): Doc => ({
   consentRequests: [{ partnerId: 'pd', partnerName: 'Crédit Oued', version: 'v', text: 't' }],
   ...over,
 });
+/** Réponse d'une API d'avant les accords nommés. */
+const sansAccords = (d: Doc): Doc => Object.fromEntries(Object.entries(d).filter(([k]) => !['consents', 'consentRequests'].includes(k)));
 const etapes = [['new', 'Nouveau', 'open'], ['transferred', 'Transmise', 'open']].map(([key, label, kind], i) => ({ id: `s${i}`, key, label, kind, position: i, countsAsContact: false, active: true }));
 const ouvrir = async (l: Doc = demande(), partners: unknown = { items: PARTIS() }) => {
   etat.donnees = { [LEAD]: l, [PARTENAIRES]: partners, '/api/admin/crm/config/stages': { items: etapes } };
@@ -79,7 +81,7 @@ describe('demande : accords du client', { timeout: 120_000 }, () => {
     expect(await trouver(/n’a pas d’adresse e-mail/)).toBeTruthy();
   });
   it('API d’avant : dit que la fonction arrive, l’ancien accord reste affiché', async () => {
-    const { consents: _c, consentRequests: _r, ...vieille } = demande({ partnerConsentAt: '2026-11-01T10:00:00Z' });
+    const vieille = sansAccords(demande({ partnerConsentAt: '2026-11-01T10:00:00Z' }));
     await ouvrir(vieille, absente());
     expect(await trouver(/pas encore disponible/)).toBeTruthy();
     expect(screen.queryByTestId('accords')).toBeNull();
@@ -161,7 +163,7 @@ describe('transmission', { timeout: 120_000 }, () => {
     await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/activities`, { type: 'transferred_to_partner', body: 'Dossier envoyé', partnerId: 'pc' }]]), { timeout: 20_000 });
   });
   it('API d’avant : l’étape part sans partenaire', async () => {
-    const { consents: _c, consentRequests: _r, ...vieille } = demande();
+    const vieille = sansAccords(demande());
     await ouvrir(vieille, absente());
     await versTransmise();
     confirmer();
@@ -189,7 +191,7 @@ describe('projet : accord du client par professionnel', { timeout: 120_000 }, ()
     const p = projet();
     delete (p as Doc).generalConsentAt;
     p.forwards.forEach((f) => delete (f as Doc).consentAt);
-    const { consents: _c, consentRequests: _r, ...vieille } = demande();
+    const vieille = sansAccords(demande());
     await montrer(p, vieille);
     expect(await trouver(/accepte que ses coordonnées soient partagées/)).toBeTruthy();
     expect(screen.queryByText('En attente')).toBeNull();

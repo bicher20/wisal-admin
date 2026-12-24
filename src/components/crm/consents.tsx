@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Form, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -39,21 +40,21 @@ export function partnerStates(l: LeadDetail | undefined, partners: Partner[] = [
   });
 }
 
-const useLead = (id: string | undefined, enabled = true) => useQuery({ queryKey: ['leads', id], enabled: enabled && !!id, staleTime: 0, retry: false, queryFn: () => api<LeadDetail>(`/api/admin/crm/leads/${id}`) });
+/** `fresh` : relue à l'ouverture (transmission). Sinon la fiche que la page vient de charger suffit. */
+const useLead = (id: string | undefined, enabled = true, fresh = false) => useQuery({ queryKey: ['leads', id], enabled: enabled && !!id, ...(fresh ? { staleTime: 0 } : {}), retry: false, queryFn: () => api<LeadDetail>(`/api/admin/crm/leads/${id}`) });
 
 /** Accords du client, partenaire par partenaire : date, retrait, et demande d'accord. Rien si l'API ne les connaît pas. */
-export function LeadConsents({ leadId }: { leadId: string }) {
-  const lead = useLead(leadId);
-  const l = lead.data;
-  const known = !!l?.consents;
+export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
+  const leadId = l.id;
+  const known = !!l.consents;
   const partners = usePartners(known);
   const ask = useAction((partnerId: string) => api(`/api/admin/crm/leads/${leadId}/consent-requests`, { body: { partnerId } }), {
     success: 'Accord demandé au client',
     invalidate: [['leads', leadId]],
   });
-  // Horodatage de la réponse : rendu stable
-  const now = lead.dataUpdatedAt;
-  if (!l || !known) return l ? <Typography.Text type="secondary">Accords par partenaire. {NOT_YET}</Typography.Text> : null;
+  // Heure de l'affichage : rendu stable
+  const [now] = useState(() => Date.now());
+  if (!known) return <Typography.Text type="secondary">Accords par partenaire. {NOT_YET}</Typography.Text>;
   const rows = partnerStates(l, partners.data)!;
   const noMail = !leadContact(l).email;
   const blocked = (s: State) => {
@@ -107,11 +108,17 @@ export function LeadConsents({ leadId }: { leadId: string }) {
   );
 }
 
+/** Les mêmes, pour une demande que la page n'a pas chargée (projet). Rien si elle n'est pas lisible avec ce rôle. */
+export function LeadConsentsOf({ leadId }: { leadId: string }) {
+  const lead = useLead(leadId);
+  return lead.data ? <LeadConsents lead={lead.data} /> : null;
+}
+
 const WHY = { withdrawn: 'accord retiré', requested: 'accord demandé, pas encore donné', none: 'accord pas encore demandé' };
 
 /** Ce que la transmission d'une demande peut proposer. `named` faux : API sans accords nommés, rien à choisir. */
 export function useTransmission(leadId: string | undefined, enabled: boolean) {
-  const lead = useLead(leadId, enabled);
+  const lead = useLead(leadId, enabled, true);
   const partners = usePartners(enabled && !!lead.data?.consents);
   const states = enabled ? partnerStates(lead.data, partners.data) : null;
   const accepted = (states ?? []).filter((s) => s.state === 'accepted');

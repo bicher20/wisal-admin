@@ -74,7 +74,7 @@ export default function LeadPage() {
                 )}
               </Card>
               <Card title="Accords du client" style={{ marginTop: 16 }}>
-                <LeadConsents leadId={l.id} />
+                <LeadConsents lead={l} />
               </Card>
               <Card title="Détails" style={{ marginTop: 16 }}>
                 <ProDescriptions column={{ xs: 1, md: 2 }} dataSource={l} columns={[
