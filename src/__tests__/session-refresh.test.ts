@@ -215,7 +215,7 @@ describe('renouvellement de session (A15-6)', () => {
     const end = vi.fn();
     tab.onSessionEnded(end);
     s.toujours401 = 'TOKEN_EXPIRED';
-    await expect(tab.api('/api/admin/chat', kind === 'écriture' ? { body: {} } : {})).rejects.toThrow('SESSION_RENEWAL_UNAVAILABLE');
+    await expect(tab.api('/api/admin/chat', kind === 'écriture' ? { body: {} } : {})).rejects.toThrow(kind === 'écriture' ? /rien n’a été envoyé/ : 'SESSION_RENEWAL_UNAVAILABLE');
     expect(end).not.toHaveBeenCalled();
     s.toujours401 = null;
     await expect(tab.api('/api/admin/chat')).resolves.toBeTruthy();

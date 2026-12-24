@@ -97,6 +97,27 @@ describe('clé d’envoi', () => {
     await echec(ecrire({ a: 2 }));
     expect(new Set(cles()).size).toBe(3);
   });
+  it('409, premier envoi encore en cours : attendu, puis renvoyé avec la même clé', async () => {
+    let n = 0;
+    s.ecriture = () => (n++ < 2 ? new Response(JSON.stringify({ code: 'IDEMPOTENCY_IN_PROGRESS', message: 'En cours.' }), { status: 409, headers: { 'Retry-After': '0' } }) : json(200, { solde: 15 })());
+    expect(await ecrire()).toEqual({ solde: 15 });
+    expect(cles()).toHaveLength(3);
+    expect(new Set(cles()).size).toBe(1);
+  });
+  it('409 sans fin : « peut-être fait », clé gardée', async () => {
+    s.ecriture = () => new Response(JSON.stringify({ code: 'IDEMPOTENCY_IN_PROGRESS', message: 'En cours.' }), { status: 409, headers: { 'Retry-After': '0' } });
+    expect(await echec(ecrire())).toMatchObject({ code: 'NO_ANSWER' });
+    s.ecriture = json(200, {});
+    await ecrire();
+    expect(new Set(cles()).size).toBe(1);
+  });
+  it('422, clé déjà prise par un autre contenu : écran à relire, puis clé neuve', async () => {
+    s.ecriture = json(422, { code: 'IDEMPOTENCY_KEY_REUSED', message: 'Clé déjà utilisée.' });
+    expect(await echec(ecrire())).toMatchObject({ code: 'NO_ANSWER' });
+    s.ecriture = json(200, {});
+    await ecrire();
+    expect(new Set(cles()).size).toBe(2);
+  });
   it('ni sur une lecture, ni sur la connexion', async () => {
     await api('/api/y');
     await api('/api/auth/logout', { method: 'POST' });

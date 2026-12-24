@@ -57,6 +57,8 @@ const FILES_TIMEOUT = 600_000;
 /** Écriture partie, sans réponse sûre : délai, coupure, serveur intermédiaire en erreur. */
 export const noAnswer = () => new ApiError(0, 'NO_ANSWER', 'Pas de réponse sûre du serveur : c’est peut-être fait. Vérifiez à l’écran avant de recommencer.');
 const notSent = () => new ApiError(0, 'NOT_SENT', 'Le serveur ne répond pas : rien n’a été envoyé. Réessayez dans un instant.');
+const codeOf = async (res: Response, status: number) => (res.status === status ? ((await res.clone().json().catch(() => null)) as { code?: string } | null)?.code : undefined);
+const IN_PROGRESS_TRIES = 15;
 /** 502, 503, 504 sans explication de l'API ; avec un code précis (envois suspendus, service non configuré), son refus est sûr. */
 async function doubtful(res: Response): Promise<boolean> {
   if (![502, 503, 504].includes(res.status)) return false;
@@ -98,7 +100,7 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
     if (gesture !== null) lost.set(gesture, { key, at: Date.now() });
     return noAnswer();
   };
-  const res = await fetchWithSession(
+  const send = () => fetchWithSession(
     method,
     (csrf) =>
       fetch(`${env.NEXT_PUBLIC_API_URL}${withQuery(path, init.query)}`, {
@@ -116,6 +118,19 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
     // Jeton ou session impossibles à obtenir : l'écriture elle-même n'est jamais partie
     throw read || e instanceof ApiError ? e : notSent();
   });
+  let res = await send();
+  // Premier envoi de ce geste encore en cours : sa réponse est attendue, avec la même clé
+  for (let i = 0; gesture !== null && (await codeOf(res, 409)) === 'IDEMPOTENCY_IN_PROGRESS'; i++) {
+    if (i === IN_PROGRESS_TRIES) throw doubt();
+    const wait = Number(res.headers.get('Retry-After') ?? 1);
+    await new Promise((r) => setTimeout(r, (Number.isFinite(wait) ? Math.min(wait, 5) : 1) * 1000));
+    res = await send();
+  }
+  // Clé déjà prise par un autre contenu : quelque chose est parti, l'écran se relit ; le prochain envoi aura une clé neuve
+  if (gesture !== null && (await codeOf(res, 422)) === 'IDEMPOTENCY_KEY_REUSED') {
+    lost.delete(gesture);
+    throw noAnswer();
+  }
   if (!read && (await doubtful(res))) throw doubt();
   if (gesture !== null) lost.delete(gesture);
   return res;
@@ -155,6 +170,13 @@ export async function apiWithNewFields<T>(path: string, init: { method?: string;
     return api<T>(path, { ...init, body: Object.fromEntries(Object.entries(init.body).filter(([k]) => !fields.includes(k))) });
   }
 }
+
+/** Écriture qui porte la version lue (`updatedAt`, `revision`) : l'API refuse (409) si elle a changé depuis. Sans version, ou API d'avant : envoi simple. */
+export const apiWithVersion = <T>(path: string, init: { method?: string; body: Record<string, unknown> }, version: { updatedAt?: string; revision?: number }): Promise<T> => {
+  const known = Object.fromEntries(Object.entries(version).filter(([, v]) => v !== undefined));
+  const names = Object.keys(known);
+  return names.length ? apiWithNewFields<T>(path, { ...init, body: { ...init.body, ...known } }, names) : api<T>(path, init);
+};
 
 /** Erreurs de validation (issues Zod de l'API) → { champ: message }. */
 export function fieldErrors(e: unknown): Record<string, string> {
