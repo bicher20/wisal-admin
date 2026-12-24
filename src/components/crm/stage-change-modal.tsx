@@ -1,6 +1,6 @@
 'use client';
 
-import { Form, Input, Modal, Select, Skeleton } from 'antd';
+import { Form, Input, Modal, Select } from 'antd';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
@@ -48,7 +48,7 @@ export function StageChangeModal({
     >
       <Form form={form} layout="vertical">
         <KeepDraft id={stageDraft(leadId, stage?.key)} />
-        {t.loading ? <Skeleton active paragraph={{ rows: 1 }} /> : <PartnerField t={t} />}
+        {open && stage?.key === TRANSFERRED && <PartnerField t={t} />}
         {stage?.kind === 'lost' && (
           <Form.Item name="lostReason" label="Motif" rules={[{ required: true, message: 'Choisissez un motif.' }]}>
             <Select options={lostReasons.filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} placeholder="Motif de perte" />

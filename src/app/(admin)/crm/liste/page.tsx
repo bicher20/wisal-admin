@@ -11,6 +11,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { FirstResponseTag } from '@/components/crm/first-response';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
+import { TRANSFERRED } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStages } from '@/components/crm/use-crm';
 import { api } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -148,12 +149,13 @@ function LeadsTable() {
               </Button>
             </Space.Compact>
             <Space.Compact>
-              <Select allowClear placeholder="Passer à l’étape…" style={{ width: 200 }} value={stage} onChange={setStage} options={(stages.data ?? []).map((s) => ({ value: s.key, label: s.label }))} />
+              <Select allowClear placeholder="Passer à l’étape…" style={{ width: 200 }} value={stage} onChange={setStage} options={(stages.data ?? []).filter((s) => s.key !== TRANSFERRED).map((s) => ({ value: s.key, label: s.label }))} />
               {stageKind === 'lost' && <Select placeholder="Motif de perte" style={{ width: 180 }} value={lostReason} onChange={setLostReason} options={(lost.data ?? []).map((r) => ({ value: r.key, label: r.label }))} />}
               <Button disabled={!stage || (stageKind === 'lost' && !lostReason)} onClick={() => bulk({ title: `Changer l’étape de ${selected.length} demande(s) ?`, okText: 'Appliquer', path: '/api/admin/ops/leads/bulk', body: () => ({ ids: selected, action: 'stage', stage, ...(stageKind === 'lost' ? { lostReason } : {}) }), onDone: done })} data-testid="bulk-stage">
                 Appliquer
               </Button>
             </Space.Compact>
+            {(stages.data ?? []).some((s) => s.key === TRANSFERRED) && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Une transmission se fait demande par demande : elle nomme un partenaire accepté par le client.</Typography.Text>}
             <Button size="small" type="link" onClick={() => setSelected([])}>
               Désélectionner
             </Button>

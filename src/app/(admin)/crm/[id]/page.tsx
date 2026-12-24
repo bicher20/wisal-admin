@@ -20,6 +20,7 @@ import { fmtDate, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { ACTIVITY_TYPES, EVENT_TYPES, LEAD_TYPES, LEAD_RUBRICS } from '@/lib/labels';
 import { useDisplay } from '@/lib/display';
+import { useCan } from '@/lib/session';
 import { useCrmStaff } from '@/lib/staff';
 import type { LeadDetail, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
@@ -31,6 +32,8 @@ const CONSENT_NOTES: Record<string, string> = { consent_requested: 'Accord deman
 
 export default function LeadPage() {
   const qc = useQueryClient();
+  // Une demande confiée s'ouvre aussi sans droit commercial : attribution, facturation et crédits restent réservés (API)
+  const manages = useCan()('can_manage_leads');
   const { id } = useParams<{ id: string }>();
   const show = useDisplay();
   const staff = useCrmStaff();
@@ -102,7 +105,7 @@ export default function LeadPage() {
               <Card title="Historique" style={{ marginTop: 16 }}>
                 <Form form={form} layout="vertical" initialValues={{ type: 'call' }} onFinish={(v) => addActivity.mutate({ type: v.type, body: v.body.trim(), ...(v.type === FORWARDED && v.partnerId ? { partnerId: v.partnerId } : {}) })}>
                   <KeepDraft id="activite" label="Compte rendu d’une demande" />
-                  {forwarding && !t.loading && <PartnerField t={t} />}
+                  {forwarding && <PartnerField t={t} />}
                   <Space.Compact style={{ width: '100%' }}>
                     <Form.Item name="type" noStyle>
                       <Select style={{ width: 200 }} options={Object.entries(ACTIVITY_TYPES).map(([value, label]) => ({ value, label }))} />
@@ -142,6 +145,12 @@ export default function LeadPage() {
                   </div>
                   <div>
                     <Typography.Text type="secondary">Étape</Typography.Text>
+                    {stages.isError ? (
+                      <div>
+                        <Tag color="blue">{l.stageLabel}</Tag>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>Liste des étapes réservée aux responsables : demandez-leur de faire avancer cette demande.</Typography.Text>
+                      </div>
+                    ) : (
                     <Select
                       style={{ width: '100%' }}
                       value={l.stage}
@@ -152,6 +161,7 @@ export default function LeadPage() {
                         if (s) setTarget({ stage: s, seen: l.stage });
                       }}
                     />
+                    )}
                   </div>
                   {l.stageKind === 'lost' && l.recontactAt && (
                     <div data-testid="lead-recontact">
@@ -194,7 +204,7 @@ export default function LeadPage() {
                       </Typography.Text>
                     </div>
                   )}
-                  <div>
+                  {manages && <div>
                     <Typography.Text type="secondary">Facturation partenaire</Typography.Text>
                     <div>
                       {l.invoicedAt ? (
@@ -207,15 +217,15 @@ export default function LeadPage() {
                         </Popconfirm>
                       )}
                     </div>
-                  </div>
-                  {l.type === 'demande_credits' && l.requester?.id && (
+                  </div>}
+                  {manages && l.type === 'demande_credits' && l.requester?.id && (
                     <Link href={`/credits?user=${l.requester.id}&nom=${encodeURIComponent(c.name)}&email=${encodeURIComponent(c.email ?? '')}`}>
                       <Button type="primary" block>
                         Attribuer des crédits
                       </Button>
                     </Link>
                   )}
-                  <Link href="/crm">← Retour au pipeline</Link>
+                  {manages && <Link href="/crm">← Retour au pipeline</Link>}
                 </Space>
               </Card>
             </Col>
