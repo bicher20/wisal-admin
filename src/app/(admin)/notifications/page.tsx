@@ -8,10 +8,12 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { CATEGORY_LABELS, TEAM_CATEGORIES, type CategorySetting, type Delivery, type FeedItem, type SettingsResponse, type TeamCategory } from '@/components/notifications/api';
 import { DELIVERY_STATUS } from '@/components/emails/api';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { dayjs, fmtDateTime, fromNow } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { loaded, useAction } from '@/lib/hooks';
 
 const OUTCOME: Record<FeedItem['emailOutcome'], { label: string; color: string }> = {
   sent: { label: 'Email envoyé', color: 'success' },
@@ -76,13 +78,21 @@ function Feed() {
   );
 }
 
+const categoryFields = (s: CategorySetting) => ({ enabled: s.enabled, recipients: s.recipients });
+
 function CategoryCard({ s }: { s: CategorySetting }) {
   const qc = useQueryClient();
   const [form] = Form.useForm<{ enabled: boolean; recipients: string[] }>();
-  const save = useAction((v: { enabled: boolean; recipients: string[] }) => api(`/api/admin/team-notifications/settings/${s.category}`, { method: 'PUT', body: v }), {
-    success: 'Réglage enregistré',
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['team-notif-settings'] }),
-  });
+  const name = `notif-${s.category}`;
+  const kept = useKeptForm(form, name, categoryFields(s));
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<SettingsResponse>('/api/admin/team-notifications/settings');
+      const v = onto(categoryFields(loaded(now.categories.find((c) => c.category === s.category))), () => qc.setQueryData(['team-notif-settings'], now));
+      return v && api(`/api/admin/team-notifications/settings/${s.category}`, { method: 'PUT', body: { enabled: v.enabled, recipients: v.recipients.map((e) => e.trim().toLowerCase()) } });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Réglage enregistré'), invalidate: [['team-notif-settings']] },
+  );
   const test = useAction(() => api<{ queued?: number }>(`/api/admin/team-notifications/settings/${s.category}/test`, { method: 'POST' }), {
     success: 'Email de test envoyé : vérifiez la boîte de réception (et les indésirables)',
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['team-deliveries'] }),
@@ -93,7 +103,8 @@ function CategoryCard({ s }: { s: CategorySetting }) {
       title={s.label}
       extra={!s.enabled ? <Tag>Désactivée</Tag> : s.recipients.length === 0 ? <Tag color="warning">Aucun destinataire</Tag> : <Tag color="success">{s.recipients.length} destinataire{s.recipients.length > 1 ? 's' : ''}</Tag>}
     >
-      <Form form={form} layout="vertical" initialValues={{ enabled: s.enabled, recipients: s.recipients }} onFinish={(v) => save.mutate({ enabled: v.enabled, recipients: (v.recipients ?? []).map((e) => e.trim().toLowerCase()) })}>
+      {kept.notice()}
+      <Form form={form} name={name} layout="vertical" initialValues={categoryFields(s)} onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
         <Form.Item name="enabled" label="Envoyer ces emails" valuePropName="checked">
           <Switch />
         </Form.Item>
@@ -140,7 +151,7 @@ function SettingsTab() {
       <Row gutter={[16, 16]}>
         {(q.data?.categories ?? []).map((s) => (
           <Col key={s.category} xs={24} lg={12}>
-            <CategoryCard key={`${s.category}-${s.recipients.join(',')}-${s.enabled}`} s={s} />
+            <CategoryCard key={s.category} s={s} />
           </Col>
         ))}
       </Row>

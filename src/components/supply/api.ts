@@ -1,6 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { changedFields } from '@/lib/changes';
 import { centsToMad, madToCents } from '@/lib/rubrics';
@@ -73,7 +74,7 @@ export function variantChanges(opened: Variant, v: VariantForm, seenStock = open
 }
 
 /**
- * Tout le catalogue hors corbeille (l'API renvoie 50 produits par page, sans recherche) : page après page jusqu'à la dernière.
+ * Tout le catalogue hors corbeille, pour une API sans recherche (50 produits par page) : page après page jusqu'à la dernière.
  * Un produit modifié (remonté en tête) ou mis à la corbeille pendant la lecture décale les pages, et un autre peut manquer :
  * au-delà d'une page, le catalogue est relu jusqu'à obtenir deux fois la même liste (trois lectures au plus, alors réunies).
  */
@@ -100,4 +101,54 @@ export async function allProducts(): Promise<Product[]> {
     previous = out;
   }
   return [...all.values()];
+}
+
+const products = async (q?: string) => (await api<{ items: Product[] }>('/api/admin/supply/products', { query: { page: 1, q } })).items;
+/** Une API plus ancienne ignore `q` sans le dire et rend le catalogue : un texte qu'aucun produit ne porte la démasque. */
+const searchable = async () => (await products('~aucun-produit~')).length === 0;
+/** Au-delà, lire un par un les noms des produits déjà choisis coûterait plus que relire le catalogue. */
+const MAX_NAMES = 40;
+
+/**
+ * Produits proposés dans une liste de choix. Avec la recherche de l'API : ceux qui répondent au texte tapé, et le nom de chaque
+ * produit déjà choisi. Sinon tout le catalogue, filtré à l'écran. `matches` : produits à montrer, null = filtrer sur le libellé.
+ */
+export function useProductChoices(open: boolean, chosen: string[]) {
+  const [text, setText] = useState('');
+  const [typed, setTyped] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setText(typed.trim()), 300);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const can = useQuery({ queryKey: ['supply-products-searchable'], enabled: open, staleTime: 300_000, queryFn: searchable });
+  const search = can.data === true && chosen.length <= MAX_NAMES;
+  const all = useQuery({ queryKey: ['supply-products-all'], enabled: open && can.isSuccess && !search, queryFn: allProducts });
+  const found = useQuery({ queryKey: ['supply-products-search', text], enabled: open && search, placeholderData: keepPreviousData, queryFn: () => products(text || undefined) });
+  // Produits déjà vus : un produit choisi garde son nom quand le texte cherché change
+  const [seen, setSeen] = useState<Map<string, Product>>(new Map());
+  if (found.data?.some((p) => !seen.has(p.id))) setSeen(new Map([...seen, ...found.data.map((p) => [p.id, p] as const)]));
+  const list = search ? [...seen.values()] : (all.data ?? []);
+  const known = new Set(list.map((p) => p.id));
+  const missing = (search ? found.isSuccess : all.isSuccess) ? chosen.filter((id) => !known.has(id)) : [];
+  // Déjà choisi mais absent de la liste (pas cherché, corbeille…) : son nom est lu un par un, il reste choisi
+  const others = useQuery({
+    queryKey: ['supply-products-missing', missing],
+    enabled: open && missing.length > 0,
+    placeholderData: keepPreviousData,
+    queryFn: () => Promise.all(missing.map((id) => api<Product>(`/api/admin/supply/products/${id}`).then((p) => ({ id, name: p.name }), () => ({ id, name: null })))),
+  });
+  const options = [
+    ...list.map((p) => ({ value: p.id, label: p.brand ? `${p.name} · ${p.brand}` : p.name })),
+    ...missing.map((value) => {
+      const other = others.data?.find((o) => o.id === value);
+      return { value, label: !other ? 'Chargement…' : !other.name ? 'Produit introuvable' : search ? other.name : `${other.name} (absent du catalogue)` };
+    }),
+  ];
+  return {
+    options,
+    matches: search && typed.trim() ? new Set(found.data?.map((p) => p.id)) : null,
+    onSearch: setTyped,
+    loading: can.isFetching || all.isFetching || found.isFetching,
+    error: can.error ?? all.error ?? found.error,
+  };
 }

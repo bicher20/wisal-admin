@@ -1,11 +1,13 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Descriptions, Form, InputNumber, Input, Row, Select, Space, Switch, Table, Typography } from 'antd';
 import { useMemo } from 'react';
 import { QueryState } from '@/components/query-state';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
 import { BRAND } from '@/lib/brand';
+import { NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -30,7 +32,15 @@ const OUTCOMES: Record<string, string> = {
 export function SettingsTab({ canEdit }: { canEdit: boolean }) {
   const q = useStatus();
   const [form] = Form.useForm<TrackingSettings>();
-  const save = useAction((value: TrackingSettings) => api('/api/admin/stats/settings', { method: 'PUT', body: { value } }), { success: 'Réglages enregistrés', invalidate: [['stats']] });
+  const qc = useQueryClient();
+  const save = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<StatusRes>('/api/admin/stats/status');
+      const value = onto(now.tracking, () => qc.setQueryData(['stats', 'status'], now));
+      return value && (await api('/api/admin/stats/settings', { method: 'PUT', body: { value } }), true);
+    },
+    { success: (r) => (r ? 'Réglages enregistrés' : NOTHING), invalidate: [['stats']] },
+  );
   const kept = useKeptForm(form, 'mesure', q.data?.tracking);
   const s = q.data;
   const health = useMemo(() => healthRows(s), [s]);
@@ -42,7 +52,7 @@ export function SettingsTab({ canEdit }: { canEdit: boolean }) {
             <Card title="Mesure d’audience">
               {!canEdit && <Alert style={{ marginBottom: 12 }} type="info" showIcon title="Lecture seule" description="Seuls les super administrateurs modifient ces réglages." />}
               {kept.notice()}
-              <Form form={form} layout="vertical" disabled={!canEdit} onFinish={(v) => void kept.save(save.mutateAsync({ ...s.tracking, ...v, searchConsole: { ...s.tracking.searchConsole, ...v.searchConsole } }))}>
+              <Form form={form} layout="vertical" disabled={!canEdit} onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
                 <Row gutter={16}>
                   <Col xs={24} md={12}>
                     <Form.Item name="enabled" label="Mesure active" valuePropName="checked" extra={<span style={{ color: BRAND.muted }}>Coupe toute la collecte (site et API) sans déploiement.</span>}>

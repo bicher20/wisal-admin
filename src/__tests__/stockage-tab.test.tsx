@@ -28,6 +28,7 @@ vi.mock('@/lib/api', async (orig) => {
         puts.push({ path, body: init.body });
         return {};
       }
+      if (path === '/api/admin/settings') return { ...settings, 'trash.retentionDays': 12, 'audit.retentionMonths': 60 }; // relu juste avant l'envoi (E15)
       throw new Error(`appel inattendu ${path}`);
     }),
   };
@@ -85,12 +86,14 @@ describe('Paramètres → Stockage', () => {
     });
     expect(champ.value).toBe('12');
     fireEvent.change(champ, { target: { value: '45' } });
+    // Seuls les réglages changés partent (E15) : les deux le sont ici
+    fireEvent.change(document.querySelector('input[id$="auditMonths"]')!, { target: { value: '72' } });
     const carte = champ.closest('.ant-card') as HTMLElement;
     fireEvent.click(Array.from(carte.querySelectorAll('button')).find((b) => b.textContent?.replace(/\s/g, '') === 'Enregistrer')!);
     await waitFor(() => expect(puts).toHaveLength(2));
     expect(puts).toEqual([
       { path: '/api/admin/settings/trash.retentionDays', body: { value: 45 } },
-      { path: '/api/admin/settings/audit.retentionMonths', body: { value: 60 } },
+      { path: '/api/admin/settings/audit.retentionMonths', body: { value: 72 } },
     ]);
   });
 });

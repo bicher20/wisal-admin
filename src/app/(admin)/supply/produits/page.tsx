@@ -19,8 +19,8 @@ import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/conte
 import { useRef, useState } from 'react';
 import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, variantChanges, variantInitial, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
-import { api, ApiError } from '@/lib/api';
-import { changedFields } from '@/lib/changes';
+import { api, ApiError, apiWithNewFields } from '@/lib/api';
+import { changedFields, NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -31,7 +31,6 @@ type ProductForm = { name: string; brand?: string; description?: string; categor
 
 const productBody = (v: ProductForm) => ({ name: v.name, brand: v.brand || null, description: v.description ?? '', categoryId: v.categoryId ?? null, status: v.status, featured: !!v.featured, vatRateBp: v.vatRateBp });
 const productInitial = (p: Product): ProductForm => ({ name: p.name, brand: p.brand ?? undefined, description: p.description ?? undefined, categoryId: p.categoryId, status: p.status, featured: p.featured, vatRateBp: p.vatRateBp });
-const NOTHING = 'Aucune modification à enregistrer';
 
 function VariantFields() {
   return (
@@ -105,15 +104,22 @@ function VariantModal({ productId, initial, trigger, onDone }: { productId: stri
       if (!opened) return api(`/api/admin/supply/products/${productId}/variants`, { body: variantBody(v) });
       const changes = variantChanges(opened, v, seenStock);
       if (!Object.keys(changes).length) return null;
-      if (changes.stock !== undefined) {
-        // Le stock s'écrit en valeur absolue : relu juste avant, pour ne pas effacer une commande passée entre-temps
-        const now = (await api<Product>(`/api/admin/supply/products/${productId}`)).variants.find((x) => x.id === opened.id)?.stock;
-        if (now !== undefined && now !== seenStock) {
-          setSeenStock(now);
-          throw new ApiError(409, 'STOCK_CHANGED', `Rien n’a été enregistré : le stock est passé de ${seenStock} à ${now} depuis l’ouverture (commandes ou retours). Vérifiez la quantité, puis enregistrez de nouveau ; pour ne pas y toucher, saisissez ${now}.`);
-        }
+      const path = `/api/admin/supply/variants/${opened.id}`;
+      if (changes.stock === undefined) return api(path, { method: 'PATCH', body: changes });
+      const moved = (now: number) => {
+        setSeenStock(now);
+        return new ApiError(409, 'STOCK_CHANGED', `Rien n’a été enregistré : le stock est passé de ${seenStock} à ${now} depuis l’ouverture (commandes ou retours). Vérifiez la quantité, puis enregistrez de nouveau ; pour ne pas y toucher, saisissez ${now}.`);
+      };
+      // Le stock s'écrit en valeur absolue : relu juste avant, pour ne pas effacer une commande passée entre-temps
+      const now = (await api<Product>(`/api/admin/supply/products/${productId}`)).variants.find((x) => x.id === opened.id)?.stock;
+      if (now !== undefined && now !== seenStock) throw moved(now);
+      try {
+        // `expectedStock` : l'API vérifie elle-même au moment d'écrire ; une API plus ancienne ne le connaît pas, la relecture suffit alors
+        return await apiWithNewFields(path, { method: 'PATCH', body: { ...changes, expectedStock: seenStock } }, ['expectedStock']);
+      } catch (e) {
+        const stock = e instanceof ApiError && e.code === 'STOCK_CHANGED' ? (e.details as { stock?: number } | undefined)?.stock : undefined;
+        throw stock === undefined ? e : moved(stock);
       }
-      return api(`/api/admin/supply/variants/${opened.id}`, { method: 'PATCH', body: changes });
     },
     { success: (r) => (r === null ? NOTHING : 'Variante enregistrée'), onSuccess: onDone },
   );

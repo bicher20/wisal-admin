@@ -10,6 +10,11 @@ import { afficher, installerNavigateur, saisirDate, type Appel } from './aide/ec
 const variante = (stock: number) => ({ id: 'v1', productId: 'p1', sku: 'GANT-M', label: 'Boîte de 100', priceCents: 10_000, compareAtCents: null, stock, active: true, position: 0, tiers: [{ minQty: 10, unitPriceCents: 9_000 }] });
 const produit = (id: string, name: string, stock = 5) => ({ id, slug: id, name, brand: null, description: 'Texte', categoryId: null, status: 'active', featured: false, vatRateBp: 2000, updatedAt: '2026-12-01T10:00:00Z', variants: [variante(stock)], images: [] });
 let stock = 5;
+/** Recherche `q` connue de l'API (sinon ignorée, comme avant). */
+let recherche = false;
+/** Commande passée après la relecture du stock : l'API refuse alors d'elle-même si elle connaît `expectedStock`. */
+let course: number | null = null;
+let connaitStockAttendu = true;
 /** Catalogue mouvant : liste triée par modification, comme l'API. */
 let corbeille = false;
 let promos: Record<string, unknown>[] = [];
@@ -17,12 +22,14 @@ let ventes: Record<string, unknown>[] = [];
 let mouvant: ReturnType<typeof produit>[] | null = null;
 const appels: Appel[] = [];
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => '/' }));
-vi.mock('@/lib/api', async (orig) => ({
-  ...(await orig<typeof import('@/lib/api')>()),
-  api: vi.fn(async (path: string, init?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
+vi.mock('@/lib/api', async (orig) => {
+  const real = await orig<typeof import('@/lib/api')>();
+  const api = vi.fn(async (path: string, init?: { method?: string; body?: unknown; query?: Record<string, unknown> }) => {
     appels.push({ path, method: init?.method ?? 'GET', body: init?.body, query: init?.query });
     if (path === '/api/admin/supply/products') {
       const page = Number(init?.query?.page);
+      const q = init?.query?.q as string | undefined;
+      if (recherche && q !== undefined) return { items: Array.from({ length: 300 }, (_, i) => produit(`q${i}`, `Produit ${i}`)).filter((p) => p.name.endsWith(` ${q}`)) };
       if (mouvant) {
         const items = mouvant.slice((page - 1) * 50, page * 50);
         // Un produit part à la corbeille après la deuxième page, ou le dernier est modifié après la première et passe en tête
@@ -36,9 +43,19 @@ vi.mock('@/lib/api', async (orig) => ({
     if (path === '/api/admin/supply/promos' && !init?.body) return { items: structuredClone(promos) };
     if (path === '/api/admin/supply/flash-sales' && !init?.body) return { items: structuredClone(ventes) };
     if (path === '/api/admin/supply/products/p1') return produit('p1', 'Produit 1', stock);
+    const autre = /products\/(q\d+)$/.exec(path)?.[1];
+    if (autre) return produit(autre, `Produit ${autre.slice(1)}`);
+    if (init?.method === 'PATCH' && course !== null && (init.body as { expectedStock?: number }).expectedStock !== undefined) {
+      const maintenant = course;
+      course = null;
+      throw new real.ApiError(409, 'STOCK_CHANGED', 'Rien n’a été enregistré.', { stock: maintenant });
+    }
     return { items: [], total: 0 };
-  }),
-}));
+  });
+  const apiWithNewFields = (path: string, init: { method?: string; body: Record<string, unknown> }, fields: string[]) =>
+    api(path, connaitStockAttendu ? init : { ...init, body: Object.fromEntries(Object.entries(init.body).filter(([k]) => !fields.includes(k))) });
+  return { ...real, api, apiWithNewFields };
+});
 const { default: Produits } = await import('@/app/(admin)/supply/produits/page');
 const { default: Promotions } = await import('@/app/(admin)/supply/promotions/page');
 
@@ -48,6 +65,9 @@ beforeEach(() => {
   stock = 5;
   mouvant = null;
   corbeille = false;
+  recherche = false;
+  course = null;
+  connaitStockAttendu = true;
   promos = [];
   ventes = [];
 });
@@ -82,7 +102,7 @@ describe('variante : seuls les champs modifiés sont envoyés (A02-7)', { timeou
     expect(await screen.findByText(/le stock est passé de 5 à 2/, {}, { timeout: 20_000 })).toBeTruthy();
     expect(ecritures()).toEqual([]);
     enregistrer(d);
-    await waitFor(() => expect(ecritures()).toEqual([{ stock: 8 }]), { timeout: 20_000 });
+    await waitFor(() => expect(ecritures()).toEqual([{ stock: 8, expectedStock: 2 }]), { timeout: 20_000 });
   });
 
   it('stock refusé puis ramené à la valeur d’ouverture : il est bien envoyé (E4)', async () => {
@@ -94,7 +114,28 @@ describe('variante : seuls les champs modifiés sont envoyés (A02-7)', { timeou
     await screen.findByText(/le stock est passé de 5 à 2/, {}, { timeout: 20_000 });
     saisir(d, /^Stock/, '5');
     enregistrer(d);
-    await waitFor(() => expect(ecritures()).toEqual([{ stock: 5 }]), { timeout: 20_000 });
+    await waitFor(() => expect(ecritures()).toEqual([{ stock: 5, expectedStock: 2 }]), { timeout: 20_000 });
+  });
+
+  it('commande passée entre la relecture et l’écriture : l’API refuse, la valeur actuelle est dite, puis gardée comme référence', async () => {
+    const d = await ouvrir();
+    await waitFor(() => expect(within(d).getAllByLabelText(/^Stock/).length).toBeGreaterThan(0), { timeout: 20_000 });
+    course = 3;
+    saisir(d, /^Stock/, '8');
+    enregistrer(d);
+    expect(await screen.findByText(/le stock est passé de 5 à 3/, {}, { timeout: 20_000 })).toBeTruthy();
+    stock = 3;
+    enregistrer(d);
+    await waitFor(() => expect(ecritures()).toEqual([{ stock: 8, expectedStock: 5 }, { stock: 8, expectedStock: 3 }]), { timeout: 20_000 });
+  });
+
+  it('API d’avant : le stock part sans expectedStock', async () => {
+    connaitStockAttendu = false;
+    const d = await ouvrir();
+    await waitFor(() => expect(within(d).getAllByLabelText(/^Stock/).length).toBeGreaterThan(0), { timeout: 20_000 });
+    saisir(d, /^Stock/, '8');
+    enregistrer(d);
+    await waitFor(() => expect(ecritures()).toEqual([{ stock: 8 }]), { timeout: 20_000 });
   });
 
   it('rien de changé : aucune écriture, et c’est dit', async () => {
@@ -113,10 +154,30 @@ describe('vente flash (A02-10)', { timeout: 120_000 }, () => {
     fireEvent.click(await screen.findByText('Nouvelle vente flash', {}, { timeout: 40_000 }));
     const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
     const champ = await within(d).findByLabelText('Produits', {}, { timeout: 40_000 });
-    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query?.page)).toEqual([1, 2, 1, 2]), { timeout: 20_000 }); // relu une fois : deux listes identiques
+    await waitFor(() => expect(appels.filter((a) => a.path === '/api/admin/supply/products').filter((a) => !a.query?.q).map((a) => a.query?.page)).toEqual([1, 2, 1, 2]), { timeout: 20_000 }); // relu une fois : deux listes identiques
     fireEvent.mouseDown(champ);
     fireEvent.change(champ, { target: { value: 'ancien' } });
     expect((await screen.findAllByText('Produit le plus ancien', {}, { timeout: 20_000 })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('vente flash : recherche de l’API', { timeout: 120_000 }, () => {
+  const liste = () => appels.filter((a) => a.path === '/api/admin/supply/products').map((a) => a.query);
+  it('API avec recherche : le produit est cherché, le catalogue n’est pas relu, les produits déjà choisis gardent leur nom', async () => {
+    recherche = true;
+    ventes = [{ id: 'f1', name: 'Soldes', discountPercent: 15, startsAt: '2027-01-01T09:00:00.000Z', endsAt: '2027-01-08T09:00:00.000Z', active: true, productIds: ['q7'] }];
+    afficher(<Promotions />);
+    fireEvent.click(await screen.findByText('Ventes flash', {}, { timeout: 40_000 }));
+    fireEvent.click(await screen.findByText('Modifier', {}, { timeout: 40_000 }));
+    const d = await screen.findByRole('dialog', {}, { timeout: 40_000 });
+    expect((await within(d).findAllByText('Produit 7', {}, { timeout: 40_000 })).length).toBeGreaterThan(0);
+    const champ = within(d).getByLabelText('Produits');
+    fireEvent.mouseDown(champ);
+    fireEvent.change(champ, { target: { value: '299' } });
+    fireEvent.click((await screen.findAllByText('Produit 299', {}, { timeout: 20_000 })).at(-1)!);
+    expect(liste().every((q) => q?.page === undefined || q.page === 1)).toBe(true);
+    fireEvent.click(within(d).getByRole('button', { name: /Enregistrer/ }));
+    await waitFor(() => expect((appels.find((a) => a.method === 'PUT')?.body as { productIds: string[] } | undefined)?.productIds).toEqual(['q299', 'q7']), { timeout: 20_000 });
   });
 });
 

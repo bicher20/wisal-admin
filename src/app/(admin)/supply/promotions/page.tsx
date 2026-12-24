@@ -1,12 +1,11 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type ActionType } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { allProducts, type Product } from '@/components/supply/api';
+import { useProductChoices } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
-import { ChangedElsewhere, mergeChanges, stillThere, useOutdatedList } from '@/lib/changes';
+import { ChangedElsewhere, mergeChanges, NOTHING, stillThere, useOutdatedList } from '@/lib/changes';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -28,7 +27,6 @@ const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: s
   return <Tag color="success">Actif</Tag>;
 };
 
-const NOTHING = 'Aucune modification à enregistrer';
 /** Corps complet d'un code : l'API exige tous les champs. Type et valeur vont ensemble (10 % n'est pas 10 MAD). */
 const promoFields = (p: Promo) => ({ code: p.code, remise: { kind: p.kind, value: p.value }, minSubtotalCents: p.minSubtotalCents, maxUses: p.maxUses, oncePerCustomer: p.oncePerCustomer, startsAt: iso(p.startsAt), expiresAt: iso(p.expiresAt), active: p.active });
 type PromoFields = ReturnType<typeof promoFields>;
@@ -137,23 +135,7 @@ function Promos() {
 
 function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: React.ReactElement; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  // Lu à l'ouverture seulement
-  const products = useQuery({ queryKey: ['supply-products-all'], enabled: open, queryFn: allProducts });
-  const known = new Set(products.data?.map((p) => p.id));
-  const missing = products.data ? (initial?.productIds ?? []).filter((id) => !known.has(id)) : [];
-  // Déjà dans la vente mais absent de la liste (corbeille…) : son nom est lu un par un, il reste dans la vente
-  const others = useQuery({
-    queryKey: ['supply-products-missing', missing],
-    enabled: open && missing.length > 0,
-    queryFn: () => Promise.all(missing.map((id) => api<Product>(`/api/admin/supply/products/${id}`).then((p) => ({ id, name: p.name }), () => ({ id, name: null })))),
-  });
-  const options = [
-    ...(products.data ?? []).map((p) => ({ value: p.id, label: p.brand ? `${p.name} · ${p.brand}` : p.name })),
-    ...missing.map((value) => {
-      const name = others.data?.find((o) => o.id === value)?.name;
-      return { value, label: name ? `${name} (absent du catalogue)` : 'Produit introuvable' };
-    }),
-  ];
+  const choices = useProductChoices(open, initial?.productIds ?? []);
   const outdated = useOutdatedList(onDone);
   const [seen, setSeen] = useState(initial && flashFields(initial));
   const save = useAction(
@@ -192,8 +174,13 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
         label="Produits"
         mode="multiple"
         showSearch
-        fieldProps={{ loading: products.isFetching, optionFilterProp: 'label', notFoundContent: products.error ? errorMessage(products.error) : products.isFetching ? 'Chargement du catalogue…' : 'Aucun produit ne correspond' }}
-        options={options}
+        fieldProps={{
+          loading: choices.loading,
+          onSearch: choices.onSearch,
+          filterOption: (input: string, o?: { value?: unknown; label?: unknown }) => (choices.matches ? choices.matches.has(String(o?.value)) : String(o?.label ?? '').toLowerCase().includes(input.toLowerCase())),
+          notFoundContent: choices.error ? errorMessage(choices.error) : choices.loading ? 'Recherche des produits…' : 'Aucun produit ne correspond',
+        }}
+        options={choices.options}
         rules={[{ required: true, type: 'array', min: 1, message: 'Choisissez au moins un produit.' }]}
       />
       <ProFormSwitch name="active" label="Active" />

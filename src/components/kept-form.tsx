@@ -2,35 +2,25 @@
 
 import { Alert, Button, type FormInstance } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { ChangedElsewhere } from '@/lib/changes';
+import { at, isPlain, leaves, pathKey as key, plain, put, same, type Path } from '@/lib/fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { saved } from '@/lib/hooks';
+import { loaded, saved } from '@/lib/hooks';
 
-type Path = string[];
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype;
-const at = (o: unknown, path: Path): unknown => path.reduce<unknown>((x, k) => (isPlain(x) ? x[k] : undefined), o);
-/** Écrit une valeur au bout d'un chemin (objets intermédiaires créés au besoin). */
-function put(o: Record<string, unknown>, path: Path, value: unknown) {
-  let x = o;
-  for (const k of path.slice(0, -1)) x = (isPlain(x[k]) ? x[k] : (x[k] = {})) as Record<string, unknown>;
-  x[path.at(-1)!] = value;
-}
-/** Vide, null et absent sont la même chose pour un champ. */
-const norm = (v: unknown) => JSON.stringify(v === '' || v === null ? undefined : v) ?? '';
-const same = (a: unknown, b: unknown) => norm(a) === norm(b);
-
-/** Chemins de tous les champs de l'un ou l'autre objet (une liste compte pour un seul champ). */
-function leaves(a: unknown, b: unknown, path: Path = []): Path[] {
-  if (!isPlain(a) && !isPlain(b)) return [path];
-  const keys = new Set([...Object.keys(isPlain(a) ? a : {}), ...Object.keys(isPlain(b) ? b : {})]);
-  return [...keys].flatMap((k) => leaves(at(a, [k]), at(b, [k]), [...path, k]));
-}
+/**
+ * Saisie figée au moment de l'enregistrement, à poser sur `now` (la même fiche relue juste avant l'envoi, sous la forme du
+ * formulaire) : rend la fiche complète à envoyer, ou null si rien n'a été saisi. Champ changé des deux côtés : `show` donne la
+ * version relue à l'écran, dont l'avis la montre, et le refus nomme le champ.
+ */
+export type OntoFresh = <T extends object>(now: T, show: () => void) => T | null;
 
 type Kept = { path: Path; value: unknown; label?: string };
 
-/** Libellé affiché du champ, lu à l'écran (identifiant Ant Design : chemin du champ, précédé du nom du formulaire). */
-function labelOf(path: Path): string | undefined {
+/** Libellé affiché du champ, lu à l'écran (identifiant Ant Design : chemin du champ, précédé du nom du formulaire `name`, s'il en a un). */
+function labelOf(path: Path, name: string): string | undefined {
   const id = path.join('_');
-  const field = [...document.querySelectorAll('form [id]')].find((e) => e.id === id || e.id.endsWith(`_${id}`));
+  const fields = [...document.querySelectorAll('form [id]')];
+  const field = fields.find((e) => e.id === `${name}_${id}`) ?? fields.find((e) => e.id === id || e.id.endsWith(`_${id}`));
   return field?.closest('.ant-form-item')?.querySelector('label')?.textContent?.replace(/\s*\(facultatif\)\s*$/i, '').trim() || undefined;
 }
 
@@ -53,8 +43,6 @@ function readable(v: unknown, names: Record<string, string> = {}): string | null
   return s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 const short = (s: string | null) => s && (s.length > 120 ? `${s.slice(0, 120)}…` : s);
-const key = (p: Path) => p.join('.');
-const plain = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
 
 /**
  * Formulaire d'une fiche rechargée pendant la saisie (photo ajoutée, statut changé, collègue…) : un champ que la personne
@@ -70,10 +58,15 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
   const form = typedForm as unknown as FormInstance;
   /** Fiche affichée et dernière version enregistrée connue : ce qui en diffère dans le formulaire est une saisie. */
   const last = useRef<{ id: string; values: unknown } | null>(null);
-  /** Saisies mises de côté : le formulaire quitté, et la version enregistrée d'alors. */
-  const drafts = useRef(new Map<string, { form: unknown; values: unknown }>());
+  /** Saisies mises de côté : le formulaire quitté, la version enregistrée d'alors et l'avis affiché. */
+  const drafts = useRef(new Map<string, { form: unknown; values: unknown; kept: Kept[] }>());
   const [unsaved, setUnsaved] = useState<string[]>([]);
   const [kept, setKept] = useState<Kept[]>([]);
+  /** Avis à l'écran, lisible par l'effet qui suit sans le relancer. */
+  const shown = useRef(kept);
+  useEffect(() => {
+    shown.current = kept;
+  }, [kept]);
   const json = values && JSON.stringify(values);
   useEffect(() => {
     if (!json) return;
@@ -84,14 +77,14 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     if (!prev || prev.id !== id) {
       if (prev) {
         const left = plain(form.getFieldsValue(true));
-        if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values });
+        if (leaves(prev.values, left).some((p) => !same(at(prev.values, p), at(left, p)))) drafts.current.set(prev.id, { form: left, values: prev.values, kept: shown.current });
       }
       const draft = drafts.current.get(id);
       drafts.current.delete(id);
       setUnsaved([...drafts.current.keys()]);
       form.resetFields();
       form.setFieldsValue((draft?.form ?? next) as Record<string, unknown>);
-      setKept([]);
+      setKept(draft?.kept ?? []);
       if (!draft) return;
       reference = draft.values;
     }
@@ -102,7 +95,7 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       if (same(at(reference, path), value)) continue;
       const typed = at(now, path);
       if (same(typed, at(reference, path)) || same(typed, value)) form.setFieldValue(path, value);
-      else clashes.push({ path, value, label: labelOf(path) });
+      else clashes.push({ path, value, label: labelOf(path, id) });
     }
     // Un avis plus ancien ne reste que s'il dit toujours vrai : même valeur enregistrée, toujours différente de la saisie
     setKept((old) => [...old.filter((o) => !clashes.some((c) => key(c.path) === key(o.path)) && same(at(next, o.path), o.value) && !same(at(now, o.path), o.value)), ...clashes]);
@@ -146,13 +139,35 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       setKept((old) => old.filter((k) => !known.some((o) => key(o.path) === key(k.path) && same(o.value, k.value))));
     } else {
       const draft = drafts.current.get(id);
-      if (draft) draft.values = sent;
+      if (draft) {
+        draft.values = sent;
+        draft.kept = draft.kept.filter((k) => !known.some((o) => key(o.path) === key(k.path) && same(o.value, k.value)));
+      }
       if (draft && leaves(sent, draft.form).every((p) => same(at(sent, p), at(draft.form, p)))) {
         drafts.current.delete(id);
         setUnsaved([...drafts.current.keys()]);
       }
     }
     return true;
+  };
+  /** À appeler dès l'enregistrement : la fiche affichée peut changer pendant la relecture. */
+  const edit = (): OntoFresh => {
+    const opened = last.current?.values;
+    const typed = plain(form.getFieldsValue(true));
+    const paths = leaves(opened, typed).filter((p) => p.length && !same(at(opened, p), at(typed, p)));
+    const names = new Map(paths.map((p) => [key(p), labelOf(p, id) ?? labels[p[0]!] ?? 'Un champ']));
+    return (now, show) => {
+      loaded(opened); // fiche jamais chargée : rien à comparer, un formulaire vide écraserait tout
+      if (!paths.length) return null;
+      const clash = paths.filter((p) => !same(at(now, p), at(opened, p)) && !same(at(now, p), at(typed, p)));
+      if (clash.length) {
+        show();
+        throw new ChangedElsewhere([...new Set(clash.map((p) => names.get(key(p))!))], now, 'Sa version est indiquée au-dessus du formulaire : reprenez-la, ou enregistrez de nouveau pour garder la vôtre.');
+      }
+      const merged = plain(now) as Record<string, unknown>;
+      for (const p of paths) put(merged, p, at(typed, p));
+      return merged as typeof now;
+    };
   };
   const notice = (names: Names = {}) => kept.length > 0 && (
     <Alert
@@ -190,5 +205,5 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
       }
     />
   );
-  return { notice, save, replace, replacing, unsaved };
+  return { notice, edit, save, replace, replacing, unsaved };
 }

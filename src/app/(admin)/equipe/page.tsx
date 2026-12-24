@@ -1,11 +1,12 @@
 'use client';
 
 import { ModalForm, PageContainer, ProFormCheckbox, ProFormSelect, ProFormText, ProFormTextArea, ProTable } from '@ant-design/pro-components';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import { useAccountStatus } from '@/components/accounts/account-status';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
+import { NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { fmtDateTime, fullName } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { PLATFORM_RELATIONS, USER_STATUS } from '@/lib/labels';
@@ -43,13 +44,26 @@ function InviteForm() {
   );
 }
 
+/** Droits et rôles triés : l'API les rend sans ordre garanti, et l'ordre ne compte pas. */
+const accessFields = (m: Staff) => ({ relations: [...m.relations].sort(), roleIds: m.roles.map((r) => r.id).sort() });
+const roleFields = (r: Role) => ({ key: r.key, name: r.name, description: r.description || undefined, relations: [...r.relations].sort() });
+
 function AccessForm({ member, roles }: { member: Staff; roles: Role[] }) {
-  const save = useAction((v: { relations: string[]; roleIds: string[] }) => api(`/api/admin/staff/${member.id}/access`, { method: 'PUT', body: v }), { success: 'Droits mis à jour', invalidate: [['staff']] });
+  const qc = useQueryClient();
+  const edit = useWholeEdit(accessFields(member), { relations: 'Droits directs', roleIds: 'Rôles personnalisés' }, () => void qc.invalidateQueries({ queryKey: ['staff'] }));
+  const save = useAction(
+    async (v: { relations: string[]; roleIds: string[] }) => {
+      const diff = await edit.merge({ relations: [...v.relations].sort(), roleIds: [...v.roleIds].sort() }, async () => accessFields(stillThere((await api<{ items: Staff[] }>('/api/admin/staff')).items, member.id)));
+      return diff && api(`/api/admin/staff/${member.id}/access`, { method: 'PUT', body: diff.merged });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Droits mis à jour'), invalidate: [['staff']], onError: edit.onError },
+  );
   return (
     <ModalForm<{ relations: string[]; roleIds: string[] }>
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={`Droits de ${fullName(member)}`}
       trigger={<a>Droits</a>}
+      onOpenChange={edit.onOpenChange}
       modalProps={{ destroyOnHidden: true }}
       initialValues={{ relations: member.relations, roleIds: member.roles.map((r) => r.id) }}
       onFinish={async (v) => {
@@ -64,15 +78,23 @@ function AccessForm({ member, roles }: { member: Staff; roles: Role[] }) {
 }
 
 function RoleForm({ initial, trigger }: { initial?: Role; trigger: React.ReactElement }) {
-  const save = useAction((v: { key: string; name: string; description?: string; relations: string[] }) => (initial ? api(`/api/admin/roles/${initial.id}`, { method: 'PUT', body: v }) : api('/api/admin/roles', { body: v })), {
-    success: 'Rôle enregistré',
-    invalidate: [['roles'], ['staff']],
-  });
+  const qc = useQueryClient();
+  const edit = useWholeEdit(initial && roleFields(initial), { key: 'Identifiant', name: 'Nom du rôle', description: 'Description', relations: 'Droits accordés' }, () => void qc.invalidateQueries({ queryKey: ['roles'] }));
+  const save = useAction(
+    async (v: { key: string; name: string; description?: string; relations: string[] }) => {
+      if (!initial) return api('/api/admin/roles', { body: v });
+      const after = { key: v.key, name: v.name, description: v.description, relations: [...v.relations].sort() };
+      const diff = await edit.merge(after, async () => roleFields(stillThere((await api<{ items: Role[] }>('/api/admin/roles')).items, initial.id)));
+      return diff && api(`/api/admin/roles/${initial.id}`, { method: 'PUT', body: diff.merged });
+    },
+    { success: (r) => (r === null ? NOTHING : 'Rôle enregistré'), invalidate: [['roles'], ['staff']], onError: edit.onError },
+  );
   return (
     <ModalForm<{ key: string; name: string; description?: string; relations: string[] }>
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       title={initial ? `Modifier « ${initial.name} »` : 'Nouveau rôle'}
       trigger={trigger}
+      onOpenChange={edit.onOpenChange}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, description: initial.description ?? undefined } : { relations: ['staff'] }}
       onFinish={async (v) => {

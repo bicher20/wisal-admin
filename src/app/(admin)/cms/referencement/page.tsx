@@ -9,11 +9,12 @@ import { MediaInput } from '@/components/cms/media-input';
 import { publicPath } from '@/components/cms/types';
 import { QueryState } from '@/components/query-state';
 import { SeoPreview } from '@/components/seo/seo-preview';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
-import { loaded, useAction } from '@/lib/hooks';
+import { useAction } from '@/lib/hooks';
 import { CMS_TYPES, RUBRIC_SEO_DEFAULTS, RUBRICS } from '@/lib/labels';
 
 type Missing = {
@@ -73,22 +74,30 @@ function MissingReport() {
   );
 }
 
+const seoFields = (r?: RubricSeo): RubricSeo => ({ noindex: false, ...r });
+
 function RubricsEditor() {
-  const q = useQuery({ queryKey: ['seo-rubrics'], queryFn: () => api<Partial<Record<string, RubricSeo>>>('/api/admin/seo/rubrics') });
+  const read = () => api<Partial<Record<string, RubricSeo>>>('/api/admin/seo/rubrics');
+  const q = useQuery({ queryKey: ['seo-rubrics'], queryFn: read });
   const qc = useQueryClient();
   const [rubric, setRubric] = useState('immo');
   const [form] = Form.useForm<RubricSeo>();
-  const kept = useKeptForm(form, rubric, q.data && { noindex: false, ...q.data[rubric] }, { ogImage: 'Image de partage' });
+  const kept = useKeptForm(form, rubric, q.data && seoFields(q.data[rubric]), { ogImage: 'Image de partage' });
   const save = useAction(
-    (v: RubricSeo) => {
-      const clean = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== '' && x !== undefined && x !== null && !(k === 'noindex' && x === false)));
-      const value = { ...loaded(q.data), [rubric]: clean };
-      return api('/api/admin/seo/rubrics', { method: 'PUT', body: { value } }).then(() => value);
+    async ({ rubric: sent, onto }: { rubric: string; onto: OntoFresh }) => {
+      // L'API reçoit toutes les rubriques : elles sont relues juste avant, et seuls les champs changés ici sont posés dessus
+      const now = await read();
+      const merged = onto(seoFields(now[sent]), () => qc.setQueryData(['seo-rubrics'], now));
+      if (!merged) return null;
+      const clean = Object.fromEntries(Object.entries(merged).filter(([k, x]) => x !== '' && x !== undefined && x !== null && !(k === 'noindex' && x === false)));
+      const value = { ...now, [sent]: clean };
+      await api('/api/admin/seo/rubrics', { method: 'PUT', body: { value } });
+      return value;
     },
     {
-      success: 'Référencement de la rubrique enregistré',
+      success: (value) => (value ? 'Référencement de la rubrique enregistré' : NOTHING),
       // Toutes les rubriques partent ensemble : la suivante doit repartir de celle-ci sans attendre la relecture
-      onSuccess: (value) => void qc.setQueryData(['seo-rubrics'], value),
+      onSuccess: (value) => value && void qc.setQueryData(['seo-rubrics'], value),
       invalidate: [['seo-rubrics'], ['seo-missing']],
     },
   );
@@ -111,7 +120,7 @@ function RubricsEditor() {
         </Col>
         <Col xs={24} lg={10}>
           {kept.notice()}
-          <Form form={form} layout="vertical" onFinish={(v) => void kept.save(save.mutateAsync(v))}>
+          <Form form={form} layout="vertical" onFinish={() => void kept.save(save.mutateAsync({ rubric, onto: kept.edit() }))}>
             <Form.Item name="title" label="Titre SEO" extra="60 caractères conseillés. Laisser vide pour garder le titre par défaut (affiché en gris).">
               <Input maxLength={70} showCount placeholder={RUBRIC_SEO_DEFAULTS[rubric]?.title} />
             </Form.Item>
