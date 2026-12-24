@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, Input, Row, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
-import { useKeptForm } from '@/components/kept-form';
-import { api, explain } from '@/lib/api';
-import { RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { api, ApiError, explain } from '@/lib/api';
+import { NOTHING } from '@/lib/changes';
+import { listingChanges, refusedClears, RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { LISTING_STATUS } from '@/lib/labels';
@@ -366,7 +367,22 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
     void qc.invalidateQueries({ queryKey: ['content-history', 'listing', id] });
     onChanged();
   };
-  const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } }), { success: 'Annonce enregistrée', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<Detail>(`/api/admin/content/listings/${id}`);
+      const before = initialValues(now);
+      const after = onto(before, () => qc.setQueryData(['content-listing', id], now));
+      const data = after ? listingChanges(RUBRIC_SPECS[now.rubric], before, after) : {};
+      if (!Object.keys(data).length) return null;
+      try {
+        return await api(`/api/admin/content/listings/${id}`, { method: 'PATCH', body: { data } });
+      } catch (e) {
+        const kept = e instanceof ApiError && e.status === 400 && Array.isArray(e.details) ? refusedClears(RUBRIC_SPECS[now.rubric], e.details, data) : [];
+        throw kept.length ? new ApiError(400, 'CLEAR_REFUSED', `Rien n’a été enregistré : l’API ne permet pas de vider ${kept.map((l) => `« ${l} »`).join(', ')}.`) : e;
+      }
+    },
+    { success: (r) => (r === null ? NOTHING : 'Annonce enregistrée'), onSuccess: refresh },
+  );
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && initialValues(res.data));
   if (res.isPending) return <Typography.Text>Chargement…</Typography.Text>;
@@ -392,17 +408,7 @@ export function ListingEditor({ id, onChanged }: { id: string; onChanged: () => 
                 dateFormatter={(d) => d.format('YYYY-MM-DD')}
                 initialValues={initialValues(l)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={async (v) => {
-                  const data = toApiData(spec, v, { keepEmptyArrays: true });
-                  // Coordonnées inchangées : on ne les renvoie pas (pas de nouvelle confirmation nécessaire)
-                  if (data.lat === l.lat && data.lng === l.lng && (data.placeId ?? null) === l.placeId) {
-                    delete data.lat;
-                    delete data.lng;
-                    delete data.placeId;
-                    delete data.locationConfirmed;
-                  }
-                  return kept.save(edit.mutateAsync(data));
-                }}
+                onFinish={(v) => kept.save(edit.mutateAsync(kept.edit(v)))}
               >
                 <ListingFields spec={spec} rubric={l.rubric} knownTags={l.tags} draftKey={`listing:${l.id}`} savedPin={`${l.lat},${l.lng}`} />
               </ProForm>

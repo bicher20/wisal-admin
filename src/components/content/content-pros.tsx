@@ -4,7 +4,8 @@ import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, Pro
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Form, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { useRef, useState } from 'react';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { changedFields, NOTHING } from '@/lib/changes';
 import { api, explain } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -285,7 +286,21 @@ export function ProEditor({ id, onChanged }: { id: string; onChanged: () => void
     void qc.invalidateQueries({ queryKey: ['content-history', 'pro_profile', id] });
     onChanged();
   };
-  const edit = useAction((data: Record<string, unknown>) => api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }), { success: 'Fiche enregistrée', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<ProDetail>(`/api/admin/content/pros/${id}`);
+      const before = proInitial(now);
+      const after = onto(before, () => qc.setQueryData(['content-pro', id], now));
+      if (!after) return null;
+      const all = toData(after, true);
+      const data = changedFields<Record<string, unknown>>(toData(before, true), all);
+      // Prix et unité se contrôlent ensemble
+      const price = ['priceMinMad', 'priceMaxMad', 'priceUnit'];
+      if (price.some((k) => k in data)) for (const k of price) data[k] = all[k];
+      return Object.keys(data).length ? api(`/api/admin/content/pros/${id}`, { method: 'PATCH', body: { data } }) : null;
+    },
+    { success: (r) => (r === null ? NOTHING : 'Fiche enregistrée'), onSuccess: refresh },
+  );
   const meta = useMeta().data;
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && proInitial(res.data));
@@ -309,7 +324,7 @@ export function ProEditor({ id, onChanged }: { id: string; onChanged: () => void
                 form={form}
                 initialValues={proInitial(p)}
                 submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-                onFinish={(v: Record<string, unknown>) => kept.save(edit.mutateAsync(toData(v, true)))}
+                onFinish={() => kept.save(edit.mutateAsync(kept.edit()))}
               >
                 <ProFields />
               </ProForm>

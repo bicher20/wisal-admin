@@ -150,10 +150,14 @@ export function useKeptForm<V>(typedForm: FormInstance<V>, id: string, values: o
     }
     return true;
   };
-  /** À appeler dès l'enregistrement : la fiche affichée peut changer pendant la relecture. */
-  const edit = (): OntoFresh => {
+  /**
+   * À appeler dès l'enregistrement : la fiche affichée peut changer pendant la relecture. `finished` : valeurs reçues par
+   * `onFinish`, à passer si le formulaire a des dates (texte mis en forme ; le formulaire, lui, garde des objets date).
+   */
+  const edit = (finished: object = {}): OntoFresh => {
     const opened = last.current?.values;
-    const typed = plain(form.getFieldsValue(true));
+    const typed = plain(form.getFieldsValue(true)) as Record<string, unknown>;
+    for (const p of leaves(finished, undefined)) if (p.length && at(finished, p) !== undefined) put(typed, p, at(finished, p));
     const paths = leaves(opened, typed).filter((p) => p.length && !same(at(opened, p), at(typed, p)));
     const names = new Map(paths.map((p) => [key(p), labelOf(p, id) ?? labels[p[0]!] ?? 'Un champ']));
     return (now, show) => {

@@ -4,7 +4,8 @@ import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, ProTable, type Acti
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Descriptions, Drawer, Form, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { useKeptForm } from '@/components/kept-form';
+import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { changedFields, NOTHING } from '@/lib/changes';
 import { api, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -82,7 +83,7 @@ const accountInitial = (u: AccountDetail) => ({ firstName: u.firstName, lastName
 
 export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => void }) {
   const qc = useQueryClient();
-  const { message, modal } = App.useApp();
+  const { modal } = App.useApp();
   const can = useCan();
   const res = useQuery({ queryKey: ['account', id], queryFn: () => api<AccountDetail>(`/api/admin/accounts/users/${id}`) });
   const refresh = () => {
@@ -90,7 +91,16 @@ export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => 
     void qc.invalidateQueries({ queryKey: ['content-history', 'user', id] });
     onChanged();
   };
-  const edit = useAction((changed: Record<string, unknown>) => api(`/api/admin/accounts/users/${id}`, { method: 'PATCH', body: changed }), { success: 'Compte enregistré', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<AccountDetail>(`/api/admin/accounts/users/${id}`);
+      const before = accountInitial(now);
+      const after = onto(before, () => qc.setQueryData(['account', id], now));
+      const body = after ? changedFields(before, after) : {};
+      return Object.keys(body).length ? api(`/api/admin/accounts/users/${id}`, { method: 'PATCH', body }) : null;
+    },
+    { success: (r) => (r === null ? NOTHING : 'Compte enregistré'), onSuccess: refresh },
+  );
   const status = useAction((v: { status: 'active' | 'disabled'; reason?: string }) => api(`/api/admin/accounts/users/${id}/status`, { body: v }), { success: 'Statut mis à jour', onSuccess: refresh });
   const invite = useAction(() => api(`/api/admin/accounts/users/${id}/invite`, { body: {} }), { success: 'Invitation renvoyée', onSuccess: refresh });
   const erase = useAction((v: { confirmEmail: string; reason: string }) => api(`/api/admin/accounts/users/${id}/erase`, { body: v }), { success: 'Données du compte effacées', onSuccess: refresh });
@@ -152,12 +162,7 @@ export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => 
               form={form}
               initialValues={accountInitial(u)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={async (v: Record<string, string>) => {
-                const changed = Object.fromEntries(Object.entries(v).filter(([k, x]) => x !== (u as unknown as Record<string, string>)[k]));
-                if (Object.keys(changed).length) return kept.save(edit.mutateAsync(changed));
-                void message.info('Aucune modification à enregistrer');
-                return true;
-              }}
+              onFinish={() => kept.save(edit.mutateAsync(kept.edit()))}
             >
               <Space.Compact block>
                 <ProFormText name="firstName" label="Prénom" rules={[{ required: true, max: 80 }]} />
@@ -320,7 +325,17 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
     void qc.invalidateQueries({ queryKey: ['content-history', 'organization', id] });
     onChanged();
   };
-  const edit = useAction((v: { name: string; city: string | null; type: string }) => api(`/api/admin/accounts/organizations/${id}`, { method: 'PATCH', body: v }), { success: 'Structure enregistrée', onSuccess: refresh });
+  const edit = useAction(
+    async (onto: OntoFresh) => {
+      const now = await api<OrgDetail>(`/api/admin/accounts/organizations/${id}`);
+      const before = orgInitial(now);
+      const after = onto(before, () => qc.setQueryData(['account-org', id], now));
+      const fields = (o: typeof before) => ({ name: o.name, city: o.city?.trim() || null, type: o.type });
+      const body = after ? changedFields(fields(before), fields(after)) : {};
+      return Object.keys(body).length ? api(`/api/admin/accounts/organizations/${id}`, { method: 'PATCH', body }) : null;
+    },
+    { success: (r) => (r === null ? NOTHING : 'Structure enregistrée'), onSuccess: refresh },
+  );
   const setRoleOf = useAction((v: { userId: string; role: string }) => api(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: 'Membres mis à jour', onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
   const [form] = Form.useForm();
@@ -342,7 +357,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
               form={form}
               initialValues={orgInitial(o)}
               submitter={{ searchConfig: { submitText: 'Enregistrer' }, resetButtonProps: false }}
-              onFinish={(v: { name: string; city?: string; type: string }) => kept.save(edit.mutateAsync({ name: v.name, city: v.city?.trim() ? v.city.trim() : null, type: v.type }))}
+              onFinish={() => kept.save(edit.mutateAsync(kept.edit()))}
             >
               <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 160 }]} />
               <ProFormText name="city" label="Ville" rules={[{ min: 2, max: 80 }]} />

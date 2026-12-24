@@ -5,6 +5,7 @@
  * Les listes de valeurs (types, métiers, spécialités…) seront remplacées par les sélecteurs de la taxonomie
  * (catégories et tags gérés dans l'admin) dès sa fusion.
  */
+import { at, pathKey, put, same } from './fields';
 import { env } from './env';
 
 export type FieldKind = 'text' | 'textarea' | 'int' | 'bool' | 'select' | 'multi' | 'tags' | 'date';
@@ -194,4 +195,42 @@ export function toApiData(spec: RubricSpec, v: Record<string, unknown>, opts: { 
     }
   }
   return out;
+}
+
+/** Champs contrôlés l'un par rapport à l'autre : quand l'un change, les autres l'accompagnent pour que l'API puisse vérifier. */
+const TOGETHER = [
+  ['transaction', 'price', 'priceUnit'],
+  ['price', 'details.salaryMax', 'details.salaryPeriod'],
+  ['details.startDate', 'details.endDate'],
+];
+
+/**
+ * Modification d'une annonce : seuls les champs changés, avec ceux qui se contrôlent ensemble. Un champ vidé part à `null`
+ * (« efface cette valeur »), une liste vidée à `[]`. La position part entière, et seulement si l'épingle a bougé.
+ */
+export function listingChanges(spec: RubricSpec, before: object, after: object): Record<string, unknown> {
+  const names = ['transaction', 'category', 'title', 'description', 'city', 'district', ...spec.core.map((f) => f.name), ...(spec.location ? ['addressPrivate'] : []), 'tags'];
+  const paths = [...names.map((n) => [n]), ...spec.details.map((f) => ['details', f.name])];
+  const changed = new Set(paths.filter((p) => !same(at(before, p), at(after, p))).map(pathKey));
+  const related = new Set(TOGETHER.filter((g) => g.some((k) => changed.has(k))).flat());
+  const out: Record<string, unknown> = {};
+  for (const p of paths) {
+    const v = at(after, p);
+    if (changed.has(pathKey(p))) put(out, p, Array.isArray(v) ? v : empty(v) ? null : v);
+    else if (related.has(pathKey(p)) && !empty(v)) put(out, p, v);
+  }
+  const pin = (o: object) => ['lat', 'lng', 'placeId'].map((k) => at(o, [k]) ?? null);
+  if (spec.location && !same(pin(before), pin(after))) {
+    const [lat, lng, placeId] = pin(after);
+    Object.assign(out, lat === null || lng === null ? { lat: null, lng: null } : { lat, lng, locationConfirmed: at(after, ['locationConfirmed']) === true, ...(placeId ? { placeId } : {}) });
+  }
+  return out;
+}
+
+/** Champs vidés (`null` dans `sent`) que l'API a refusés : leurs noms, pour le dire au lieu d'un message technique. */
+export function refusedClears(spec: RubricSpec, issues: { path?: unknown[] }[], sent: Record<string, unknown>): string[] {
+  const labels: Record<string, string> = { district: 'Quartier', addressPrivate: 'Adresse' };
+  for (const f of [...spec.core, ...spec.details]) labels[f.name] = f.label;
+  const paths = issues.map((i) => (i.path ?? []).map(String));
+  return [...new Set(paths.filter((p) => p.length && at(sent, p) === null).map((p) => labels[p.at(-1)!] ?? p.at(-1)!))];
 }
