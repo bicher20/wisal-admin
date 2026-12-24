@@ -154,3 +154,16 @@ describe('Équipement ouvert à la modération', { timeout: 120_000 }, () => {
     for (const t of ['Nouveau produit', 'Envoyer en vérification']) expect(screen.getByText(t)).toBeTruthy();
   });
 });
+
+describe('bons de laboratoire', { timeout: 120_000 }, () => {
+  it('le détail d’un bon n’appelle ni les messages ni les liens des pièces, refusés à l’équipe', async () => {
+    donnees['/api/admin/lab/orders'] = { total: 1, items: [{ id: 'o1', reference: 'LAB-1', workTypeLabel: 'Couronne', status: 'sent', statusLabel: 'Envoyé', dueDate: null, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z', lab: { id: 'l', name: 'Labo', city: null, verified: true }, dentistName: 'Dr A' }] };
+    donnees['/api/lab/orders/o1'] = { order: { id: 'o1', reference: 'LAB-1', patientRef: 'P-7', workTypeLabel: 'Couronne', teeth: ['11'], materialLabel: null, shadeSystem: null, shade: null, dueDate: null, status: 'sent', cancelReason: null, createdAt: '2026-12-01T10:00:00Z' }, lab: null, dentist: null, events: [], files: [{ id: 'f1' }] };
+    await page(import('@/app/(admin)/lab/page'));
+    fireEvent.click(await trouver('Bons de travail'));
+    fireEvent.click(await trouver('LAB-1'));
+    expect(await trouver('P-7')).toBeTruthy();
+    expect(screen.getByText(/1 fichier\(s\) joint\(s\)/)).toBeTruthy();
+    expect(appels.map((a) => a.path).filter((p) => /messages|\/link|\/files/.test(p))).toEqual([]);
+  });
+});
