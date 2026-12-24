@@ -111,6 +111,31 @@ describe('clé d’envoi', () => {
     await ecrire();
     expect(new Set(cles()).size).toBe(1);
   });
+  it('N3 : réponse perdue, puis jeton ou session impossibles à renouveler : « peut-être fait », jamais « rien n’a été envoyé »', async () => {
+    s.ecriture = coupure;
+    await echec(ecrire());
+    resetCsrf();
+    s.csrf = false;
+    const e = await echec(ecrire());
+    expect(errorMessage(e)).toMatch(/peut-être/);
+    // Même pour une lecture ou un autre geste, tant que le premier reste incertain
+    s.lecture = () => () => Promise.reject(Object.assign(new Error('délai'), { name: 'TimeoutError' }));
+    for (const p of [ecrire({ autre: 1 }), api('/api/y')]) expect(errorMessage(await echec(p))).not.toMatch(/rien n’a été envoyé/i);
+    // Réponse sûre obtenue pour ce geste : le message habituel revient
+    s.csrf = true;
+    s.ecriture = json(200, {});
+    await ecrire();
+    expect(errorMessage(await echec(api('/api/y')))).toMatch(/rien n’a été envoyé/i);
+  });
+  it('N4 : API revenue en arrière pendant que la page est ouverte : un seul envoi incertain, puis plus d’en-tête', async () => {
+    await ecrire({ a: 0 });
+    s.cles = false;
+    // CORS de l'ancienne API : tout envoi avec l'en-tête est bloqué par le navigateur
+    s.ecriture = () => (s.envois.at(-1)!.key ? coupure() : json(200, { fait: true })());
+    await echec(ecrire());
+    expect(await ecrire()).toEqual({ fait: true });
+    expect(cles().at(-1)).toBeNull();
+  });
   it('422, clé déjà prise par un autre contenu : écran à relire, puis clé neuve', async () => {
     s.ecriture = json(422, { code: 'IDEMPOTENCY_KEY_REUSED', message: 'Clé déjà utilisée.' });
     expect(await echec(ecrire())).toMatchObject({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Clé déjà utilisée.', details: { doubt: true } });
@@ -147,6 +172,31 @@ describe('écran relu', { timeout: 90_000 }, () => {
     expect(await screen.findByText(/peut-être/, {}, { timeout: 20_000 })).toBeTruthy();
     await waitFor(() => expect(solde()).toBe('15'), { timeout: 20_000 });
     expect(champ('note').value).toBe('Virement');
+  });
+  it('N1, crédits : réponse rejouée : « déjà enregistré », vrai solde, jamais « Nouveau solde » ; l’envoi suivant ajoute vraiment', async () => {
+    let balance = 5;
+    let premiere: string | null = null;
+    s.lecture = (p) => json(200, p === CREDITS ? { balance, history: [] } : {});
+    s.ecriture = () => {
+      const { key } = s.envois.at(-1)!;
+      if (key === premiere) return new Response(JSON.stringify({ balance: 15 }), { status: 200, headers: { 'Idempotent-Replayed': 'true' } });
+      balance += 10;
+      if (premiere !== null) return json(200, { balance })();
+      premiere = key;
+      return coupure();
+    };
+    montrer(await page(import('@/app/(admin)/credits/page')));
+    await ajouter();
+    await waitFor(() => expect(solde()).toBe('15'), { timeout: 20_000 });
+    fireEvent.click(screen.getByText('Enregistrer'));
+    expect(await screen.findByText(/Déjà enregistré : votre premier envoi avait bien été pris en compte, rien n’a été ajouté cette fois/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(screen.queryByText(/Nouveau solde/)).toBeNull();
+    expect(solde()).toBe('15');
+    fireEvent.change(champ('amount'), { target: { value: '10' } });
+    fireEvent.change(champ('note'), { target: { value: 'Virement' } });
+    fireEvent.click(screen.getByText('Enregistrer'));
+    expect(await screen.findByText('Nouveau solde : 25', {}, { timeout: 20_000 })).toBeTruthy();
+    expect(new Set(cles()).size).toBe(2);
   });
   it('crédits : relecture impossible aussi : solde inconnu, jamais l’ancien', async () => {
     let coupe = false;

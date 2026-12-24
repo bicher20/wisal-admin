@@ -1,5 +1,6 @@
 import { env } from './env';
-import { acceptsKeys, fetchWithSession } from './session-refresh';
+import { announceReplay } from './doubt';
+import { acceptsKeys, fetchWithSession, resetCsrf } from './session-refresh';
 
 export { resetCsrf } from './session-refresh';
 
@@ -56,7 +57,11 @@ const FILES_TIMEOUT = 600_000;
 
 /** Écriture partie, sans réponse sûre : délai, coupure, serveur intermédiaire en erreur. */
 export const noAnswer = () => new ApiError(0, 'NO_ANSWER', 'Pas de réponse sûre du serveur : c’est peut-être fait. Vérifiez à l’écran avant de recommencer.');
-const notSent = () => new ApiError(0, 'NOT_SENT', 'Le serveur ne répond pas : rien n’a été envoyé. Réessayez dans un instant.');
+/** Cette requête n'est pas partie. Tant qu'un envoi d'avant reste incertain, ne pas dire que rien n'a été envoyé. */
+const notSent = () =>
+  Date.now() - lastDoubt < KEY_TTL
+    ? new ApiError(0, 'NOT_SENT', 'Le serveur ne répond pas. Votre envoi précédent a peut-être été fait : vérifiez à l’écran avant de recommencer.')
+    : new ApiError(0, 'NOT_SENT', 'Le serveur ne répond pas : rien n’a été envoyé. Réessayez dans un instant.');
 const codeOf = async (res: Response, status: number) => (res.status === status ? ((await res.clone().json().catch(() => null)) as { code?: string } | null)?.code : undefined);
 const IN_PROGRESS_TRIES = 15;
 /** 502, 503, 504 sans explication de l'API ; avec un code précis (envois suspendus, service non configuré), son refus est sûr. */
@@ -72,6 +77,12 @@ async function doubtful(res: Response): Promise<boolean> {
  */
 const lost = new Map<string, { key: string; at: number }>();
 const KEY_TTL = 15 * 60_000;
+/** Dernier envoi resté sans réponse sûre, fichiers compris ; 0 quand plus aucun n'est en doute. */
+let lastDoubt = 0;
+/** Réponse sûre obtenue pour ce geste. */
+function settle(gesture: string) {
+  if (lost.delete(gesture) && !lost.size) lastDoubt = 0;
+}
 function newKey(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   // Page en http hors localhost (développement)
@@ -95,8 +106,12 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
   // Un fichier ne se compare pas ; la connexion n'écrit rien en double
   const gesture = read || init.form || path.startsWith('/api/auth/') ? null : `${method} ${path} ${String(body)}`;
   const before = gesture === null ? undefined : lost.get(gesture);
-  const key = before && Date.now() - before.at < KEY_TTL ? before.key : newKey();
+  const again = before && Date.now() - before.at < KEY_TTL;
+  const key = again ? before.key : newKey();
+  /** Un envoi de ce geste est déjà parti, sans réponse sûre. */
+  let started = !!again;
   const doubt = () => {
+    lastDoubt = Date.now();
     if (gesture !== null) lost.set(gesture, { key, at: Date.now() });
     return noAnswer();
   };
@@ -110,36 +125,46 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
         body,
         signal: AbortSignal.timeout(timeout),
       }).catch((e: unknown) => {
-        if (!read) throw doubt();
+        if (!read) {
+          // Clé peut-être refusée par le CORS d'une API revenue en arrière : son annonce est relue avant le prochain envoi
+          if (gesture !== null && acceptsKeys()) resetCsrf();
+          throw doubt();
+        }
         throw (e as Error).name === 'TimeoutError' ? notSent() : e;
       }),
     { renew: !SIGN_IN.test(path) },
   ).catch((e: unknown) => {
-    // Jeton ou session impossibles à obtenir : l'écriture elle-même n'est jamais partie
-    throw read || e instanceof ApiError ? e : notSent();
+    if (read || e instanceof ApiError) throw e;
+    // Jeton ou session impossibles à obtenir : cet envoi n'est pas parti, mais un premier l'est peut-être
+    throw started ? doubt() : notSent();
   });
   let res = await send();
   // Premier envoi de ce geste encore en cours : sa réponse est attendue, avec la même clé
   for (let i = 0; gesture !== null && (await codeOf(res, 409)) === 'IDEMPOTENCY_IN_PROGRESS'; i++) {
     if (i === IN_PROGRESS_TRIES) throw doubt();
+    started = true;
     const wait = Number(res.headers.get('Retry-After') ?? 1);
     await new Promise((r) => setTimeout(r, (Number.isFinite(wait) ? Math.min(wait, 5) : 1) * 1000));
     res = await send();
   }
   // Clé déjà prise par un autre contenu : quelque chose est parti, l'écran se relit ; le prochain envoi aura une clé neuve
   if (gesture !== null && (await codeOf(res, 422)) === 'IDEMPOTENCY_KEY_REUSED') {
-    lost.delete(gesture);
+    settle(gesture);
     const { message } = (await res.json()) as { message?: string };
     throw new ApiError(422, 'IDEMPOTENCY_KEY_REUSED', message ?? noAnswer().message, { doubt: true });
   }
   if (!read && (await doubtful(res))) throw doubt();
-  if (gesture !== null) lost.delete(gesture);
+  if (gesture !== null) settle(gesture);
   return res;
 }
 
 export async function api<T>(path: string, init: Parameters<typeof apiResponse>[1] = {}): Promise<T> {
   const res = await apiResponse(path, init);
-  return parse<T>(res).catch((e: unknown) => {
+  const replayed = res.headers.get('Idempotent-Replayed') === 'true';
+  return parse<T>(res).then((body) => {
+    if (replayed) announceReplay(body);
+    return body;
+  }).catch((e: unknown) => {
     if (e instanceof ApiError) throw e;
     throw (init.method ?? (init.body !== undefined || init.form ? 'POST' : 'GET')) === 'GET' ? notSent() : noAnswer();
   });

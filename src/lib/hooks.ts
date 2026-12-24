@@ -4,7 +4,7 @@ import { App } from 'antd';
 import { useRef } from 'react';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { ApiError, explain } from './api';
-import { announceDoubt } from './doubt';
+import { announceDoubt, onReplay } from './doubt';
 
 /**
  * Ce qui rend deux écritures identiques : leurs valeurs. `form` : saisie d'un formulaire (`edit()`, qui porte sa signature).
@@ -28,6 +28,23 @@ function signatureOf(v: unknown): { key: string | null; form: boolean } {
   }
 }
 
+export const REPLAYED = 'Déjà enregistré : votre premier envoi avait bien été pris en compte, rien n’a été ajouté cette fois.';
+/** Actions en cours dans l'onglet : seule en cours, une réponse rejouée est forcément la sienne. */
+let active = 0;
+/** Exécute l'action et dit si l'API a rejoué sa première réponse au lieu d'écrire. */
+async function withReplay<T>(run: () => Promise<T>): Promise<{ result: T; replayed: boolean }> {
+  active++;
+  const seen: { body: unknown; alone: boolean }[] = [];
+  const off = onReplay((body) => void seen.push({ body, alone: active === 1 }));
+  try {
+    const result = await run();
+    return { result, replayed: seen.some((s) => s.alone || (typeof s.body === 'object' && s.body !== null && s.body === result)) };
+  } finally {
+    off();
+    active--;
+  }
+}
+
 /**
  * Action d'écriture avec retour visuel : message de succès, message d'erreur de l'API,
  * puis rafraîchissement des listes concernées. Une même écriture n'est jamais envoyée deux fois en même temps (double clic,
@@ -36,14 +53,25 @@ function signatureOf(v: unknown): { key: string | null; form: boolean } {
  */
 export function useAction<TVars, TRes = unknown>(fn: (v: TVars) => Promise<TRes>, opts: { success?: string | ((r: TRes) => string); invalidate?: QueryKey[]; onSuccess?: (r: TRes, v: TVars) => void; onError?: (e: unknown, v: TVars) => boolean | void } = {}) {
   const running = useRef(new Map<string, Promise<TRes>>());
+  /** Envois auxquels l'API a répondu par sa première réponse. */
+  const replays = useRef(new Set<TVars>());
   const { message } = App.useApp();
   const qc = useQueryClient();
   const action = useMutation({
-    mutationFn: fn,
+    mutationFn: async (v: TVars) => {
+      const { result, replayed } = await withReplay(() => fn(v));
+      if (replayed) replays.current.add(v);
+      return result;
+    },
     // Hors ligne : échoue tout de suite, au lieu de partir seul plus tard
     networkMode: 'always',
     onSuccess: (r, v) => {
-      if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
+      if (replays.current.delete(v)) {
+        // La première réponse peut être dépassée (solde) : l'écran se relit, et rien n'est annoncé comme ajouté
+        void message.info(REPLAYED, 10);
+        void qc.invalidateQueries();
+        announceDoubt();
+      } else if (opts.success) void message.success(typeof opts.success === 'function' ? opts.success(r) : opts.success);
       for (const k of opts.invalidate ?? []) void qc.invalidateQueries({ queryKey: k });
       opts.onSuccess?.(r, v);
     },
