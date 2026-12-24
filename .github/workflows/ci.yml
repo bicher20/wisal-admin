@@ -66,13 +66,32 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Même modèle pour le site, l'admin et l'API : construire et charger, contrôler, puis seulement publier.
       # Image générique : les URL publiques du domaine final se passent en --build-arg au déploiement
-      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      - name: Construire et charger l'image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          push: ${{ github.ref == 'refs/heads/main' }}
+          load: true
+          build-args: |
+            WISAL_COMMIT=${{ github.sha }}
+          tags: wisal-image:controle
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Version inscrite dans l'image, aucun reste de Git
+        env:
+          IMAGE: wisal-image:controle
+        run: bash scripts/verifier-image.sh "$IMAGE" "$GITHUB_SHA"
+      # Mêmes entrées, même constructeur : les couches contrôlées ci-dessus sont reprises du cache
+      - if: github.ref == 'refs/heads/main'
+        name: Publier l'image contrôlée
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          push: true
+          build-args: |
+            WISAL_COMMIT=${{ github.sha }}
           tags: |
             ghcr.io/bicher20/wisal-admin:${{ github.sha }}
             ${{ steps.main.outputs.dernier == 'oui' && 'ghcr.io/bicher20/wisal-admin:latest' || '' }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
