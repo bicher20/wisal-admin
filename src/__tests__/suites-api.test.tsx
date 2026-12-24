@@ -167,3 +167,23 @@ describe('bons de laboratoire', { timeout: 120_000 }, () => {
     expect(appels.map((a) => a.path).filter((p) => /messages|\/link|\/files/.test(p))).toEqual([]);
   });
 });
+
+describe('réglage des demandes en double', { timeout: 120_000 }, () => {
+  const CRM = { 'leads.slaMinutes': {}, 'leads.businessHours': { days: { 1: [9, 18] }, holidays: [], timeZone: 'Africa/Casablanca' }, 'credits.welcome': 1 };
+  const champ = () => document.querySelector<HTMLInputElement>('input[id$="duplicateWindowHours"]');
+  it('affiché, expliqué et enregistré quand l’API le connaît', async () => {
+    donnees['/api/admin/settings'] = { ...CRM, 'leads.duplicateWindowHours': 24 };
+    await page(import('@/app/(admin)/parametres/page'));
+    await waitFor(() => expect(champ()?.value).toBe('24'), { timeout: 40_000 });
+    expect(screen.getByText(/0 : chaque envoi crée une nouvelle demande/)).toBeTruthy();
+    fireEvent.change(champ()!, { target: { value: '48' } });
+    fireEvent.click([...champ()!.closest('form')!.querySelectorAll('button')].find((b) => /Enregistrer/.test(b.textContent ?? ''))!);
+    await waitFor(() => expect(appels.filter((a) => a.method === 'PUT').map((a) => [a.path, a.body])).toEqual([['/api/admin/settings/leads.duplicateWindowHours', { value: 48 }]]), { timeout: 20_000 });
+  });
+  it('API d’avant : section absente', async () => {
+    donnees['/api/admin/settings'] = CRM;
+    await page(import('@/app/(admin)/parametres/page'));
+    expect(await trouver('Délai de premier contact par rubrique')).toBeTruthy();
+    expect(champ()).toBeNull();
+  });
+});

@@ -170,6 +170,14 @@ function CrmTab({ s }: { s: Settings }) {
         </SettingForm>
       </Section>
       {rh && <ResponseHoursSection s={s} />}
+      {/* Absent d'une API antérieure au lot B5 : section masquée */}
+      {s['leads.duplicateWindowHours'] !== undefined && (
+        <Section title="Demandes envoyées en double" help="Quand la même personne renvoie exactement la même demande dans ce délai, elle est ajoutée à l’historique de la première, sans créer un second dossier. Le commercial est prévenu.">
+          <SettingForm name="doublons" s={s} toForm={(x) => ({ duplicateWindowHours: x['leads.duplicateWindowHours'] })} toEntries={(v) => ({ 'leads.duplicateWindowHours': v.duplicateWindowHours })}>
+            <ProFormDigit name="duplicateWindowHours" label="Regrouper les demandes identiques pendant (heures)" min={0} max={720} fieldProps={{ precision: 0 }} rules={[{ required: true }]} width="xs" extra="24 par défaut, 720 (30 jours) au plus. 0 : chaque envoi crée une nouvelle demande." />
+          </SettingForm>
+        </Section>
+      )}
     </>
   );
 }
