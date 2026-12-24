@@ -42,7 +42,7 @@ type ProjectDetail = Project & {
   documents: { id: string; filename: string }[];
 };
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
-type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null };
+type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; photos?: { id: string; caption: string | null; small: string; large: string }[] };
 type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
 
 const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
@@ -271,10 +271,29 @@ function ProfileModeration({ p, onDone }: { p: Profile; onDone: () => void }) {
         <Typography.Title level={5}>{p.headline}</Typography.Title>
         <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{p.description}</Typography.Paragraph>
       </div>
+      <div>
+        <Typography.Title level={5}>Photos{p.photos ? ` (${p.photos.length})` : ''}</Typography.Title>
+        {!p.photos ? (
+          <Alert type="error" showIcon title="Photos non chargées" description="Elles doivent être vues avant de publier la fiche. Rechargez la page." />
+        ) : p.photos.length ? (
+          <Image.PreviewGroup>
+            <Space wrap align="start">
+              {p.photos.map((ph, i) => (
+                <Space key={ph.id} orientation="vertical" size={2} style={{ width: 104 }}>
+                  <Image src={ph.small} alt={ph.caption || `Photo ${i + 1} du professionnel`} width={104} height={78} style={{ objectFit: 'cover', borderRadius: 8 }} preview={{ src: ph.large }} />
+                  {ph.caption && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{ph.caption}</Typography.Text>}
+                </Space>
+              ))}
+            </Space>
+          </Image.PreviewGroup>
+        ) : (
+          <Typography.Text type="secondary">Aucune photo.</Typography.Text>
+        )}
+      </div>
       {p.status === 'published' && <a href={`${env.NEXT_PUBLIC_SITE_URL}/${p.rubrics[0]}/pro/${p.slug}`} target="_blank" rel="noreferrer">Voir la fiche publique</a>}
       <Space orientation="vertical" style={{ width: '100%' }}>
         {p.status !== 'published' && (
-          <Button type="primary" block loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'approve' })}>
+          <Button type="primary" block disabled={!p.photos} loading={moderate.isPending} onClick={() => moderate.mutate({ decision: 'approve' })}>
             Publier la fiche
           </Button>
         )}
