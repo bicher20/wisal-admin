@@ -67,3 +67,63 @@ describe('fiches professionnelles à modérer', { timeout: 120_000 }, () => {
     expect((screen.getByText('Publier la fiche').closest('button') as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('demandes : étape affichée envoyée avec le déplacement', { timeout: 120_000 }, () => {
+  const etapes = [['new', 'Nouveau', 'open'], ['quote', 'Devis', 'open'], ['lost', 'Perdu', 'lost']].map(([key, label, kind], i) => ({ id: `s${i}`, key, label, kind, position: i, countsAsContact: false, active: true, isSystem: i === 0 }));
+  const demande = { id: 'l1', reference: 'D-1', rubric: 'immo', type: 'devis', city: 'Fès', stage: 'new', stageLabel: 'Nouveau', stageKind: 'open', assigneeId: null, slaDueAt: '2099-01-01T00:00:00Z', firstContactAt: null, createdAt: '2026-12-01T10:00:00Z', partnerConsentAt: null, message: null, source: null, data: {}, guestName: 'Lina K', guestEmail: 'a@a.ma', guestPhone: '0600000000', requester: null, recontactAt: null, events: [], labels: [] };
+  const deplacer = async () => {
+    donnees['/api/admin/crm/config/stages'] = { items: etapes };
+    donnees['/api/admin/crm/leads/l1'] = demande;
+    await page(import('@/app/(admin)/crm/[id]/page'));
+    const choix = await waitFor(() => {
+      const el = [...document.querySelectorAll('.ant-select')].find((x) => x.textContent?.includes('Nouveau'));
+      if (!el) throw new Error('étape pas encore affichée');
+      return el;
+    }, { timeout: 40_000 });
+    fireEvent.mouseDown(choix.querySelector('.ant-select-selector, .ant-select-content') ?? choix);
+    fireEvent.click(await waitFor(() => {
+      const o = [...document.querySelectorAll('.ant-select-item-option')].find((x) => x.textContent === 'Devis');
+      if (!o) throw new Error('liste pas encore ouverte');
+      return o;
+    }, { timeout: 20_000 }));
+    await trouver('Passer à « Devis »');
+    fireEvent.click(screen.getByText('Confirmer'));
+  };
+  const envoi = () => appels.filter((a) => a.path.endsWith('/stage')).map((a) => a.body);
+
+  it('nouvelle API : seenStage envoyé ; ancienne : la même demande sans ce champ', async () => {
+    await deplacer();
+    await waitFor(() => expect(envoi()).toEqual([{ stage: 'quote', seenStage: 'new' }]), { timeout: 20_000 });
+    cleanup();
+    appels.length = 0;
+    nouvelle = false;
+    await deplacer();
+    await waitFor(() => expect(envoi()).toEqual([{ stage: 'quote' }]), { timeout: 20_000 });
+  });
+
+  it('409 STAGE_CHANGED : la demande est relue, la fenêtre se ferme, et c’est dit', async () => {
+    refus['/api/admin/crm/leads/l1/stage'] = () => new ApiError(409, 'STAGE_CHANGED', 'Cette demande a changé d’étape depuis son affichage : rechargez la page.');
+    await deplacer();
+    expect(await trouver(/quelqu’un d’autre a déplacé cette demande/i)).toBeTruthy();
+    await waitFor(() => expect(lectures('/api/admin/crm/leads/l1')).toBe(2), { timeout: 20_000 });
+    await waitFor(() => expect([...document.querySelectorAll('.ant-modal')].filter((m) => !/-leave/.test(m.className) && !m.closest('[style*="display: none"]'))).toEqual([]), { timeout: 20_000 });
+  });
+
+  it('étape désactivée : le refus de l’API est affiché et la fenêtre reste ouverte', async () => {
+    donnees['/api/admin/crm/config/stages'] = { items: [etapes[1]] };
+    await page(import('@/app/(admin)/crm/configuration/page'));
+    fireEvent.click(await trouver('Modifier'));
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2), { timeout: 40_000 });
+    fireEvent.click(screen.getAllByRole('switch')[1]!);
+    const { api } = await import('@/lib/api');
+    const simulee = vi.mocked(api).getMockImplementation()!;
+    vi.mocked(api).mockImplementation(async (path, init) => {
+      if (init?.body) throw new ApiError(409, 'STAGE_IN_USE', 'Des demandes ouvertes sont à cette étape : déplacez-les avant de la désactiver.');
+      return simulee(path, init);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer/ }));
+    expect(await trouver(/Des demandes ouvertes sont à cette étape/)).toBeTruthy();
+    expect(screen.getByText('Modifier « Devis »')).toBeTruthy();
+    vi.mocked(api).mockImplementation(simulee);
+  });
+});
