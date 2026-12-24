@@ -7,6 +7,7 @@ import { Alert, App, Button, Descriptions, Drawer, Form, Input, Segmented, Selec
 import { useRef, useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { changedFields, NOTHING } from '@/lib/changes';
+import { NOT_YET } from '@/components/crm/consents';
 import { api, explain } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -33,7 +34,7 @@ type Account = {
 };
 type AccountDetail = Account & { organizationItems: { id: string; name: string; type: string; city: string | null; verificationStatus: string; role: string }[]; publishedListings: number };
 type Org = { id: string; name: string; type: string; city: string | null; verificationStatus: string; members: number; ownerEmail: string | null; createdAt: string };
-type OrgDetail = Org & { memberItems: { userId: string; name: string; email: string; role: string; status: string }[] };
+type OrgDetail = Org & { memberItems: { userId: string; name: string; email: string; role: string; status: string }[]; /** Invitations ouvertes ; absentes des API antérieures. */ invitations?: { id: string; email: string; role: string; sentAt: string; expiresAt: string; expired: boolean }[] };
 
 const ROLES: Record<string, string> = { owner: 'Propriétaire', admin: 'Administrateur', member: 'Membre' };
 const VERIF: Record<string, { label: string; color: string }> = { pending: { label: 'À vérifier', color: 'gold' }, approved: { label: 'Vérifiée', color: 'success' }, rejected: { label: 'Refusée', color: 'error' } };
@@ -343,7 +344,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
     },
     { success: (r) => (r === null ? NOTHING : 'Structure enregistrée'), onSuccess: refresh },
   );
-  const setRoleOf = useAction((v: { userId: string; role: string }) => api(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: 'Membres mis à jour', onSuccess: refresh });
+  const setRoleOf = useAction((v: { userId: string; role: string }) => api<{ invited?: boolean } | null>(`/api/admin/accounts/organizations/${id}/members`, { method: 'PUT', body: v }), { success: (r) => (r?.invited ? 'Invitation envoyée : la personne devient membre quand elle l’accepte' : 'Membres mis à jour'), onSuccess: refresh });
   const remove = useAction((userId: string) => api(`/api/admin/accounts/organizations/${id}/members/${userId}`, { method: 'DELETE' }), { success: 'Membre retiré', onSuccess: refresh });
   const [form] = Form.useForm();
   const kept = useKeptForm(form, id, res.data && orgInitial(res.data));
@@ -409,7 +410,26 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
                   },
                 ]}
               />
+              <Typography.Text strong>Invitations</Typography.Text>
+              {o.invitations ? (
+                <Table
+                  size="small"
+                  rowKey="id"
+                  pagination={false}
+                  dataSource={o.invitations}
+                  locale={{ emptyText: 'Aucune invitation en attente' }}
+                  columns={[
+                    { title: 'Email', dataIndex: 'email', ellipsis: true },
+                    { title: 'Rôle', dataIndex: 'role', width: 130, render: (r: string) => ROLES[r] ?? r },
+                    { title: 'Envoyée le', dataIndex: 'sentAt', width: 150, render: (d: string) => fmtDateTime(d) },
+                    { title: 'État', width: 200, render: (_: unknown, i) => (i.expired ? <Tag color="error">Expirée le {fmtDateTime(i.expiresAt)}</Tag> : <Tag color="processing">En attente</Tag>) },
+                  ]}
+                />
+              ) : (
+                <Typography.Text type="secondary">Invitations d’une structure. {NOT_YET}</Typography.Text>
+              )}
               <Typography.Text strong>Ajouter un membre (compte existant)</Typography.Text>
+              {o.invitations && <Typography.Text type="secondary">Une invitation lui est envoyée : elle devient membre quand elle l’accepte. Pour renvoyer une invitation perdue, ajoutez de nouveau la même personne.</Typography.Text>}
               <Space.Compact block>
                 <div style={{ flex: 1 }}>
                   <OwnerSelect value={member} onChange={setMember} />

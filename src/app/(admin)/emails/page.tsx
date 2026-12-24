@@ -10,10 +10,10 @@ import { DELIVERY_STATUS, PRIORITY, SUPPRESSION_REASON, type EmailDelivery, type
 import { EmailFrame } from '@/components/emails/email-frame';
 import { QueryState } from '@/components/query-state';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -184,9 +184,14 @@ function JournalTab() {
   const templateLabel = useTemplateLabels();
   const ref = useRef<ActionType>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  /** Lignes que l'API a refusé de renvoyer : le bouton n'y revient pas. */
+  const [refused, setRefused] = useState<string[]>([]);
   const resend = useAction((id: string) => api<{ status: string }>(`/api/admin/emails/deliveries/${id}/resend`, { method: 'POST' }), {
     success: (r) => (r.status === 'deferred' ? 'Renvoi programmé (plafond atteint)' : 'E-mail renvoyé'),
     onSuccess: () => void ref.current?.reload(),
+    onError: (e, id) => {
+      if (e instanceof ApiError && ['ADDRESS_CHANGED', 'NOT_RESENDABLE'].includes(e.code)) setRefused((old) => [...old, id]);
+    },
   });
   return (
     <>
@@ -258,12 +263,18 @@ function JournalTab() {
             width: 170,
             fixed: 'right',
             render: (_, d) =>
-              d.resendable
+              refused.includes(d.id)
+                ? [
+                    <Tooltip key="x" title="Le compte a changé d’adresse ou a été supprimé depuis l’envoi.">
+                      <Typography.Text type="secondary">Non renvoyable</Typography.Text>
+                    </Tooltip>,
+                  ]
+                : d.resendable
                 ? [
                     <a key="v" onClick={() => setViewing(d.id)}>
                       Aperçu
                     </a>,
-                    <Popconfirm key="r" title={`Renvoyer cet e-mail à ${d.recipients[0]} ?`} okText="Renvoyer" cancelText="Annuler" onConfirm={() => resend.mutateAsync(d.id)}>
+                    <Popconfirm key="r" title={`Renvoyer cet e-mail à ${d.recipients[0]} ?`} okText="Renvoyer" cancelText="Annuler" onConfirm={() => saved(resend.mutateAsync(d.id))}>
                       <a>Renvoyer</a>
                     </Popconfirm>,
                   ]

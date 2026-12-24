@@ -3,13 +3,14 @@
 import { PageContainer, ProFormCheckbox, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Popconfirm, Space, Tabs, Tag, Typography } from 'antd';
 import { useAccountStatus } from '@/components/accounts/account-status';
 import { QueryState } from '@/components/query-state';
-import { api } from '@/lib/api';
+import { NOT_YET } from '@/components/crm/consents';
+import { api, ApiError } from '@/lib/api';
 import { NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { fmtDateTime, fullName } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import { PLATFORM_RELATIONS, USER_STATUS } from '@/lib/labels';
 import type { Role, Staff } from '@/lib/types';
 import { ModalForm } from '@/components/keep-draft';
@@ -116,10 +117,19 @@ function RoleForm({ initial, trigger }: { initial?: Role; trigger: React.ReactEl
 
 /** Équipe Wisal (super admins) : invitations, droits, rôles personnalisés, départ d'un membre (désactivation), réinitialisation de la double authentification. */
 export default function Team() {
+  const { message } = App.useApp();
   const staff = useQuery({ queryKey: ['staff'], queryFn: () => api<{ items: Staff[] }>('/api/admin/staff') });
   const roles = useRoles();
   const accountStatus = useAccountStatus({ invalidate: [['staff'], ['crm-assignees']] });
   const reset = useAction((id: string) => api(`/api/admin/staff/${id}/mfa-reset`, { method: 'POST' }), { success: 'Double authentification réinitialisée : à reconfigurer à la prochaine connexion', invalidate: [['staff']] });
+  const invite = useAction((id: string) => api(`/api/admin/staff/${id}/invite`, { method: 'POST' }), {
+    success: 'Invitation renvoyée, avec un code neuf',
+    onError: (e) => {
+      if (!(e instanceof ApiError) || e.status !== 404) return false;
+      void message.warning(`${NOT_YET} Si le membre vient d’être supprimé, rechargez la page.`, 6);
+      return true;
+    },
+  });
   return (
     <PageContainer title="Équipe et rôles">
       <QueryState isPending={staff.isPending} error={staff.error}>
@@ -148,6 +158,12 @@ export default function Team() {
                       valueType: 'option',
                       render: (_, s) => [
                         <AccessForm key="a" member={s} roles={roles.data?.items ?? []} />,
+                        // Jamais connecté : invitation perdue ou code expiré
+                        !s.lastLoginAt && s.status === 'active' && (
+                          <Popconfirm key="i" title={`Renvoyer l’invitation à ${s.email} ?`} description="Le code précédent ne marchera plus." okText="Renvoyer" cancelText="Annuler" onConfirm={() => saved(invite.mutateAsync(s.id))}>
+                            <a>Renvoyer l’invitation</a>
+                          </Popconfirm>
+                        ),
                         s.mfaEnabled && (
                           <Popconfirm key="m" title="Réinitialiser la double authentification ?" description="À faire si la personne a perdu son téléphone et ses codes de secours." okText="Réinitialiser" cancelText="Annuler" onConfirm={() => reset.mutateAsync(s.id)}>
                             <a>Réinitialiser 2FA</a>
