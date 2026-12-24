@@ -8,6 +8,8 @@ import { champ, cliquer, composant, enregistrer, envois, etat, page, pret, refus
 /** Fiches et menus (E15) : seuls les champs changés partent, le travail d'un collègue reste, un conflit est nommé. */
 vi.mock('next/navigation', async () => (await import('./aide/collegue')).fausseNavigation);
 vi.mock('@/lib/api', async (orig) => (await import('./aide/collegue')).fausseApi(await orig()));
+// La carte elle-même n'est pas chargée (pas de fournisseur)
+vi.mock('@/lib/maps/provider', () => ({ useProviderConfig: () => ({ data: undefined }), resolveMapKind: () => 'selfhosted', tilesBase: () => null, reportGoogleMapLoad: () => undefined }));
 const { ApiError } = await import('@/lib/api');
 beforeAll(installerNavigateur);
 beforeEach(() => {
@@ -107,8 +109,112 @@ describe('champ d’annonce vidé', { timeout: 120_000 }, () => {
   it('refusé par l’API : c’est dit avec le nom du champ, rien n’est annoncé enregistré', async () => {
     etat.refus = () => new ApiError(400, 'VALIDATION_ERROR', 'Données invalides.', [{ path: ['district'], message: 'Attendu : texte' }]);
     await vider();
-    expect(await screen.findByText(/ne permet pas de vider « Quartier/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(await screen.findByText(/« Quartier » ne peut pas être vidé/, {}, { timeout: 20_000 })).toBeTruthy();
     expect(screen.queryByText('Annonce enregistrée')).toBeNull();
+  });
+});
+
+describe('annonce Immobilier : position et prix', { timeout: 120_000 }, () => {
+  const A1 = '/api/admin/content/listings/a1';
+  const immo = (over: Doc = {}) => annonce({ rubric: 'immo', transaction: 'rent', category: 'bare_premises', lat: 34, lng: -5, placeId: 'ChIJexemple0', price: 9000, priceUnit: 'month', surfaceM2: 90, details: { dentalSuitable: true }, ...over });
+  const ouvrirImmo = async (over: Doc = {}) => {
+    etat.donnees = { [A1]: immo(over) };
+    afficher(await composant(import('@/components/content/listing-editor'), 'ListingEditor', { id: 'a1', onChanged }));
+    await pret('city');
+  };
+  /** Champ visible : un champ caché du même nom garde la valeur quand le panneau est fermé. */
+  const coordonnee = (nom: string) => {
+    const el = [...document.querySelectorAll<HTMLInputElement>(`.ant-collapse input[id$="_${nom}"]`)][0];
+    if (!el) throw new Error('coordonnées pas encore affichées');
+    return el;
+  };
+  const saisirCoordonnee = (nom: string, value: string) => {
+    const el = coordonnee(nom);
+    fireEvent.change(el, { target: { value } });
+    fireEvent.blur(el);
+  };
+  const manuel = async () => {
+    await cliquer('Saisie manuelle des coordonnées (secours si la carte est indisponible)');
+    await waitFor(() => coordonnee('lat'), { timeout: 20_000 });
+  };
+
+  it('latitude ici, longitude chez un collègue : un seul champ « Position sur la carte », jamais un point mélangé (F5)', async () => {
+    await ouvrirImmo();
+    await manuel();
+    saisirCoordonnee('lat', '34.5');
+    Object.assign(etat.donnees[A1] as Doc, { lng: -6 });
+    enregistrer('city');
+    await refusNomme('Position sur la carte');
+    expect(envois()).toEqual([]);
+    expect((await screen.findByTestId('saisie-gardee', {}, { timeout: 20_000 })).textContent).toMatch(/Position sur la carte — version enregistrée : 34, -6/);
+    enregistrer('city');
+    await waitFor(() => expect(envois()).toEqual([['PATCH', A1, { data: expect.objectContaining({ lat: 34.5, lng: -5, locationConfirmed: true }) }]]), { timeout: 20_000 });
+  });
+
+  it('latitude seule vidée : rien n’est effacé, et c’est dit (F5)', async () => {
+    await ouvrirImmo();
+    await manuel();
+    saisirCoordonnee('lat', '');
+    enregistrer('city');
+    expect(await screen.findByText(/latitude et longitude vont ensemble/i, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois()).toEqual([]);
+  });
+
+  it('« Retirer l’épingle » retire la position (F5)', async () => {
+    await ouvrirImmo();
+    fireEvent.click(await screen.findByTestId('pin-clear', {}, { timeout: 20_000 }));
+    enregistrer('city');
+    await waitFor(() => expect(envois()).toEqual([['PATCH', A1, { data: { lat: null, lng: null } }]]), { timeout: 20_000 });
+  });
+
+  it('épingle déplacée mais non confirmée : le reste est enregistré, elle non, et c’est dit (F5)', async () => {
+    localStorage.setItem('wisal-admin:epingle:listing:a1', JSON.stringify({ lat: 33.5, lng: -7.6, placeId: null, at: Date.now() }));
+    await ouvrirImmo();
+    await screen.findByTestId('pin-pending', {}, { timeout: 20_000 });
+    enregistrer('city');
+    expect(await screen.findByText(/Rien n’a été enregistré : l’épingle déplacée n’est pas confirmée/, {}, { timeout: 20_000 })).toBeTruthy();
+    saisir('city', 'Rabat');
+    enregistrer('city');
+    expect(await screen.findByText(/Annonce enregistrée, sauf l’épingle déplacée/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois()).toEqual([['PATCH', A1, { data: { city: 'Rabat' } }]]);
+    localStorage.clear();
+  });
+
+  it('un prix garde toujours une unité, et une vente s’affiche en prix total (F6)', async () => {
+    const { immoPriceProblem } = await import('@/lib/content-fields');
+    expect(immoPriceProblem({ transaction: 'rent', price: 9000 })).toMatch(/unité/);
+    expect(immoPriceProblem({ transaction: 'sale', price: 9000, priceUnit: 'month' })).toMatch(/prix total/);
+    for (const bon of [{ transaction: 'rent' }, { transaction: 'rent', price: 9000, priceUnit: 'month' }, { transaction: 'sale', price: 9000, priceUnit: 'total' }]) expect(immoPriceProblem(bon)).toBeNull();
+    // Contrôlé aussi une fois posé sur ce qu'un collègue vient d'enregistrer
+    await ouvrirImmo();
+    saisir('price', '9500');
+    Object.assign(etat.donnees[A1] as Doc, { transaction: 'sale' });
+    enregistrer('city');
+    expect(await screen.findByText(/Une vente s’affiche en prix total/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois()).toEqual([]);
+  });
+
+  it('unité vidée à l’écran : le formulaire le refuse (F6)', async () => {
+    await ouvrirImmo({ priceUnit: null });
+    enregistrer('city');
+    expect(await screen.findByText(/Précisez l’unité du prix/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(envois()).toEqual([]);
+  });
+});
+
+describe('champ qui a toujours une valeur : pas de croix pour le vider (F7)', { timeout: 120_000 }, () => {
+  it.each([
+    ['Formation', ['level', 'language']],
+    ['Compte', ['accountType']],
+    ['Structure', ['type']],
+  ] as const)('%s', async (nom, ids) => {
+    const c = CAS.find((x) => x.nom === nom)!;
+    await ouvrir(c);
+    for (const id of ids) {
+      const liste = await waitFor(() => champ(id).closest('.ant-select')!, { timeout: 20_000 });
+      fireEvent.mouseEnter(liste);
+      expect(liste.querySelector('.ant-select-clear'), id).toBeNull();
+    }
   });
 });
 
@@ -152,7 +258,8 @@ describe('menus du site : le brouillon d’un collègue n’est pas remplacé', 
     enregistrer('items_0_label');
     await refusNomme('Liens du menu');
     expect(envois()).toEqual([]);
-    expect(await screen.findByTestId('saisie-gardee', {}, { timeout: 20_000 })).toBeTruthy();
+    // Son brouillon n'est pas dans l'historique : ses liens sont lisibles avant d'être remplacés (F4)
+    expect((await screen.findByTestId('saisie-gardee', {}, { timeout: 20_000 })).textContent).toContain('Lien du collègue');
     expect(champ('items_0_label').value).toBe('Mon lien');
     enregistrer('items_0_label');
     await waitFor(() => expect(envois()).toEqual([['PUT', `${MENU}/draft`, { items: [{ href: '/x', label: 'Mon lien' }] }]]), { timeout: 20_000 });

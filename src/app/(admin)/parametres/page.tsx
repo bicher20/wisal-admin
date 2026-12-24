@@ -112,7 +112,7 @@ function ListingsTab({ s }: { s: Settings }) {
           toForm={(x) => ({ mode: x['listings.defaultContactMode'], autoPublish: x['organizations.autoPublishAfterApproval'], mfa: x['security.staffMfaRequired'] })}
           toEntries={(v) => ({ 'listings.defaultContactMode': v.mode, 'organizations.autoPublishAfterApproval': v.autoPublish, 'security.staffMfaRequired': v.mfa })}
         >
-          <ProFormSelect name="mode" label="Mode de contact des nouvelles annonces" options={[{ value: 'wisal', label: 'Via l’équipe Wisal (lead dans le CRM)' }, { value: 'direct', label: 'Direct : téléphone de l’annonceur visible' }]} />
+          <ProFormSelect name="mode" allowClear={false} label="Mode de contact des nouvelles annonces" options={[{ value: 'wisal', label: 'Via l’équipe Wisal (lead dans le CRM)' }, { value: 'direct', label: 'Direct : téléphone de l’annonceur visible' }]} />
           <ProFormSwitch name="autoPublish" label="Publier automatiquement les annonces d’une structure validée" />
           <ProFormSwitch name="mfa" label="Double authentification obligatoire pour l’équipe (fortement recommandé)" />
         </SettingForm>

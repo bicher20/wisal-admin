@@ -222,9 +222,23 @@ export function listingChanges(spec: RubricSpec, before: object, after: object):
   const pin = (o: object) => ['lat', 'lng', 'placeId'].map((k) => at(o, [k]) ?? null);
   if (spec.location && !same(pin(before), pin(after))) {
     const [lat, lng, placeId] = pin(after);
-    Object.assign(out, lat === null || lng === null ? { lat: null, lng: null } : { lat, lng, locationConfirmed: at(after, ['locationConfirmed']) === true, ...(placeId ? { placeId } : {}) });
+    Object.assign(out, lat === null && lng === null ? { lat: null, lng: null } : { lat, lng, locationConfirmed: at(after, ['locationConfirmed']) === true, ...(placeId ? { placeId } : {}) });
   }
   return out;
+}
+
+/** Prix d'une annonce Immobilier : même règle qu'à la création, que l'API ne contrôle pas à la modification. */
+export function immoPriceProblem(v: { transaction?: unknown; price?: unknown; priceUnit?: unknown }): string | null {
+  if (!empty(v.price) && empty(v.priceUnit)) return 'Précisez l’unité du prix.';
+  if (v.transaction === 'sale' && !empty(v.priceUnit) && v.priceUnit !== 'total') return 'Une vente s’affiche en prix total.';
+  return null;
+}
+
+/** Ce qui empêche d'enregistrer la fiche complète, une fois la saisie posée sur la version relue ; null : rien. */
+export function listingProblem(spec: RubricSpec, after: object): string | null {
+  if (spec !== RUBRIC_SPECS.immo) return null;
+  if (empty(at(after, ['lat'])) !== empty(at(after, ['lng']))) return 'Latitude et longitude vont ensemble : complétez la position, ou videz les deux pour la retirer.';
+  return immoPriceProblem(after);
 }
 
 /** Champs vidés (`null` dans `sent`) que l'API a refusés : leurs noms, pour le dire au lieu d'un message technique. */

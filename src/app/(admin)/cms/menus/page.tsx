@@ -202,7 +202,7 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
       await putDraft((mine ?? current).items);
       return thenStep('Brouillon enregistré, mais menu non publié :', () => api(`/api/admin/cms/menus/${menu.key}/draft/publish`, { method: 'POST' }));
     },
-    { success: 'Menu publié : visible sur le site', invalidate: inv },
+    { once: true, success: 'Menu publié : visible sur le site', invalidate: inv },
   );
   const discard = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/draft`, { method: 'DELETE' })), { success: 'Brouillon abandonné', invalidate: inv });
   const submitPublish = () =>
@@ -236,7 +236,7 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
         <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
           <MenuPreview items={watched} nested={menu.nested} />
         </Card>
-        {kept.notice()}
+        {kept.notice({}, { items: (v) => <MenuPreview items={(v ?? []) as FormLink[]} nested={menu.nested} /> })}
         <Form form={form} layout="vertical" onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
           <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
           <Space style={{ marginTop: 16 }}>

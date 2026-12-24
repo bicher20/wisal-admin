@@ -216,7 +216,7 @@ function Publication({ p, onChange }: { p: ProDetail; onChange: () => void }) {
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/pros/${p.id}/status`, { body: v }), { success: (r) => `Statut : ${PRO_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/pros/${p.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${PRO_STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/pros/${p.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Fiche mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/pros/${p.id}/restore`, { body: {} }), { success: 'Fiche restaurée', onSuccess: onChange });
   const publicUrl = `${env.NEXT_PUBLIC_SITE_URL}/${p.rubrics[0]}/pro/${p.slug}`;

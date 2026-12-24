@@ -43,7 +43,7 @@ function StageForm({ initial, trigger }: { initial?: Stage; trigger: React.React
         return true;
       }}
     >
-      <ProFormText name="key" label="Identifiant" disabled={!!initial} rules={[{ required: true }, keyRule]} tooltip="Utilisé par l’API ; non modifiable ensuite." />
+      <ProFormText name="key" label="Identifiant" disabled={!!initial} rules={[{ required: true }, keyRule]} tooltip="Sert de référence interne ; non modifiable ensuite." />
       <ProFormText name="label" label="Libellé" rules={[{ required: true, min: 2, max: 60 }]} />
       <ProFormDigit name="position" label="Ordre d’affichage" min={0} max={1000} rules={[{ required: true }]} />
       <ProFormSelect name="kind" label="Type" disabled={!!initial} options={Object.entries(KIND).map(([value, label]) => ({ value, label }))} tooltip="Le type d’une étape existante ne change pas." />

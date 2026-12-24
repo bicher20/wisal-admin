@@ -95,10 +95,10 @@ function CourseFields({ current, knownTags = [] }: { current?: { id: string; nam
           <ProFormSelect name="format" label="Format" options={opts(m?.formats)} rules={[{ required: true }]} />
         </Col>
         <Col xs={24} md={8}>
-          <ProFormSelect name="level" label="Niveau" options={opts(m?.levels)} />
+          <ProFormSelect name="level" allowClear={false} label="Niveau" options={opts(m?.levels)} />
         </Col>
         <Col xs={24} md={8}>
-          <ProFormSelect name="language" label="Langue" options={opts(m?.languages)} />
+          <ProFormSelect name="language" allowClear={false} label="Langue" options={opts(m?.languages)} />
         </Col>
         <Col xs={24} md={8}>
           <ProFormDigit name="durationHours" label="Durée (heures)" min={1} max={500} fieldProps={{ precision: 0 }} />
@@ -245,7 +245,7 @@ function Publication({ c, onChange }: { c: CourseDetail; onChange: () => void })
   const trashConfirm = useTrashConfirm();
   const trashDays = useTrashDays();
   const [reason, setReason] = useState('');
-  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
+  const act = useAction((v: { action: string; reason?: string }) => api(`/api/admin/content/courses/${c.id}/status`, { body: v }), { once: true, success: (r) => `Statut : ${STATUS[(r as { status: string }).status]?.label ?? ''}`, onSuccess: onChange });
   const trash = useAction((r?: string) => api(`/api/admin/content/courses/${c.id}`, { method: 'DELETE', body: r ? { reason: r } : {} }), { success: 'Formation mise à la corbeille', onSuccess: onChange });
   const restore = useAction(() => api(`/api/admin/content/courses/${c.id}/restore`, { body: {} }), { success: 'Formation restaurée', onSuccess: onChange });
   if (c.trash)

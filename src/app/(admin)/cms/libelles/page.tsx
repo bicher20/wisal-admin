@@ -71,7 +71,7 @@ export default function ContentLabels() {
     queryFn: async () => (await api<{ items: Entry[] }>('/api/admin/dictionary/entries', { query: { group: group === 'all' ? undefined : group, q: q || undefined, modified: onlyModified ? '1' : undefined } })).items,
   });
   return (
-    <PageContainer title="Libellés et listes" content="Tous les textes courts du site et de l’API : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
+    <PageContainer title="Libellés et listes" content="Tous les textes courts du site et des messages : rubriques, statuts, villes, budgets, listes d’options, pages de recherche, états vides, messages d’erreur, documents PDF, paiement. Une modification est visible aussitôt.">
       <Card>
         <Space orientation="vertical" style={{ width: '100%' }} size="middle">
           <Space wrap>

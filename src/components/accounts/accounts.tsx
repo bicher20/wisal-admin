@@ -170,7 +170,7 @@ export function AccountEditor({ id, onChanged }: { id: string; onChanged: () => 
               </Space.Compact>
               <ProFormText name="email" label="Email (identifiant de connexion)" rules={[{ required: true, type: 'email' }]} tooltip="Changer l’adresse ferme les sessions ouvertes ; le client est prévenu dans son espace." />
               <ProFormText name="phone" label="Téléphone" rules={[{ required: true }]} />
-              <ProFormSelect name="accountType" label="Type de compte" options={typeOptions} />
+              <ProFormSelect name="accountType" allowClear={false} label="Type de compte" options={typeOptions} />
             </ProForm>
             </>
           ),
@@ -361,7 +361,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
             >
               <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 160 }]} />
               <ProFormText name="city" label="Ville" rules={[{ min: 2, max: 80 }]} />
-              <ProFormSelect name="type" label="Type" options={Object.entries(ORG_TYPES).map(([value, label]) => ({ value, label }))} tooltip="À changer seulement pour corriger une erreur de saisie : le type décide des rubriques accessibles." />
+              <ProFormSelect name="type" allowClear={false} label="Type" options={Object.entries(ORG_TYPES).map(([value, label]) => ({ value, label }))} tooltip="À changer seulement pour corriger une erreur de saisie : le type décide des rubriques accessibles." />
               <Typography.Paragraph type="secondary">
                 Vérification : <Tag color={VERIF[o.verificationStatus]?.color}>{VERIF[o.verificationStatus]?.label ?? o.verificationStatus}</Tag> (écran Vérifications).
               </Typography.Paragraph>
