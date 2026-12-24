@@ -170,3 +170,6 @@ export const RUBRIC_SEO_DEFAULTS: Record<string, { title: string; description: s
   lab: { title: 'Laboratoires de prothèse dentaire au Maroc', description: 'Laboratoires de prothèse dentaire vérifiés (fixe, amovible, orthodontie, CFAO). Envoyez vos bons de travail et suivez chaque étape en ligne.' },
   media: { title: 'Actualités et guides du dentaire au Maroc', description: 'Actualités, guides pratiques et conseils pour s’installer, gérer son cabinet, s’équiper et se former : la rédaction Wisal au service des dentistes au Maroc.' },
 };
+
+/** Motif d'un mouvement de crédits. */
+export const CREDIT_REASONS: Record<string, string> = { welcome: 'Bienvenue', referral_sponsor: 'Parrainage (parrain)', referral_referee: 'Parrainage (filleul)', purchase: 'Pack', admin_adjustment: 'Ajustement équipe', spend: 'CV consulté', refund: 'Pack remboursé' };

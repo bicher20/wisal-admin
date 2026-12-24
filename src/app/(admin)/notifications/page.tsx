@@ -57,7 +57,7 @@ function Feed() {
                 title={
                   <Space wrap>
                     <span style={{ fontWeight: n.read ? 500 : 700 }}>{n.title}</span>
-                    <Tag>{CATEGORY_LABELS[n.category]}</Tag>
+                    <Tag>{CATEGORY_LABELS[n.category] ?? n.category}</Tag>
                     <Tag color={OUTCOME[n.emailOutcome].color}>{OUTCOME[n.emailOutcome].label}</Tag>
                   </Space>
                 }
@@ -101,7 +101,7 @@ function CategoryCard({ s }: { s: CategorySetting }) {
     <Card
       data-testid={`card-${s.category}`}
       title={s.label}
-      extra={!s.enabled ? <Tag>Désactivée</Tag> : s.recipients.length === 0 ? <Tag color="warning">Aucun destinataire</Tag> : <Tag color="success">{s.recipients.length} destinataire{s.recipients.length > 1 ? 's' : ''}</Tag>}
+      extra={!s.enabled ? <Tag>Désactivée</Tag> : s.recipients.length === 0 ? (s.category === 'system_alert' ? <Tag>Super administrateurs</Tag> : <Tag color="warning">Aucun destinataire</Tag>) : <Tag color="success">{s.recipients.length} destinataire{s.recipients.length > 1 ? 's' : ''}</Tag>}
     >
       {kept.notice()}
       <Form form={form} name={name} layout="vertical" initialValues={categoryFields(s)} onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
@@ -146,7 +146,7 @@ function SettingsTab() {
         <Alert key={w.category} type={w.reason === 'no_recipients' ? 'warning' : 'info'} showIcon title={w.message} style={{ marginBottom: 8 }} />
       ))}
       <Typography.Paragraph type="secondary" style={{ marginTop: 8 }}>
-        Sans destinataire, aucun email n’est envoyé pour la catégorie, mais chaque évènement reste visible dans le centre de notifications.
+        Sans destinataire, aucun email n’est envoyé pour la catégorie{(q.data?.categories ?? []).some((c) => c.category === 'system_alert') ? ', sauf les alertes techniques, envoyées alors aux super administrateurs' : ''}. Chaque évènement reste visible dans le centre de notifications.
       </Typography.Paragraph>
       <Row gutter={[16, 16]}>
         {(q.data?.categories ?? []).map((s) => (
@@ -177,7 +177,7 @@ function DeliveriesTab() {
       pagination={{ pageSize: 50, showSizeChanger: false }}
       columns={[
         { title: 'Date', dataIndex: 'createdAt', valueType: 'dateRange', render: (_, d) => fmtDateTime(d.createdAt), width: 150 },
-        { title: 'Catégorie', dataIndex: 'category', valueType: 'select', valueEnum: Object.fromEntries(TEAM_CATEGORIES.map((c) => [c, { text: CATEGORY_LABELS[c] }])), render: (_, d) => (d.category ? CATEGORY_LABELS[d.category] : d.template) },
+        { title: 'Catégorie', dataIndex: 'category', valueType: 'select', valueEnum: Object.fromEntries(TEAM_CATEGORIES.map((c) => [c, { text: CATEGORY_LABELS[c] }])), render: (_, d) => (d.category ? (CATEGORY_LABELS[d.category] ?? d.category) : d.template) },
         { title: 'Objet', dataIndex: 'subject', search: false, ellipsis: true, render: (_, d) => <>{d.isTest && <Tag>Test</Tag>}{d.subject}</> },
         { title: 'Destinataires', dataIndex: 'recipients', search: false, render: (_, d) => d.recipients.join(', ') },
         { title: 'Statut', dataIndex: 'status', valueType: 'select', valueEnum: Object.fromEntries(Object.entries(DELIVERY).map(([k, v]) => [k, { text: v.label }])), render: (_, d) => <Tag color={DELIVERY[d.status].color}>{DELIVERY[d.status].label}</Tag> },
