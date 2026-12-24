@@ -190,7 +190,7 @@ function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               columns={[
                 { title: 'Professionnel', render: (_, f) => <Space>{f.proName}{f.verified && <Tag color="success">Vérifié</Tag>}</Space> },
                 { title: 'Suivi', render: (_, f) => FORWARD_STATUS[f.forwardStatus] ?? f.forwardStatus },
-                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag color="processing">En attente</Tag>) }] : []),
+                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag>Pas d’accord en cours</Tag>) }] : []),
                 { title: 'Devis', render: (_, f) => (f.quoteId ? `${fmtMad(f.amountMad)}${f.delayWeeks ? ` · ${f.delayWeeks} sem.` : ''}` : '—') },
               ]}
             />
