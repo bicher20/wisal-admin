@@ -27,7 +27,3 @@ export function QueryState({ isPending, error, children, rows = 6 }: { isPending
     </>
   );
 }
-
-export function isForbidden(e: unknown) {
-  return e instanceof ApiError && e.status === 403;
-}
