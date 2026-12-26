@@ -12,6 +12,7 @@ import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api, ApiError } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
 import { same } from '@/lib/fields';
+import { DEFAULT_MENUS } from '@/lib/default-menus';
 import { env } from '@/lib/env';
 import { fmtDateTime } from '@/lib/format';
 import { thenStep, useAction } from '@/lib/hooks';
@@ -27,10 +28,10 @@ type Link = { rubric?: string; label?: string; href?: string; title?: string; de
 type MenuKey = 'header' | 'header_more' | 'header_actions' | 'footer';
 type FormLink = Link & { kind: 'rubric' | 'link' };
 
-const MENUS: { key: MenuKey; label: string; help: string; nested?: boolean; withDescription?: boolean }[] = [
-  { key: 'header', label: 'Menu principal', help: 'Rubriques affichées dans la barre du haut sur ordinateur (et en premier dans le menu mobile).', withDescription: true },
-  { key: 'header_more', label: 'Menu « Plus »', help: 'Liste ouverte par le bouton « Plus » sur ordinateur (à la suite dans le menu mobile). Laisser vide pour masquer le bouton.', withDescription: true },
-  { key: 'header_actions', label: 'Boutons de l’en-tête', help: 'Le dernier lien est le bouton principal (fond bleu) ; les autres sont des liens discrets.' },
+const MENUS: { key: MenuKey; label: string; help: string; nested?: boolean; withDescription?: boolean; /** Un élément peut ranger des liens sous lui : il devient un besoin du panneau « Par besoin ». */ needs?: boolean }[] = [
+  { key: 'header', label: 'Menu principal', help: 'Un élément simple est un lien de la barre du haut. Un élément qui contient des liens est un besoin (« M’installer », « Financer »…) : il est rangé dans le panneau « Par besoin ». Sur téléphone, tout figure en premier dans le menu.', withDescription: true, needs: true },
+  { key: 'header_more', label: 'Toutes les rubriques', help: 'Liste ouverte par le bouton « Toutes les rubriques » sur ordinateur, ou « Plus » si le menu principal n’a aucun besoin (à la suite dans le menu mobile). Laisser vide pour masquer le bouton.', withDescription: true },
+  { key: 'header_actions', label: 'Boutons de l’en-tête', help: 'Le dernier lien est le bouton encadré (« Publier une annonce ») ; les autres sont des liens discrets.' },
   { key: 'footer', label: 'Pied de page', help: 'Chaque élément est une colonne : son titre, puis ses liens.', nested: true },
 ];
 const RUBRIC_OPTIONS = Object.entries(RUBRICS).filter(([k]) => k !== 'account').map(([value, label]) => ({ value, label }));
@@ -45,12 +46,13 @@ function fromForm(items: FormLink[] = [], nested = false): Link[] {
     if (i.label?.trim()) out.label = i.label.trim();
     if (i.title?.trim()) out.title = i.title.trim();
     if (i.description?.trim()) out.description = i.description.trim();
-    if (nested) out.children = fromForm(i.children as FormLink[], false);
+    // Liens rangés sous un élément : toujours gardés, même par un menu dont l'éditeur ne les montre pas
+    if (nested || i.children?.length) out.children = fromForm(i.children as FormLink[], false);
     return out;
   });
 }
 
-function LinkFields({ f, base, withDescription, isColumn }: { f: FormListFieldData; base: (string | number)[]; withDescription?: boolean; isColumn?: boolean }) {
+function LinkFields({ f, base, withDescription, isColumn, holder }: { /** Contient des liens : son propre lien est facultatif. */ holder?: boolean; f: FormListFieldData; base: (string | number)[]; withDescription?: boolean; isColumn?: boolean }) {
   const form = Form.useFormInstance();
   const kind = Form.useWatch([...base, f.name, 'kind'], form) as FormLink['kind'] | undefined;
   if (isColumn)
@@ -87,7 +89,7 @@ function LinkFields({ f, base, withDescription, isColumn }: { f: FormListFieldDa
             </Form.Item>
           </Col>
           <Col md={9} span={24}>
-            <Form.Item name={[f.name, 'href']} label="Lien" rules={[{ required: true, message: 'Lien obligatoire.' }, hrefRule]}>
+            <Form.Item name={[f.name, 'href']} label="Lien" extra={holder ? 'Facultatif : ses liens suffisent.' : undefined} rules={[...(holder ? [] : [{ required: true, message: 'Lien obligatoire.' }]), hrefRule]}>
               <Input placeholder="/media/guides" />
             </Form.Item>
           </Col>
@@ -95,7 +97,7 @@ function LinkFields({ f, base, withDescription, isColumn }: { f: FormListFieldDa
       )}
       {withDescription && (
         <Col span={24}>
-          <Form.Item name={[f.name, 'description']} label="Description (menu « Plus » et mobile)" extra={kind === 'rubric' ? 'Vide : description de la rubrique.' : undefined}>
+          <Form.Item name={[f.name, 'description']} label="Description (liste des rubriques et mobile)" extra={kind === 'rubric' ? 'Vide : description de la rubrique.' : undefined}>
             <Input maxLength={120} />
           </Form.Item>
         </Col>
@@ -104,7 +106,13 @@ function LinkFields({ f, base, withDescription, isColumn }: { f: FormListFieldDa
   );
 }
 
-function LinkList({ name, base, max, withDescription, nested }: { name: (string | number)[]; base: (string | number)[]; max: number; withDescription?: boolean; nested?: boolean }) {
+/** Élément du menu principal : besoin dès qu'il contient un lien. */
+function NeedFields({ f, base, withDescription }: { f: FormListFieldData; base: (string | number)[]; withDescription?: boolean }) {
+  const children = Form.useWatch([...base, f.name, 'children'], Form.useFormInstance()) as FormLink[] | undefined;
+  return <LinkFields f={f} base={base} withDescription={withDescription} holder={!!children?.length} />;
+}
+
+function LinkList({ name, base, max, withDescription, nested, needs }: { needs?: boolean; name: (string | number)[]; base: (string | number)[]; max: number; withDescription?: boolean; nested?: boolean }) {
   return (
     <Form.List name={name}>
       {(fields, { add, remove, move }) => (
@@ -121,14 +129,20 @@ function LinkList({ name, base, max, withDescription, nested }: { name: (string 
                 </Space>
               }
             >
-              <LinkFields f={f} base={[...base]} withDescription={withDescription} isColumn={nested} />
-              {nested && (
+              {needs ? <NeedFields f={f} base={base} withDescription={withDescription} /> : <LinkFields f={f} base={[...base]} withDescription={withDescription} isColumn={nested} />}
+              {(nested || needs) && (
                 <div style={{ paddingLeft: 16, borderLeft: '2px solid #e2e8f0' }}>
+                  {needs && <Typography.Paragraph type="secondary">Liens rangés dessous (« Par besoin »)</Typography.Paragraph>}
                   <LinkList name={[f.name, 'children']} base={[...base, f.name, 'children']} max={12} />
                 </div>
               )}
             </Card>
           ))}
+          {needs && fields.length < max && (
+            <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add({ kind: 'link', label: '', children: [{ kind: 'rubric' }] })}>
+              Ajouter un besoin
+            </Button>
+          )}
           {fields.length < max && (
             <Button type="dashed" block icon={<PlusOutlined />} onClick={() => add(nested ? { kind: 'link', label: '', children: [] } : { kind: 'rubric' })}>
               {nested ? 'Ajouter une colonne' : 'Ajouter un lien'}
@@ -141,7 +155,9 @@ function LinkList({ name, base, max, withDescription, nested }: { name: (string 
 }
 
 /** Aperçu sobre du menu tel que le site l'affichera (noms de rubriques résolus). */
-function MenuPreview({ items, nested }: { items: FormLink[]; nested?: boolean }) {
+function MenuPreview({ items: all, nested, needs }: { items: FormLink[]; nested?: boolean; needs?: boolean }) {
+  const items = needs ? all.filter((l) => !l?.children?.length) : all;
+  const groups = needs ? all.filter((l) => l?.children?.length) : [];
   const name = (l: FormLink) => l.label || (l.rubric ? RUBRICS[l.rubric] : '') || '—';
   if (nested)
     return (
@@ -155,13 +171,23 @@ function MenuPreview({ items, nested }: { items: FormLink[]; nested?: boolean })
       </Row>
     );
   return (
-    <Space wrap>
-      {items.map((l, i) => (
-        <Tag key={i} color={i === items.length - 1 ? undefined : undefined}>
-          {name(l)}
-        </Tag>
-      ))}
-    </Space>
+    <>
+      <Space wrap>
+        {items.map((l, i) => (
+          <Tag key={i}>{name(l)}</Tag>
+        ))}
+      </Space>
+      {groups.length > 0 && (
+        <div style={{ marginTop: 12 }} data-testid="par-besoin">
+          <Typography.Text type="secondary">Par besoin</Typography.Text>
+          {groups.map((g, i) => (
+            <div key={i}>
+              <Typography.Text strong>{name(g)}</Typography.Text> : {(g.children as FormLink[]).map((l) => name(l ?? { kind: 'link' })).join(', ')}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -209,17 +235,17 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
   const submitPublish = () =>
     form
       .validateFields()
-      .then((v) => kept.save(publish.mutateAsync({ onto: kept.edit(), seen: v.items })))
+      .then(() => kept.save(publish.mutateAsync({ onto: kept.edit(), seen: form.getFieldsValue(true).items })))
       .catch(() => undefined);
   // admin-10 : retour au menu d'origine du site (DELETE /api/admin/cms/menus/:clé) ; l'historique reste restaurable
   const reset = useAction(() => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}`, { method: 'DELETE' })), { success: 'Menu d’origine rétabli sur le site', invalidate: inv });
   const restore = useAction((v: number) => kept.replacing(() => api(`/api/admin/cms/menus/${menu.key}/versions/${v}/restore`, { method: 'POST' })), { success: 'Version rétablie', invalidate: inv, onSuccess: () => setHistory(false) });
-  const watched = (Form.useWatch('items', form) ?? []) as FormLink[];
+  const watched = (Form.useWatch('items', { form, preserve: true }) ?? []) as FormLink[];
   return (
     <QueryState isPending={q.isPending} error={q.error}>
       <Space orientation="vertical" style={{ width: '100%' }} size="middle">
         <Alert type="info" showIcon title={menu.help} />
-        {q.data && !q.data.exists && <Alert type="warning" showIcon title="Ce menu n’a jamais été publié : le site affiche son menu d’origine." />}
+        {q.data && !q.data.exists && <Alert type="warning" showIcon title="Ce menu n’a jamais été publié : le site affiche son menu d’origine." description="Publier le remplace en entier. Pour n’en changer qu’une partie, partez de lui." action={<Button size="small" onClick={() => form.setFieldsValue({ items: toForm(DEFAULT_MENUS[menu.key]) })}>Partir du menu d’origine</Button>} />}
         {q.data?.draft && (
           <Alert
             type="warning"
@@ -235,11 +261,11 @@ function MenuEditor({ menu }: { menu: (typeof MENUS)[number] }) {
           />
         )}
         <Card size="small" title="Aperçu" extra={<Button size="small" href={env.NEXT_PUBLIC_SITE_URL} target="_blank">Voir sur le site</Button>}>
-          <MenuPreview items={watched} nested={menu.nested} />
+          <MenuPreview items={watched} nested={menu.nested} needs={menu.needs} />
         </Card>
-        {kept.notice({}, { items: (v) => <MenuPreview items={(v ?? []) as FormLink[]} nested={menu.nested} /> })}
+        {kept.notice({}, { items: (v) => <MenuPreview items={(v ?? []) as FormLink[]} nested={menu.nested} needs={menu.needs} /> })}
         <Form form={form} layout="vertical" onFinish={() => void kept.save(save.mutateAsync(kept.edit()))}>
-          <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} />
+          <LinkList name={['items']} base={['items']} max={12} withDescription={menu.withDescription} nested={menu.nested} needs={menu.needs} />
           <Space style={{ marginTop: 16 }}>
             <Button htmlType="submit" loading={save.isPending}>
               Enregistrer le brouillon

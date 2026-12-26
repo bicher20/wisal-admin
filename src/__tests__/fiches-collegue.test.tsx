@@ -274,6 +274,30 @@ describe('menus du site : le brouillon d’un collègue n’est pas remplacé', 
     await waitFor(() => expect(champ('items_0_label').value).toBe('Lien du collègue'), { timeout: 20_000 });
   });
 
+  const besoins = () => [{ label: 'Mon projet', href: '/projet' }, { label: 'Financer', children: [{ rubric: 'finance' }, { label: 'Déposer un dossier', href: '/finance/demande', title: 'Dossier' }] }];
+  it('« Par besoin » : sous-liens montrés, modifiés et gardés à la publication', async () => {
+    etat.donnees = { [MENU]: { ...menu(null), items: besoins() } };
+    afficher(await page(import('@/app/(admin)/cms/menus/page')));
+    await pret('items_1_children_1_label');
+    await waitFor(() => expect(screen.getByTestId('par-besoin').textContent).toContain('Financer : Financement, Déposer un dossier'), { timeout: 20_000 });
+    saisir('items_1_children_1_label', 'Mon dossier');
+    await publier();
+    await waitFor(() => expect(envois()[0]).toEqual(['PUT', `${MENU}/draft`, { items: [besoins()[0], { label: 'Financer', children: [{ rubric: 'finance' }, { label: 'Mon dossier', href: '/finance/demande', title: 'Dossier' }] }] }]), { timeout: 20_000 });
+  });
+  it('publier sans rien changer un menu à besoins : rien n’est perdu', async () => {
+    etat.donnees = { [MENU]: { ...menu(null), items: besoins() } };
+    afficher(await page(import('@/app/(admin)/cms/menus/page')));
+    await pret('items_1_children_1_label');
+    await publier();
+    await waitFor(() => expect(envois()[0]).toEqual(['PUT', `${MENU}/draft`, { items: besoins() }]), { timeout: 20_000 });
+  });
+  it('menu jamais publié : on part du menu d’origine, besoins compris', async () => {
+    etat.donnees = { [MENU]: { ...menu(null), items: [], exists: false } };
+    afficher(await page(import('@/app/(admin)/cms/menus/page')));
+    await cliquer('Partir du menu d’origine');
+    expect((await screen.findByTestId('par-besoin', {}, { timeout: 20_000 })).textContent).toContain('Aménager : Aménagement, Travaux');
+  });
+
   it('« Publier » ma version : brouillon puis publication', async () => {
     await ouvrirMenu();
     saisir('items_0_label', 'Mon lien');
