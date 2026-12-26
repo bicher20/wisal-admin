@@ -176,6 +176,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const logoutAll = useLogoutAll();
   const { modal } = App.useApp();
   const [devices, setDevices] = useState(false);
+  // Largeur du menu connue dès le premier affichage : ProLayout l'ouvrirait replié puis le déplierait, en poussant toute la page
+  const [narrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 991px)').matches);
   const everywhere = () =>
     modal.confirm({
       title: 'Déconnecter tous les appareils ?',
@@ -220,6 +222,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       // Le logo seul, comme l'original (menu, ou en-tête du téléphone : sans `sider`) mais sans le h1 vide qu'il y ajoute : le h1 est le titre de l'écran
       menuHeaderRender={(logo, _, sider) => (sider ? !sider.isMobile && <a>{logo}</a> : logo)}
       layout="side"
+      defaultCollapsed={narrow}
       fixSiderbar
       route={menu}
       location={{ pathname }}

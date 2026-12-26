@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, Col, List, Row, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { FirstResponseCard } from '@/components/crm/first-response';
-import { NotificationWarnings } from '@/components/notification-warnings';
+import { NotificationWarnings, useWarningsPending } from '@/components/notification-warnings';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { fmtNumber } from '@/lib/format';
@@ -20,6 +20,8 @@ export default function Dashboard() {
   const perms = permissionsOf(me);
   const overview = useQuery({ queryKey: ['overview'], refetchInterval: 60_000, queryFn: () => api<Overview>('/api/admin/overview') });
   const stats = useQuery({ queryKey: ['crm-stats'], retry: false, queryFn: () => api<LeadStats>('/api/admin/crm/stats') });
+  const warningsPending = useWarningsPending();
+  const loading = overview.isPending || warningsPending;
   const o = overview.data;
   const review = o
     ? [
@@ -33,8 +35,8 @@ export default function Dashboard() {
     : [];
   return (
     <PageContainer title="Tableau de bord">
-      <NotificationWarnings />
-      <QueryState isPending={overview.isPending} error={overview.error}>
+      {!loading && <NotificationWarnings />}
+      <QueryState isPending={loading} error={overview.error}>
         {o && (
           <>
             {o.leads.overdue > 0 && (
