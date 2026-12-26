@@ -214,6 +214,12 @@ h1.page-title {
   font-weight: inherit;
   line-height: inherit;
 }
+/* Téléphone : le sous-titre passe sous le titre au lieu de le couper (« E-m… ») */
+@media (max-width: 575px) {
+  .ant-page-header-heading-left {
+    flex-wrap: wrap;
+  }
+}
 /* Liste vide (« Aucune demande ») : Ant Design l'écrit dans la couleur d'un champ désactivé, 1,6:1 */
 .ant-list .ant-list-empty-text {
   color: var(--wisal-muted);
