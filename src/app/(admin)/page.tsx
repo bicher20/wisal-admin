@@ -5,7 +5,7 @@ import { PageContainer } from '@/components/page-container';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, Col, List, Row, Tag, Typography } from 'antd';
 import Link from 'next/link';
-import { FirstResponseCard } from '@/components/crm/first-response';
+import { FirstResponseCard, fmtBusinessMinutes, PartnerResponsesCard } from '@/components/crm/first-response';
 import { NotificationWarnings, useWarningsPending } from '@/components/notification-warnings';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -88,18 +88,21 @@ export default function Dashboard() {
                     <>
                       <Row gutter={16}>
                         <Col span={8}>
-                          <Typography.Text type="secondary">Rappel dans le délai</Typography.Text>
+                          <Typography.Text type="secondary">Première réponse dans le délai</Typography.Text>
                           <div style={{ fontSize: 26, fontWeight: 700 }}>{stats.data.slaRate === null ? '—' : `${stats.data.slaRate} %`}</div>
                         </Col>
                         <Col span={8}>
-                          <Typography.Text type="secondary">Premier contact moyen</Typography.Text>
-                          <div style={{ fontSize: 26, fontWeight: 700 }}>{stats.data.avgFirstContactMinutes === null ? '—' : `${stats.data.avgFirstContactMinutes} min`}</div>
+                          <Typography.Text type="secondary">Première réponse en moyenne</Typography.Text>
+                          <div style={{ fontSize: 26, fontWeight: 700 }}>{stats.data.avgFirstContactMinutes === null ? '—' : fmtBusinessMinutes(stats.data.avgFirstContactMinutes)}</div>
                         </Col>
                         <Col span={8}>
                           <Typography.Text type="secondary">Conversion</Typography.Text>
                           <div style={{ fontSize: 26, fontWeight: 700 }}>{stats.data.conversionRate === null ? '—' : `${stats.data.conversionRate} %`}</div>
                         </Col>
                       </Row>
+                      <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '12px 0 0' }}>
+                        Demandes créées sur 30 jours, hors exemples. Première réponse : premier appel, e-mail ou WhatsApp noté par l’équipe, en heures ouvrées. Conversion : demandes gagnées parmi celles qui sont closes, hors motifs exclus dans Configuration.
+                      </Typography.Paragraph>
                       <Row gutter={16} style={{ marginTop: 16 }}>
                         <Col xs={24} md={12}>
                           <Typography.Title level={5}>Par rubrique</Typography.Title>
@@ -120,6 +123,11 @@ export default function Dashboard() {
               {stats.data && (
                 <Col xs={24}>
                   <FirstResponseCard />
+                </Col>
+              )}
+              {stats.data?.partnerResponses && (
+                <Col xs={24}>
+                  <PartnerResponsesCard data={stats.data.partnerResponses} />
                 </Col>
               )}
             </Row>

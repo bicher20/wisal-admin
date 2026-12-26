@@ -126,3 +126,30 @@ export function FirstResponseCard() {
     </Card>
   );
 }
+
+/** Qui répond, sur 30 jours : les professionnels répondent dans Wisal, les partenaires hors de Wisal. */
+export function PartnerResponsesCard({ data: d }: { data: NonNullable<LeadStats['partnerResponses']> }) {
+  const rate = (r: number | null) => (r === null ? '—' : `${r} %`);
+  const block = (title: string, value: number | null, detail: string, note: string) => (
+    <Col xs={24} md={12}>
+      <Typography.Text type="secondary">{title}</Typography.Text>
+      <div style={{ fontSize: 26, fontWeight: 700 }}>{rate(value)}</div>
+      <div>{detail}</div>
+      <Typography.Text type="secondary" style={{ fontSize: 12 }}>{note}</Typography.Text>
+    </Col>
+  );
+  return (
+    <Card title="Réponses des professionnels et des partenaires" data-testid="partner-responses">
+      <Row gutter={[16, 16]}>
+        {block(
+          'Professionnels (aménagement, travaux)',
+          d.professionals.rate,
+          `${fmtNumber(d.professionals.sent)} transmissions · ${fmtNumber(d.professionals.viewed)} lues · ${fmtNumber(d.professionals.responded)} réponses${d.professionals.medianHours === null ? '' : ` · la moitié en ${d.professionals.medianHours} h ou moins`}`,
+          'Transmissions des 30 derniers jours suivies d’un devis ou d’un refus.',
+        )}
+        {block('Autres partenaires', d.partners.rate, `${fmtNumber(d.partners.sent)} envois notés · ${fmtNumber(d.partners.responded)} avec une suite`, 'Le partenaire ne répond pas dans Wisal : c’est l’avancement noté par l’équipe (devis, ou demande gagnée).')}
+      </Row>
+      <Typography.Paragraph type="secondary" style={{ fontSize: 12, margin: '12px 0 0' }}>« — » : moins de {d.minSample} envois, pas de taux affiché.</Typography.Paragraph>
+    </Card>
+  );
+}

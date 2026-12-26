@@ -3,13 +3,14 @@
 import { InfoCircleOutlined } from '@ant-design/icons';
 import { StatisticCard } from '@ant-design/pro-components';
 import { Alert, Card, Col, Descriptions, Empty, Row as GridRow, Skeleton, Steps, Table, Tooltip, Typography } from 'antd';
+import { NOT_YET } from '@/components/crm/consents';
 import { QueryState } from '@/components/query-state';
 import { BRAND } from '@/lib/brand';
 import { env } from '@/lib/env';
 import { fmtDateTime, fmtNumber } from '@/lib/format';
-import { RUBRICS } from '@/lib/labels';
+import { CABINET_KINDS, CABINET_STEPS, RUBRICS } from '@/lib/labels';
 import type { ContentRes, EventsRes, FunnelsRes, NotConnected, Overview, Range, SearchConsoleRes, SearchRes, VitalKey, VitalsRes } from './api';
-import { useStats } from './api';
+import { useStats, useStatus } from './api';
 import { BarList, Delta, duration, FunnelBars, LineChart, NoteTag, pct, Pill, useSeries } from './charts';
 
 /** Texte secondaire lisible (contraste ≥ 4,5:1 sur blanc, contrôle axe-core) : le gris par défaut d'antd est trop clair. */
@@ -176,7 +177,7 @@ export function FunnelsTab({ range }: { range: Range }) {
         <>
           {!d.audience.connected && <Alert style={{ marginBottom: 16 }} type="info" showIcon title="Vues et contacts indisponibles" description="La mesure d’audience n’est pas connectée : seuls les leads et conversions (base Wisal) sont affichés." />}
           <Typography.Paragraph style={{ color: BRAND.muted }}>
-            Fiches vues et contacts (appel, WhatsApp, e-mail, formulaire) : mesure d’audience. Leads et conversions : base Wisal (CRM ; conversion = lead gagné, et commande pour les Fournitures). Le pourcentage compare chaque étape à la précédente.
+            Fiches vues et contacts : mesure d’audience. Un visiteur qui refuse la mesure n’y figure pas, mais sa demande est comptée : les taux par rapport aux vues sont donc surestimés. Même visiteur, même page, même moyen de contact : compté une fois par demi-heure. Leads : demandes créées dans la période, hors exemples. Conversions : parmi ces demandes, celles gagnées à ce jour ; pour une commande de fournitures, commande non annulée. Dans Emploi et Laboratoires, une candidature ou un bon de travail compte comme contact sans créer de lead.
           </Typography.Paragraph>
           {active.length === 0 ? (
             <Empty description="Aucune activité sur la période" />
@@ -208,6 +209,51 @@ export function FunnelsTab({ range }: { range: Range }) {
               { title: 'Leads → conversions', dataIndex: 'tauxConversion', align: 'right', render: (v: number | null) => pct(v) },
             ]}
           />
+        </>
+      )}
+    </QueryState>
+  );
+}
+
+// ------------------------------------------------------------------ Projet de cabinet
+
+/** Projets créés par les praticiens et étapes où ils avancent : base Wisal, aucun montant, aucun nom. */
+export function ProjectsTab({ range }: { range: Range }) {
+  const q = useStats<FunnelsRes>('funnels', range);
+  const p = q.data?.projets;
+  const steps = (rows: { etape: string; nombre: number }[]) => rows.map((r) => ({ name: r.etape, value: r.nombre }));
+  const stepName = (k: string) => CABINET_STEPS[k] ?? k;
+  return (
+    <QueryState isPending={q.isPending} error={q.error}>
+      {q.data && !p && <Alert type="info" showIcon title="Projets de cabinet" description={NOT_YET} />}
+      {p && (
+        <>
+          <GridRow gutter={[12, 12]} style={{ marginBottom: 16 }}>
+            <Col xs={24} md={12}>
+              <StatisticCard style={{ height: '100%' }} statistic={{ title: <Muted>Projets créés sur la période</Muted>, value: fmtNumber(p.crees), description: <Muted>{p.parType.map((t) => `${CABINET_KINDS[t.type] ?? t.type} : ${fmtNumber(t.nombre)}`).join(' · ') || 'Aucun'}</Muted> }} />
+            </Col>
+            <Col xs={24} md={12}>
+              <StatisticCard style={{ height: '100%' }} statistic={{ title: <Muted>Projets sans activité aujourd’hui</Muted>, value: fmtNumber(p.abandon.projets), description: <Muted>Projets actifs, rien depuis plus de {p.abandon.jours} jours. Ne dépend pas de la période.</Muted> }} />
+            </Col>
+          </GridRow>
+          <GridRow gutter={[16, 16]}>
+            <Col xs={24} lg={12}>
+              <Card title="Étapes commencées sur la période">
+                <Typography.Paragraph style={{ color: BRAND.muted, fontSize: 13 }}>
+                  Une étape commence une seule fois par projet : première demande rattachée, premier élément gardé, ou étape marquée réglée. Une démarche antérieure au projet compte au jour de sa création.
+                </Typography.Paragraph>
+                <BarList rows={steps(p.etapesCommencees)} label="Étape" valueLabel="Projets" render={stepName} />
+              </Card>
+            </Col>
+            <Col xs={24} lg={12}>
+              <Card title="Où les projets s’arrêtent">
+                <Typography.Paragraph style={{ color: BRAND.muted, fontSize: 13 }}>
+                  Étapes commencées mais ni réglées ni écartées, dans les projets sans activité aujourd’hui. Un projet arrêté sur deux étapes compte dans les deux.
+                </Typography.Paragraph>
+                <BarList rows={steps(p.abandon.etapes)} label="Étape" valueLabel="Projets" render={stepName} />
+              </Card>
+            </Col>
+          </GridRow>
         </>
       )}
     </QueryState>
@@ -255,31 +301,39 @@ export function ContentTab({ range }: { range: Range }) {
 export function EventsTab({ range }: { range: Range }) {
   const q = useStats<EventsRes>('events', range);
   const d = q.data;
+  // Définition de chaque évènement : celle du plan de marquage de l'API, seule source
+  const catalog = useStatus().data?.catalog;
   return (
     <QueryState isPending={q.isPending} error={q.error}>
       {d && !d.connected && <NotConnectedState state={d} />}
       {d?.connected && (
-        <Table
-          size="small"
-          rowKey="key"
-          pagination={false}
-          scroll={{ x: 560 }}
-          dataSource={d.items}
-          columns={[
-            {
-              title: 'Événement',
-              dataIndex: 'label',
-              render: (l: string, r) => (
-                <span>
-                  {l} <Typography.Text style={{ color: BRAND.muted, fontSize: 12 }}>({r.key})</Typography.Text> {r.disabled && <Pill>coupé</Pill>}
-                </span>
-              ),
-            },
-            { title: 'Source', dataIndex: 'source', render: (s: string) => (s === 'server' ? <Pill tone="info">API (fiable)</Pill> : s === 'client' ? <Pill>Site</Pill> : <Pill tone="alerte">hors plan</Pill>), filters: [{ text: 'Site', value: 'client' }, { text: 'API', value: 'server' }], onFilter: (v, r) => r.source === v },
-            { title: 'Nombre', dataIndex: 'count', align: 'right', render: fmtNumber, sorter: (a, b) => a.count - b.count, defaultSortOrder: 'descend' },
-            { title: 'Évolution', key: 'delta', align: 'right', render: (_: unknown, r) => <Delta value={r.count} previous={r.previous} /> },
-          ]}
-        />
+        <>
+          <Typography.Paragraph style={{ color: BRAND.muted }}>
+            Chaque ligne compte des gestes, pas des personnes. Une même demande peut produire plusieurs évènements (contact, devis demandé, demande envoyée) : ne les additionnez pas.
+          </Typography.Paragraph>
+          <Table
+            size="small"
+            rowKey="key"
+            pagination={false}
+            scroll={{ x: 560 }}
+            dataSource={d.items}
+            columns={[
+              {
+                title: 'Événement',
+                dataIndex: 'label',
+                render: (l: string, r) => (
+                  <span>
+                    {l} <Typography.Text style={{ color: BRAND.muted, fontSize: 12 }}>({r.key})</Typography.Text> {r.disabled && <Pill>coupé</Pill>}
+                    <span style={{ display: 'block', color: BRAND.muted, fontSize: 12 }}>{catalog?.find((c) => c.key === r.key)?.description}</span>
+                  </span>
+                ),
+              },
+              { title: 'Source', dataIndex: 'source', render: (s: string) => (s === 'server' ? <Pill tone="info">API (fiable)</Pill> : s === 'client' ? <Pill>Site</Pill> : <Pill tone="alerte">hors plan</Pill>), filters: [{ text: 'Site', value: 'client' }, { text: 'API', value: 'server' }], onFilter: (v, r) => r.source === v },
+              { title: 'Nombre', dataIndex: 'count', align: 'right', render: fmtNumber, sorter: (a, b) => a.count - b.count, defaultSortOrder: 'descend' },
+              { title: 'Évolution', key: 'delta', align: 'right', render: (_: unknown, r) => <Delta value={r.count} previous={r.previous} /> },
+            ]}
+          />
+        </>
       )}
     </QueryState>
   );
@@ -306,6 +360,9 @@ export function SearchTab({ range }: { range: Range }) {
               <StatisticCard statistic={{ title: <Muted>{'Part sans résultat'}</Muted>, value: pct(d.tauxSansResultat) }} />
             </Col>
           </GridRow>
+          <Typography.Paragraph style={{ color: BRAND.muted }}>
+            Une recherche est comptée à chaque changement de filtre : ce sont des essais, pas des visiteurs.{d.seuilTermes ? ` Un terme cherché moins de ${d.seuilTermes} fois compte dans les totaux mais n’est pas affiché : il peut contenir un nom.` : ''}
+          </Typography.Paragraph>
           <GridRow gutter={[16, 16]}>
             <Col xs={24} lg={12}>
               <Card title="Recherches sans résultat" extra={<Pill tone="alerte">opportunités</Pill>}>

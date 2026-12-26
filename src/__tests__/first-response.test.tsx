@@ -19,7 +19,7 @@ vi.mock('@/lib/api', async (orig) => {
     }),
   };
 });
-const { FirstResponseCard, FirstResponseTag, fmtBusinessMinutes } = await import('@/components/crm/first-response');
+const { PartnerResponsesCard, FirstResponseCard, FirstResponseTag, fmtBusinessMinutes } = await import('@/components/crm/first-response');
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
@@ -81,5 +81,12 @@ describe('Délai de première réponse', () => {
     expect(screen.getByText('77 %')).toBeTruthy();
     expect(screen.getByText('1 h 05')).toBeTruthy();
     expect(screen.getByText(/moins de 10 demandes, pas de chiffre affiché/)).toBeTruthy();
+  });
+
+  it('réponses des professionnels et partenaires : aucun taux sous le minimum', () => {
+    render(<PartnerResponsesCard data={{ minSample: 10, professionals: { sent: 24, viewed: 20, responded: 15, rate: 63, medianHours: 30 }, partners: { sent: 6, responded: 2, rate: null } }} />);
+    const t = screen.getByTestId('partner-responses').textContent!;
+    expect(t).toMatch(/63 %.*24 transmissions · 20 lues · 15 réponses/);
+    expect(t).toMatch(/Autres partenaires—6 envois notés/);
   });
 });
