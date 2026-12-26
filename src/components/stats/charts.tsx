@@ -4,7 +4,7 @@ import { CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@
 import { Empty, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '@/lib/brand';
-import { auMaroc, dayjs, fmtNumber } from '@/lib/format';
+import { auMaroc, fmtNumber } from '@/lib/format';
 import type { Note, Row } from './api';
 
 /**
