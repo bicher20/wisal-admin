@@ -104,6 +104,11 @@ h4,
     max-width: 240px;
     min-width: 160px;
   }
+  /* Une ligne de filtres passe à la ligne : aucun de ses éléments n'est plus large que l'écran */
+  .ant-space-item,
+  .ant-input-search {
+    max-width: 100%;
+  }
   .ant-segmented {
     max-width: 100%;
     overflow-x: auto;

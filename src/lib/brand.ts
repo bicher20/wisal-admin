@@ -11,6 +11,7 @@ export const BRAND = {
   accentSoft: '#e6f6f5',
   ink: '#1f2a37',
   muted: '#4b5563',
+  hint: '#667085', // exemples dans les champs, fil d'Ariane (4,6:1 sur le fond des champs)
   page: '#ffffff', // fond de page
   alt: '#f6f8fb', // zones alternées, en-têtes de tableau
   field: '#f5f7fa', // fond des champs

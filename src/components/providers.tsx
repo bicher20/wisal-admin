@@ -24,6 +24,8 @@ export const theme = {
     colorTextBase: BRAND.ink,
     colorTextHeading: BRAND.navy,
     colorTextSecondary: BRAND.muted,
+    colorTextDescription: BRAND.hint,
+    colorTextPlaceholder: BRAND.hint,
     colorBgLayout: BRAND.page,
     colorBorder: BRAND.fieldBorder,
     colorBorderSecondary: BRAND.border,
