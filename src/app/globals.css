@@ -214,3 +214,13 @@ h1.page-title {
   font-weight: inherit;
   line-height: inherit;
 }
+/* Liste vide (« Aucune demande ») : Ant Design l'écrit dans la couleur d'un champ désactivé, 1,6:1 */
+.ant-list .ant-list-empty-text {
+  color: var(--wisal-muted);
+}
+/* Lien au milieu d'un texte : souligné, la couleur seule ne le distingue pas assez */
+.ant-alert a:not(.ant-btn),
+.ant-typography:not(a) > a:not(.ant-btn),
+.ant-pro-page-container-content a:not(.ant-btn) {
+  text-decoration: underline;
+}
