@@ -71,6 +71,8 @@ export default function LeadPage() {
   const assign = useAction((assigneeId: string | null) => api(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId } }), { success: 'Responsable mis à jour', invalidate: inv });
   const invoiced = useAction(() => api(`/api/admin/crm/leads/${id}/invoiced`, { method: 'POST' }), { success: 'Marquée comme facturée', invalidate: inv });
 
+  const reopen = useAction(() => api(`/api/admin/crm/leads/${id}/project-reopen`, { method: 'POST' }), { success: 'Demande rouverte pour le client', invalidate: [...inv, ['db-project']] });
+
   const l = q.data;
   const projectId = l ? projectIdOf(l) : null;
   const project = useProject(projectId, manages);
@@ -138,7 +140,23 @@ export default function LeadPage() {
             <Row gutter={[16, 16]}>
               <Col xs={24} lg={15}>
                 <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-                  {apart && (
+                  {l.clientRequestClosed && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="Pour le client, sa demande est toujours close"
+                      description="Reprenez contact avec lui d’abord. S’il veut continuer, rouvrez sa demande : il sera prévenu, ainsi que les professionnels. Les accords d’avant la clôture expirent, sauf celui du professionnel retenu."
+                      action={manages && (
+                        <Space orientation="vertical" size={6}>
+                          <Popconfirm title="Rouvrir la demande du client ?" description="Le client et les professionnels seront prévenus." okText="Rouvrir" cancelText="Annuler" onConfirm={() => reopen.mutate(undefined)}>
+                            <Button size="small" loading={reopen.isPending}>Rouvrir la demande</Button>
+                          </Popconfirm>
+                          {!stages.isError && <Button size="small" onClick={() => setClosing(true)}>Clore à nouveau</Button>}
+                        </Space>
+                      )}
+                    />
+                  )}
+                  {apart && !l.clientRequestClosed && (
                     <Alert
                       type="warning"
                       showIcon

@@ -50,6 +50,8 @@ export type LeadDetail = Lead & { message: string | null; data: Record<string, u
     quotes?: { id: string; forwardId: string; amountMad: number | null; delayWeeks: number | null; message?: string | null; validUntil?: string | null; documentId?: string | null; quotedAt?: string | null; chosen?: boolean }[];
     forwards?: { id: string; proName: string; profileSlug?: string; verified?: boolean; status: string; viewedAt?: string | null; forwardedAt?: string | null; declineReason?: string | null; consentAt?: string | null }[];
   } | null;
+  /** Fiche rouverte par la relance automatique : pour le client, sa demande reste close (API du 27/12/2026). */
+  clientRequestClosed?: boolean;
   /** Projet de cabinet auquel le client a rattaché sa demande : étapes sans montant. */
   cabinetProject?: CabinetProject | null;
 };

@@ -24,6 +24,8 @@ export function nextAction(l: LeadDetail, project?: ProjectDetail): NextAction {
   if (!l.firstContactAt) return { key: 'premier_contact', title: `Contacter ${c.name}`, why: 'Aucun premier contact n’est encore noté.', go: { place: 'echange', label: 'Noter l’échange' } };
   if (!l.assigneeId) return { key: 'attribuer', title: 'Choisir un responsable', why: 'Personne ne suit encore cette demande.', go: { place: 'suivi', label: 'Attribuer' } };
 
+  if (l.clientRequestClosed) return { key: 'relancer', title: `Reprendre contact avec ${c.name}`, why: 'Relance prévue à la clôture. Pour lui, sa demande est toujours close.', go: { place: 'echange', label: 'Noter l’échange' } };
+
   if (project && !CLOSED.includes(project.status)) {
     const go = (label: string) => ({ place: 'traitement' as const, label });
     const active = project.forwards.filter((f) => f.forwardStatus !== 'declined');

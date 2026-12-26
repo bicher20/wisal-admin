@@ -162,6 +162,14 @@ describe('client sans compte : son choix enregistré par l’équipe', { timeout
     await screen.findByTestId('pro-f1', {}, T);
     expect(screen.queryByText('Enregistrer son choix')).toBeNull();
   });
+  it('fiche rouverte par la relance : la demande du client reste close jusqu’au geste de l’équipe', async () => {
+    await ouvrir(demande({ clientRequestClosed: true, projectRequest: { id: 'j1', status: 'cancelled' } }), projet({ status: 'cancelled' }));
+    expect(prochaine()).toContain('Reprendre contact avec Lina K');
+    fireEvent.click(await trouver('Rouvrir la demande'));
+    expect(envois()).toEqual([]);
+    fireEvent.click(await trouver('Rouvrir'));
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/project-reopen`, undefined]]), T);
+  });
   it('projet déjà clos, demande encore ouverte : la clôture vise le CRM, pas le projet', async () => {
     await ouvrir(demande({ projectRequest: { id: 'j1', status: 'cancelled' } }), projet({ status: 'cancelled' }));
     fireEvent.click(await trouver('Clore dans le CRM'));
