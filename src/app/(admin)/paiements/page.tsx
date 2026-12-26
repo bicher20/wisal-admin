@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { App, Button, Descriptions, Drawer, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { ExportButton } from '@/components/content/shared';
@@ -143,7 +145,7 @@ export default function Payments() {
         toolBarRender={() => [
           <ExportButton key="csv" path="/api/admin/ops/payments/export.csv" filters={{ status: status || undefined, payableType, q: q || undefined }} name="paiements" testId="export-payments" />,
           <Input.Search key="q" allowClear placeholder="Référence ou email" style={{ width: 220 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
-          <Select key="t" allowClear placeholder="Tous les objets" style={{ width: 200 }} value={payableType} onChange={setPayableType} options={Object.entries(PAYABLE_TYPES).map(([value, label]) => ({ value, label }))} />,
+          <Select key="t" allowClear aria-label="Objet" placeholder="Tous les objets" style={{ width: 200 }} value={payableType} onChange={setPayableType} options={Object.entries(PAYABLE_TYPES).map(([value, label]) => ({ value, label }))} />,
           <Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={[{ value: '', label: 'Tous' }, ...Object.entries(PAYMENT_STATUS).map(([value, s]) => ({ value, label: s.label }))]} />,
         ]}
         request={async (params) => {

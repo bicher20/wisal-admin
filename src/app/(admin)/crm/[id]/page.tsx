@@ -1,9 +1,11 @@
 'use client';
 
 import { CrmLabelSelect } from '@/components/tags/crm-label-select';
-import { PageContainer, ProDescriptions } from '@ant-design/pro-components';
+import { ProDescriptions } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Form, Input, Popconfirm, Row, Select, Space, Tag, Timeline, Typography } from 'antd';
+import { Alert, Button, Card, Col, Form, Input, Popconfirm, Row, Space, Tag, Timeline, Typography } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -154,7 +156,7 @@ export default function LeadPage() {
                     ) : (
                     <Select
                       style={{ width: '100%' }}
-                      value={l.stage}
+                      aria-label="Étape" value={l.stage}
                       loading={changeStage.isPending}
                       options={(stages.data ?? []).filter((s) => s.active).sort((a, b) => a.position - b.position).map((s) => ({ value: s.key, label: s.label }))}
                       onChange={(key) => {
@@ -180,7 +182,7 @@ export default function LeadPage() {
                     <Select
                       style={{ width: '100%' }}
                       allowClear
-                      placeholder="Non attribuée"
+                      aria-label="Responsable" placeholder="Non attribuée"
                       value={l.assigneeId ?? undefined}
                       loading={assign.isPending}
                       disabled={staff.isError}

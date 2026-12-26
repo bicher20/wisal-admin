@@ -113,7 +113,8 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
   const timeout = init.form ? FILES_TIMEOUT : !read ? WRITE_TIMEOUT : path.endsWith('.csv') ? EXPORT_TIMEOUT : READ_TIMEOUT;
   const body = init.form ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined);
   // Un fichier ne se compare pas ; la connexion n'écrit rien en double
-  const gesture = read || init.form || path.startsWith('/api/auth/') ? null : `${method} ${path} ${String(body)}`;
+  const auth = path.startsWith('/api/auth/');
+  const gesture = read || init.form || auth ? null : `${method} ${path} ${String(body)}`;
   const before = gesture === null ? undefined : lost.get(gesture);
   const again = before && Date.now() - before.at < KEY_TTL;
   const key = again ? before.key : newKey();
@@ -162,7 +163,8 @@ export async function apiResponse(path: string, init: { method?: string; body?: 
     const { message } = (await res.json()) as { message?: string };
     throw new ApiError(422, 'IDEMPOTENCY_KEY_REUSED', message ?? noAnswer().message, { doubt: true });
   }
-  if (!read && (await doubtful(res))) throw doubt();
+  // Connexion et déconnexion : la réponse de l'API compte telle quelle
+  if (!read && !auth && (await doubtful(res))) throw doubt();
   if (gesture !== null) settle(gesture);
   return res;
 }

@@ -1,10 +1,12 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Timeline, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Input, Segmented, Space, Table, Tag, Timeline, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { ExportButton, useBulk } from '@/components/content/shared';
@@ -215,7 +217,7 @@ export default function SupplyOrders() {
         toolBarRender={() => [
           <ExportButton key="csv" path="/api/admin/ops/supply-orders/export.csv" filters={{ status: status || undefined, paiement, q: q || undefined }} selected={selected.map((o) => o.id)} name="commandes" testId="export-orders" />,
           <Input.Search key="q" allowClear placeholder="N°, email, nom, téléphone" onSearch={setQ} style={{ width: 240 }} />,
-          <Select key="p" allowClear placeholder="Tous paiements" style={{ width: 170 }} value={paiement} onChange={setPaiement} options={[{ value: 'cod', label: 'À la livraison' }, { value: 'cmi', label: 'Carte (CMI)' }]} />,
+          <Select key="p" allowClear aria-label="Paiement" placeholder="Tous paiements" style={{ width: 170 }} value={paiement} onChange={setPaiement} options={[{ value: 'cod', label: 'À la livraison' }, { value: 'cmi', label: 'Carte (CMI)' }]} />,
           <Segmented key="s" value={status} onChange={(v) => setStatus(String(v))} options={[...Object.entries(ORDER_STATUS).map(([value, s]) => ({ value, label: s.label })), { value: '', label: 'Toutes' }]} />,
         ]}
         request={async (params) => {

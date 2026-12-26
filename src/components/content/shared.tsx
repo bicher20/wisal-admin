@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { App, Button, Descriptions, Empty, Input, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiResponse, errorMessage } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';
@@ -36,7 +37,7 @@ export function useCsvDownload() {
 export type Owner = { id: string; email: string; name: string; accountType: string; status: string; organizations: { id: string; name: string; type: string; role: string }[] };
 
 /** Recherche d'un compte (client) au nom duquel créer un contenu. */
-export function OwnerSelect({ value, onChange, onOwner, initial }: { value?: string; onChange?: (v: string) => void; onOwner?: (o: Owner | null) => void; /** Compte déjà choisi à l'ouverture. */ initial?: Owner | null }) {
+export function OwnerSelect({ id, value, onChange, onOwner, initial }: { /** Donné par le formulaire : relie le libellé au champ. */ id?: string; value?: string; onChange?: (v: string) => void; onOwner?: (o: Owner | null) => void; /** Compte déjà choisi à l'ouverture. */ initial?: Owner | null }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -48,6 +49,7 @@ export function OwnerSelect({ value, onChange, onOwner, initial }: { value?: str
   const items = initial && !found.some((o) => o.id === initial.id) ? [initial, ...found] : found;
   return (
     <Select
+      id={id}
       showSearch={{ filterOption: false, onSearch: setQ }}
       value={value}
       placeholder="Nom ou email du compte (2 lettres au moins)"

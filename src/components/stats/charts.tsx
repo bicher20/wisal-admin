@@ -4,7 +4,7 @@ import { CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@
 import { Empty, Tag, Typography } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '@/lib/brand';
-import { dayjs, fmtNumber, TZ } from '@/lib/format';
+import { auMaroc, fmtNumber } from '@/lib/format';
 import type { Note, Row } from './api';
 
 /**
@@ -50,7 +50,7 @@ export function Pill({ tone = 'neutre', children }: { tone?: 'bon' | 'alerte' | 
 
 type Point = { x: string; y: number };
 const labelOf = (x: string, unit: 'hour' | 'day' | 'month', long = false) => {
-  const d = dayjs(x).tz(TZ);
+  const d = auMaroc(x);
   if (unit === 'hour') return d.format(long ? 'DD/MM HH:mm' : 'HH[h]');
   if (unit === 'month') return d.format(long ? 'MMMM YYYY' : 'MMM YY');
   return d.format(long ? 'dddd DD MMMM' : 'DD/MM');

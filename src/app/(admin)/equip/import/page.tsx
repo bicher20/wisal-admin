@@ -1,7 +1,7 @@
 'use client';
 
 import { InboxOutlined } from '@ant-design/icons';
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { Alert, App, Button, Card, Space, Statistic, Table, Typography, Upload } from 'antd';
 import { useState } from 'react';
 import { api } from '@/lib/api';

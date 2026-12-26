@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { Segmented, Tabs, Tag } from 'antd';
 import { useSearchParams } from 'next/navigation';

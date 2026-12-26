@@ -10,7 +10,7 @@ export function AuthCard({ title, children }: { title: string; children: React.R
           <img src="/brand/wisal-logo-compact.svg" alt="Wisal.ma" style={{ height: 30, width: 'auto' }} />
           <span style={{ fontSize: 14, fontWeight: 500, color: '#5b6b80' }}>Administration</span>
         </div>
-        <Typography.Title level={4} style={{ marginTop: 8 }}>
+        <Typography.Title level={1} style={{ marginTop: 8, fontSize: 20, lineHeight: 1.4 }}>
           {title}
         </Typography.Title>
         {children}

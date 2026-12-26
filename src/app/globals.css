@@ -89,6 +89,14 @@ h4,
   max-width: 100vw;
   overflow: hidden;
 }
+/* Barre d'un tableau (période, filtre, export) : à la ligne quand elle ne tient pas, la page ne glisse jamais de côté */
+.ant-pro-table-list-toolbar-container,
+.ant-pro-table-list-toolbar-right,
+.ant-pro-table-list-toolbar-right > div {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
 @media (max-width: 991px) {
   .ant-table-wrapper .ant-table-container,
   .ant-table-wrapper .ant-table-content,
@@ -103,6 +111,12 @@ h4,
   .ant-table-wrapper .ant-table-cell-ellipsis {
     max-width: 240px;
     min-width: 160px;
+  }
+  /* Une ligne de filtres passe à la ligne : aucun de ses éléments n'est plus large que l'écran */
+  .ant-space,
+  .ant-space-item,
+  .ant-input-search {
+    max-width: 100%;
   }
   .ant-segmented {
     max-width: 100%;
@@ -190,4 +204,29 @@ h4.ant-typography {
 .ant-tag {
   white-space: normal;
   max-width: 100%;
+}
+/* Titre de l'écran : un h1, sans changer l'allure donnée par son cadre (en-tête de page, message plein écran) */
+h1.page-title {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+/* Téléphone : le sous-titre passe sous le titre au lieu de le couper (« E-m… ») */
+@media (max-width: 575px) {
+  .ant-page-header-heading-left {
+    flex-wrap: wrap;
+  }
+}
+/* Liste vide (« Aucune demande ») : Ant Design l'écrit dans la couleur d'un champ désactivé, 1,6:1 */
+.ant-list .ant-list-empty-text {
+  color: var(--wisal-muted);
+}
+/* Lien au milieu d'un texte : souligné, la couleur seule ne le distingue pas assez */
+.ant-alert a:not(.ant-btn),
+.ant-typography:not(a) > a:not(.ant-btn),
+.ant-pro-page-container-content a:not(.ant-btn) {
+  text-decoration: underline;
 }

@@ -37,10 +37,44 @@ export function DraftOffer({ draft, onTake, onDrop }: { draft: StoredDraft; onTa
 /** Champs tapés dans la saisie gardée (les autres suivent la version actuelle). */
 export const typedPaths = (d: StoredDraft) => leaves(d.base, d.values).filter((p) => p.length && !same(at(d.base, p), at(d.values, p)));
 
-function nameOf(path: string[]): string {
+export function nameOf(path: string[]): string {
   const id = path.join('_');
   const field = [...document.querySelectorAll('form [id]')].find((e) => e.id === id || e.id.endsWith(`_${id}`));
   return field?.closest('.ant-form-item')?.querySelector('label')?.textContent?.replace(/\s*\(facultatif\)\s*$/i, '').trim() || path[0]!;
+}
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Élément choisi dans une liste du serveur (compte, structure, partenaire…) : son nom n'est pas gardé, et il a pu cesser d'être proposé. */
+export const isRecord = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 && v.every((x) => typeof x === 'string' && UUID.test(x)) : typeof v === 'string' && UUID.test(v));
+
+/** Code remis que sa liste ne propose plus : elle l'affiche tel quel, faute de libellé. */
+function rawCodes(path: string[], value: unknown): string[] {
+  const id = path.join('_');
+  const field = [...document.querySelectorAll('form [id]')].find((e) => e.id === id || e.id.endsWith(`_${id}`));
+  const list = field?.closest('.ant-select');
+  if (!list) return [];
+  const shown = new Set([...list.querySelectorAll('[class*="ant-select-selection-item"], [class*="ant-select-content"]')].map((e) => e.textContent?.trim()));
+  return [value].flat().filter((v): v is string => typeof v === 'string' && /^[a-z0-9]+([_-][a-z0-9]+)*$/.test(v) && shown.has(v));
+}
+
+/** Après la reprise, une fois l'écran à jour : les codes sans libellé sont retirés ; `redo` reçoit le nom des champs à refaire. */
+export function dropUnknownCodes(form: FormInstance, paths: string[][], redo: (names: string[]) => void) {
+  setTimeout(() => {
+    const names: string[] = [];
+    for (const p of paths) {
+      const value: unknown = form.getFieldValue(p);
+      const gone = rawCodes(p, value);
+      if (!gone.length) continue;
+      names.push(nameOf(p));
+      form.setFieldValue(p, Array.isArray(value) ? value.filter((v) => !gone.includes(v as string)) : undefined);
+    }
+    if (names.length) redo(names);
+  }, 100);
+}
+
+export function RedoNotice({ names }: { names: string[] }) {
+  if (!names.length) return null;
+  return <Alert type="warning" showIcon style={{ marginBottom: 16 }} data-testid="choix-a-refaire" title={`À choisir de nouveau : ${[...new Set(names)].map((n) => `« ${n} »`).join(', ')}`} description="Ces choix ne sont pas repris : la liste a pu changer depuis." />;
 }
 
 /**
@@ -55,6 +89,7 @@ export function KeepDraft({ id, label, form: given, baseline }: { id: string; la
   const [found, setFound] = useState(() => readDraft(id));
   const kept = useSyncExternalStore(subscribeDrafts, () => hasDraft(id), () => false);
   const [moved, setMoved] = useState<string[]>([]);
+  const [redo, setRedo] = useState<string[]>([]);
   const before = useRef(baseline);
   useEffect(() => {
     before.current = baseline;
@@ -71,9 +106,15 @@ export function KeepDraft({ id, label, form: given, baseline }: { id: string; la
   const take = () => {
     if (!found || !form) return;
     const now = (freeze((before.current ? before.current() : null) ?? first.current) ?? {}) as Values;
-    const paths = typedPaths(found);
+    const typed = typedPaths(found);
+    const records = typed.filter((p) => isRecord(at(found.values, p)));
+    const paths = typed.filter((p) => !records.includes(p));
+    setRedo(records.map(nameOf));
+    // Le choix de la fiche modifiée reste ; un choix proposé d'office (« en son nom ») est vidé, il n'est pas celui de la personne
+    for (const p of records) if (!isRecord(form.getFieldValue(p))) form.setFieldValue(p, undefined);
     setMoved(paths.filter((p) => !same(at(now, p), at(found.base, p)) && !same(at(now, p), at(found.values, p))).map(nameOf));
     for (const p of paths) form.setFieldValue(p, thaw(at(found.values, p)));
+    dropUnknownCodes(form, paths, (names) => setRedo((old) => [...old, ...names]));
     drop();
   };
   const drop = () => {
@@ -83,6 +124,7 @@ export function KeepDraft({ id, label, form: given, baseline }: { id: string; la
   return (
     <>
       {found && kept && <DraftOffer draft={found} onTake={take} onDrop={drop} />}
+      <RedoNotice names={redo} />
       {moved.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={`${moved.map((m) => `« ${m} »`).join(', ')} a changé entre-temps`} description="Votre saisie est à l’écran : si vous enregistrez, elle remplace la version actuelle." />}
     </>
   );

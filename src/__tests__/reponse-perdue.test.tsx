@@ -10,6 +10,8 @@ import { champ, page } from './aide/collegue';
  * « réessayez », et le même geste repart avec la même clé d'envoi. Vrai client de l'API, réseau simulé.
  */
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('user=x1&nom=Compte'), useRouter: () => ({ replace() {}, push() {} }), usePathname: () => '/credits', useParams: () => ({}) }));
+const partis: string[] = [];
+vi.mock('@/lib/navigation', () => ({ hardRedirect: (u: string) => void partis.push(u) }));
 const { api, ApiError, errorMessage, resetCsrf } = await import('@/lib/api');
 const { Providers } = await import('@/components/providers');
 type Envoi = { method: string; path: string; key: string | null };
@@ -275,5 +277,75 @@ describe('écran relu', { timeout: 90_000 }, () => {
     const e = await echec(inOrder([async () => undefined, () => ecrire()]));
     expect(errorMessage(e)).toMatch(/peut-être/);
     expect(errorMessage(e)).not.toMatch(/les suivantes non/);
+  });
+});
+
+describe('déconnexion, base coupée (B8-9)', { timeout: 60_000 }, () => {
+  const ouvrir = async () => {
+    const { useLogout } = await import('@/lib/session');
+    function Ecran() {
+      const sortir = useLogout();
+      return <button onClick={() => void sortir()}>Sortir</button>;
+    }
+    partis.length = 0;
+    render(<Providers><Ecran /></Providers>);
+    fireEvent.click(await screen.findByText('Sortir'));
+  };
+  const panne = json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Service momentanément indisponible.' });
+  it('503 de l’API, qui a effacé les cookies : écran vidé, connexion, avec l’explication', async () => {
+    s.ecriture = panne;
+    await ouvrir();
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=poste']), { timeout: 20_000 });
+    expect(screen.queryByText(/toujours ouverte sur ce poste/)).toBeNull();
+  });
+  it.each([
+    ['API d’avant, qui garde les cookies', false, panne],
+    ['coupure réseau', true, coupure],
+    ['503 d’un serveur intermédiaire', true, (() => new Response('<html>', { status: 503 })) as Reponse],
+  ])('%s : la session est toujours là, on reste', async (_n, recente, reponse) => {
+    s.cles = recente;
+    s.ecriture = reponse;
+    await ouvrir();
+    expect(await screen.findByText(/votre session est toujours ouverte sur ce poste/, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(partis).toEqual([]);
+  });
+});
+
+describe('« Déconnecter tous les appareils »', { timeout: 60_000 }, () => {
+  const TOUS = '/api/auth/logout-all';
+  /** Réponse de chaque route de déconnexion. */
+  const jouer = async (tous: Reponse, simple: Reponse) => {
+    s.ecriture = () => (s.envois.at(-1)!.path === TOUS ? tous() : simple());
+    const { useLogoutAll } = await import('@/lib/session');
+    function Ecran() {
+      const sortir = useLogoutAll();
+      return <button onClick={() => void sortir()}>Partout</button>;
+    }
+    partis.length = 0;
+    render(<Providers><Ecran /></Providers>);
+    fireEvent.click(await screen.findByText('Partout'));
+  };
+  const fait: Reponse = () => new Response(null, { status: 204 });
+  const panne = json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Service momentanément indisponible.' });
+  const chemins = () => s.envois.map((e) => e.path);
+  it('fait : ce poste retourne à la connexion', async () => {
+    await jouer(fait, fait);
+    await waitFor(() => expect(partis).toEqual(['/connexion']), { timeout: 20_000 });
+    expect(chemins()).toEqual([TOUS]);
+  });
+  it('503 : les autres appareils ne sont pas fermés, et c’est dit ; ce poste l’est par la déconnexion simple', async () => {
+    await jouer(panne, fait);
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=autres']), { timeout: 20_000 });
+    expect(chemins()).toEqual([TOUS, '/api/auth/logout']);
+  });
+  it('503 aux deux : même traitement que la déconnexion simple', async () => {
+    await jouer(panne, panne);
+    await waitFor(() => expect(partis).toEqual(['/connexion?deconnexion=poste']), { timeout: 20_000 });
+  });
+  it('réseau coupé : rien n’est annoncé comme fermé, on reste', async () => {
+    await jouer(coupure, fait);
+    expect(await screen.findByText(/vos appareils sont peut-être toujours connectés/i, {}, { timeout: 20_000 })).toBeTruthy();
+    expect(partis).toEqual([]);
+    expect(chemins()).toEqual([TOUS]);
   });
 });

@@ -289,6 +289,9 @@ function CreateForm({ rubric, from, draftId, onCreated }: { rubric: ListingRubri
     { success: () => (hasUnconfirmedPin(`nouvelle:${rubric}`) ? 'Annonce créée en brouillon, sauf l’épingle : confirmez la position dans la fiche.' : 'Annonce créée en brouillon : ajoutez les photos puis publiez-la.'), onSuccess: (r) => { removeDraft(draftId); onCreated(r.id); } });
   const [owner, setOwner] = useState<Owner | null>(from?.owner ?? null);
   const [form] = Form.useForm();
+  const structures = (owner?.organizations ?? []).filter((o) => rubric !== 'transfer' || manages(o));
+  /** Jamais une structure absente de la liste, d'où qu'elle vienne. */
+  const listed = { validator: async (_: unknown, v?: string) => { if (v && v !== OWN_NAME && !structures.some((o) => o.id === v)) throw new Error('Cette structure n’est plus proposée pour ce compte : choisissez de nouveau.'); } };
   const defaults = rubric === 'immo' ? { details: { dentalSuitable: true } } : rubric === 'career' ? { details: { salaryPeriod: 'month', positions: 1 } } : { details: { priceVisible: false } };
   return (
     <ProForm
@@ -311,7 +314,7 @@ function CreateForm({ rubric, from, draftId, onCreated }: { rubric: ListingRubri
         />
       </ProForm.Item>
       {owner && (owner.organizations.length > 0 || from?.gone) && (
-        <ProFormSelect name="organizationId" label={rubric === 'transfer' ? 'Au nom de' : 'Structure'} rules={rubric === 'transfer' ? [{ required: true, message: 'Dites au nom de qui la cession est publiée : une structure la lirait.' }] : []} options={[...(rubric === 'transfer' ? [{ value: OWN_NAME, label: 'La personne, en son nom' }] : []), ...owner.organizations.filter((o) => rubric !== 'transfer' || manages(o)).map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))]} tooltip={rubric === 'transfer' ? 'Une cession au nom de la structure est visible de ses responsables. Une demande de cession dit ce que la personne a choisi.' : 'Par défaut : la structure que le compte administre.'} allowClear />
+        <ProFormSelect name="organizationId" label={rubric === 'transfer' ? 'Au nom de' : 'Structure'} rules={rubric === 'transfer' ? [{ required: true, message: 'Dites au nom de qui la cession est publiée : une structure la lirait.' }, listed] : [listed]} options={[...(rubric === 'transfer' ? [{ value: OWN_NAME, label: 'La personne, en son nom' }] : []), ...structures.map((o) => ({ value: o.id, label: `${o.name} (${o.role === 'owner' ? 'propriétaire' : o.role})` }))]} tooltip={rubric === 'transfer' ? 'Une cession au nom de la structure est visible de ses responsables. Une demande de cession dit ce que la personne a choisi.' : 'Par défaut : la structure que le compte administre.'} allowClear />
       )}
       <ListingFields spec={spec} rubric={rubric} draftKey={`nouvelle:${rubric}`} />
     </ProForm>

@@ -19,6 +19,7 @@ import {
   FundOutlined,
   GiftOutlined,
   HomeOutlined,
+  LaptopOutlined,
   LogoutOutlined,
   MailOutlined,
   NotificationOutlined,
@@ -32,16 +33,18 @@ import {
 } from '@ant-design/icons';
 import { ProLayout } from '@ant-design/pro-components';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, Dropdown, Result, Spin } from 'antd';
+import { App, Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo } from 'react';
+import { cloneElement, isValidElement, useEffect, useMemo, useState } from 'react';
 import { DraftsBanner } from '@/components/keep-draft';
+import { AccessibleDom } from '@/components/accessible-dom';
 import { Unreachable } from '@/components/unreachable';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
-import { useLogout, useMe } from '@/lib/session';
+import { DevicesModal } from '@/components/devices';
+import { useLogout, useLogoutAll, useMe } from '@/lib/session';
 import { BRAND } from '@/lib/brand';
 
 const route = {
@@ -149,11 +152,41 @@ const route = {
   ],
 };
 
+/** Replier ou déplier le menu : un vrai bouton (rôle, nom français, clavier), là où ProLayout rend un `div` nommé « collapse ». */
+function collapseButton(dom: React.ReactNode) {
+  if (!isValidElement<React.HTMLAttributes<HTMLElement> & { collapsed?: boolean }>(dom)) return dom;
+  const { collapsed, onClick } = dom.props;
+  return cloneElement(dom, {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': collapsed ? 'Déplier le menu' : 'Replier le menu',
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      onClick?.(e as unknown as React.MouseEvent<HTMLElement>);
+    },
+  });
+}
+
 /** Mise en page de l'administration : menu latéral clair, accès réservé à l'équipe avec double authentification. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const logout = useLogout();
+  const logoutAll = useLogoutAll();
+  const { modal } = App.useApp();
+  const [devices, setDevices] = useState(false);
+  // Largeur du menu connue dès le premier affichage : ProLayout l'ouvrirait replié puis le déplierait, en poussant toute la page
+  const [narrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 991px)').matches);
+  const everywhere = () =>
+    modal.confirm({
+      title: 'Déconnecter tous les appareils ?',
+      content: 'Tous les appareils connectés à votre compte sont déconnectés, celui-ci compris. Vous devrez vous reconnecter avec votre mot de passe et votre code.',
+      okText: 'Tout déconnecter',
+      cancelText: 'Annuler',
+      okButtonProps: { danger: true },
+      onOk: logoutAll,
+    });
   const { data: me, isPending, error, refetch } = useMe();
   const unreachable = me === undefined && !!error;
   const ready = !!me && me.kind === 'staff' && me.mfaEnabled;
@@ -186,11 +219,15 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       title={false}
       // eslint-disable-next-line @next/next/no-img-element -- logo SVG officiel (charte du client)
       logo={<img src="/brand/wisal-logo-compact.svg" alt="Wisal.ma — administration" style={{ height: 28, width: 'auto' }} />}
+      // Le logo seul, comme l'original (menu, ou en-tête du téléphone : sans `sider`) mais sans le h1 vide qu'il y ajoute : le h1 est le titre de l'écran
+      menuHeaderRender={(logo, _, sider) => (sider ? !sider.isMobile && <a>{logo}</a> : logo)}
       layout="side"
+      defaultCollapsed={narrow}
       fixSiderbar
       route={menu}
       location={{ pathname }}
       token={{ sider: { colorMenuBackground: BRAND.white, colorTextMenuSelected: BRAND.accent, colorBgMenuItemSelected: BRAND.accentSoft } }}
+      collapsedButtonRender={(_, dom) => collapseButton(dom)}
       menuItemRender={(item, dom) => {
         const count = item.path === '/chat' ? unreadCount : item.path === '/notifications' ? notifCount : 0;
         const content = count > 0 ? <Badge count={count} size="small" offset={[10, 0]}>{dom}</Badge> : dom;
@@ -202,18 +239,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         size: 'small',
         icon: <UserOutlined />,
         render: (_, dom) => (
-          <Dropdown menu={{ items: [{ key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
+          <Dropdown menu={{ items: [{ key: 'devices', icon: <LaptopOutlined />, label: 'Mes appareils connectés', onClick: () => setDevices(true) }, { key: 'logout-all', icon: <LogoutOutlined />, label: 'Déconnecter tous les appareils', onClick: everywhere }, { key: 'logout', icon: <LogoutOutlined />, label: 'Se déconnecter', onClick: () => void logout() }] }}>{dom}</Dropdown>
         ),
       }}
       menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px', overflowWrap: 'anywhere' }}>Connecté : {me.email}</div>)}
     >
+      <AccessibleDom />
+      <DevicesModal open={devices} onClose={() => setDevices(false)} />
       <DraftsBanner />
       {allowed ? (
         children
       ) : (
         <Result
           status="403"
-          title="Accès refusé"
+          title={<h1 className="page-title">Accès refusé</h1>}
           subTitle="Votre rôle ne donne pas accès à cette section. Demandez l’accès à un super admin si vous en avez besoin."
           extra={<Link href="/"><Button type="primary">Revenir au tableau de bord</Button></Link>}
         />

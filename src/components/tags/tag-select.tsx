@@ -1,6 +1,7 @@
 'use client';
 
-import { Select, Space, Tag, Typography } from 'antd';
+import { Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useMemo, useState } from 'react';
 import { FACET_COLORS, useTagOptions, type TagTarget } from './api';
 

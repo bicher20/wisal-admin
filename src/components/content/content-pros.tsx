@@ -3,7 +3,8 @@
 import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Col, Descriptions, Drawer, Form, Image, Input, Radio, Row, Segmented, Select, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Alert, App, Button, Col, Descriptions, Drawer, Form, Image, Input, Radio, Row, Segmented, Space, Tabs, Tag, Typography, Upload } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { changedFields, NOTHING } from '@/lib/changes';

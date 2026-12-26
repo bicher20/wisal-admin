@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Image, Input, InputNumber, Segmented, Select, Skeleton, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Image, Input, InputNumber, Segmented, Skeleton, Space, Tag, Tooltip, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { api, ApiError, apiWithNewFields, errorMessage } from '@/lib/api';
 import { RUBRIC_SPECS } from '@/lib/content-fields';
@@ -171,7 +173,7 @@ function Sheet({ l, detail, error, reload, onDone }: { l: ModListing; detail?: L
         <Typography.Title level={5}>Mode de contact</Typography.Title>
         {anonymous && <Typography.Text type="secondary">Une cession reste anonyme : le contact passe toujours par l’équipe Wisal.</Typography.Text>}
         {(!anonymous || l.contactMode === 'direct') && <Select
-          value={l.contactMode}
+          aria-label="Mode de contact" value={l.contactMode}
           style={{ width: '100%' }}
           loading={contact.isPending}
           onChange={(m) => contact.mutate(m)}
@@ -205,7 +207,7 @@ export function ListingsModeration({ title = 'Modération des annonces', fixedRu
         params={{ status, rubric }}
         toolBarRender={() => [
           <Segmented key="s" value={status} onChange={(v) => setStatus(v as typeof status)} options={STATUSES.map((s) => ({ value: s, label: LISTING_STATUS[s]!.label }))} />,
-          fixedRubric ? null : <Select key="r" allowClear placeholder="Toutes les rubriques" style={{ width: 180 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRICS).map(([value, label]) => ({ value, label }))} />,
+          fixedRubric ? null : <Select key="r" allowClear aria-label="Rubrique" placeholder="Toutes les rubriques" style={{ width: 180 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRICS).map(([value, label]) => ({ value, label }))} />,
         ]}
         request={async (params) => {
           const p = pageQuery(params);

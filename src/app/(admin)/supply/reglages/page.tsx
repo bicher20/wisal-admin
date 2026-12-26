@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProCard, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProCard, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Col, Row, Tag } from 'antd';

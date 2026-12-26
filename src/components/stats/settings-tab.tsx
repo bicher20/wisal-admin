@@ -1,7 +1,8 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Descriptions, Form, InputNumber, Input, Row, Select, Space, Switch, Table, Typography } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Form, InputNumber, Input, Row, Space, Switch, Table, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useMemo } from 'react';
 import { QueryState } from '@/components/query-state';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';

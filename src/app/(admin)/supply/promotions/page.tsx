@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDateTimePicker, ProFormDateTimeRangePicker, ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
+import { ProFormDependency, ProFormDigit, ProFormGroup, ProFormRadio, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { Button, Tabs, Tag, Typography } from 'antd';
 import { useRef, useState } from 'react';
@@ -8,6 +9,7 @@ import { useProductChoices } from '@/components/supply/api';
 import { api, errorMessage } from '@/lib/api';
 import { apiWithVersion } from '@/lib/api-version';
 import { ChangedElsewhere, mergeChanges, NOTHING, stillThere, useOutdatedList } from '@/lib/changes';
+import { ProFormDateTimePicker, ProFormDateTimeRangePicker } from '@/components/date-time';
 import { dayjs, fmtDateTime } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { centsToMad, fmtCents, madToCents } from '@/lib/rubrics';
@@ -18,8 +20,6 @@ type PromoForm = { code: string; kind: 'percent' | 'fixed'; percent?: number; am
 type Flash = { /** Version, pour refuser d'écraser un changement fait dans l'instant. */ revision?: number; id: string; name: string; discountPercent: number; startsAt: string; endsAt: string; active: boolean; productIds: string[] };
 type FlashForm = { name: string; discountPercent: number; range: [string, string]; active?: boolean; productIds: string[] };
 
-/** Dates rendues en ISO par les formulaires : sans cela, l'affichage JJ/MM/AAAA devient la valeur (05/12 lu « 12 mai »). */
-const isoDates = (d: { toISOString: () => string }) => d.toISOString();
 const iso = (d?: string | null) => (d ? dayjs(d).toISOString() : null);
 const promoState = (p: { active: boolean; startsAt: string | null; expiresAt?: string | null; endsAt?: string }) => {
   const now = Date.now();
@@ -71,7 +71,6 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
         if (open) setOpened(initial && promoFields(initial));
         else outdated.closed();
       }}
-      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={
@@ -100,8 +99,8 @@ function PromoModal({ initial, trigger, onDone }: { initial?: Promo; trigger: Re
         <ProFormDigit name="maxUses" label="Utilisations max." width="xs" min={1} tooltip="Vide : illimité." />
       </ProFormGroup>
       <ProFormGroup>
-        <ProFormDateTimePicker name="startsAt" label="Début" fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
-        <ProFormDateTimePicker name="expiresAt" label="Fin" fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
+        <ProFormDateTimePicker name="startsAt" label="Début" />
+        <ProFormDateTimePicker name="expiresAt" label="Fin" />
       </ProFormGroup>
       <ProFormGroup>
         <ProFormSwitch name="oncePerCustomer" label="Une fois par client" />
@@ -160,7 +159,6 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
         if (o) setSeen(initial && flashFields(initial));
         else outdated.closed();
       }}
-      dateFormatter={isoDates}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, range: [initial.startsAt, initial.endsAt] } : { discountPercent: 15, active: true, productIds: [] }}
@@ -171,7 +169,7 @@ function FlashModal({ initial, trigger, onDone }: { initial?: Flash; trigger: Re
     >
       <ProFormText name="name" label="Nom" rules={[{ required: true, min: 2, max: 120 }]} />
       <ProFormDigit name="discountPercent" label="Remise" min={1} max={90} fieldProps={{ addonAfter: '%' }} rules={[{ required: true }]} />
-      <ProFormDateTimeRangePicker name="range" label="Période" fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} rules={[{ required: true }]} />
+      <ProFormDateTimeRangePicker name="range" label="Période" rules={[{ required: true }]} />
       <ProFormSelect
         name="productIds"
         label="Produits"

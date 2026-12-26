@@ -1,8 +1,10 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
-import { App, Input, Select, Space, Tag, Typography } from 'antd';
+import { App, Input, Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { trashDuration, useTrashDays } from '@/components/content/shared';
 import { api } from '@/lib/api';
@@ -45,7 +47,7 @@ export default function Corbeille() {
         params={{ type, q }}
         toolBarRender={() => [
           <Input.Search key="q" allowClear placeholder="Titre" style={{ width: 220 }} onSearch={(v) => setQ(v.trim())} />,
-          <Select key="t" allowClear placeholder="Tous les types" style={{ width: 180 }} value={type} onChange={setType} options={Object.entries(TYPES).map(([value, label]) => ({ value, label }))} />,
+          <Select key="t" allowClear aria-label="Type" placeholder="Tous les types" style={{ width: 180 }} value={type} onChange={setType} options={Object.entries(TYPES).map(([value, label]) => ({ value, label }))} />,
         ]}
         request={async (params) => {
           const pageSize = params.pageSize ?? 20;

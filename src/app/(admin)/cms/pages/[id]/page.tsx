@@ -1,9 +1,9 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Col, DatePicker, Drawer, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
-import type { Dayjs } from 'dayjs';
+import { Alert, App, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Space, Switch, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlockEditor, cleanBlocks } from '@/components/cms/block-editor';
@@ -14,7 +14,8 @@ import { QueryState } from '@/components/query-state';
 import { SeoPreview } from '@/components/seo/seo-preview';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { env } from '@/lib/env';
-import { dayjs, fmtDateTime } from '@/lib/format';
+import { DateTimePicker } from '@/components/date-time';
+import { dayjs, fmtDateTime, horlogeMaroc } from '@/lib/format';
 import { loaded, thenStep, useAction } from '@/lib/hooks';
 import { CMS_TYPES, RUBRICS } from '@/lib/labels';
 import { useMe } from '@/lib/session';
@@ -43,7 +44,7 @@ export default function CmsEditor() {
   const [form] = Form.useForm<Values>();
   const staff = useStaff();
   const [versionsOpen, setVersionsOpen] = useState(false);
-  const [when, setWhen] = useState<Dayjs | null>(null);
+  const [when, setWhen] = useState<string | null>(null);
   const qc = useQueryClient();
   // Jamais relue d'un cache : l'éditeur part toujours de l'état actuel de la page
   const q = useQuery({ queryKey: ['cms-page', id], staleTime: 0, gcTime: 0, queryFn: () => api<CmsPage>(`/api/admin/cms/pages/${id}`) });
@@ -196,8 +197,8 @@ export default function CmsEditor() {
       .catch(() => void message.error('Corrigez les champs signalés.'));
   const submitPublish = () => submit((v) => publishDraft.mutate(v));
   const submitSchedule = () => {
-    if (!when?.isAfter(dayjs())) return void message.error('Choisissez une date à venir.');
-    void submit((v) => schedule.mutate({ ...v, publishAt: when.toISOString() }));
+    if (!when || !dayjs(when).isAfter(dayjs())) return void message.error('Choisissez une date à venir.');
+    void submit((v) => schedule.mutate({ ...v, publishAt: when }));
   };
   const publication = useAction((v: { action: 'unpublish' | 'archive' }) => api<CmsPage>(`/api/admin/cms/pages/${id}/publication`, { body: v }), {
     success: 'Publication mise à jour',
@@ -337,7 +338,7 @@ export default function CmsEditor() {
                     </Button>
                   </Popconfirm>
                   <Space.Compact style={{ width: '100%' }}>
-                    <DatePicker showTime format="DD/MM/YYYY HH:mm" value={when} onChange={setWhen} disabledDate={(d) => d.isBefore(dayjs(), 'day')} style={{ flex: 1 }} placeholder="Date de publication" disabled={live} />
+                    <DateTimePicker value={when} onChange={setWhen} disabledDate={(d) => d.isBefore(horlogeMaroc(), 'day')} style={{ flex: 1 }} placeholder="Date de publication" disabled={live} />
                     <Button disabled={!when || live} loading={schedule.isPending} title={live ? 'Page déjà en ligne : la programmer la retirerait du site' : undefined} onClick={submitSchedule}>
                       Programmer
                     </Button>

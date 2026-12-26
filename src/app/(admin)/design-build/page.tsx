@@ -1,10 +1,12 @@
 'use client';
 
 import { TagSelect } from '@/components/tags/tag-select';
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Select, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { LeadConsentsOf } from '@/components/crm/consents';
@@ -240,8 +242,8 @@ function Projects() {
         params={{ rubric, status }}
         headerTitle="Demandes de projet"
         toolBarRender={() => [
-          <Select key="r" allowClear placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
-          <Select key="s" allowClear placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
+          <Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
+          <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
         ]}
         request={async (params) => {
           const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
@@ -416,7 +418,7 @@ function Candidates() {
       search={{ labelWidth: 'auto', searchText: 'Rechercher', resetText: 'Réinitialiser' }}
       params={{ rubric }}
       headerTitle="Professionnels publiés"
-      toolBarRender={() => [<Select key="r" allowClear placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />]}
+      toolBarRender={() => [<Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />]}
       request={async (params) => {
         const r = await api<{ items: Candidate[]; total: number }>('/api/admin/designbuild/candidates', { query: { rubric, q: params.q, city: params.city, verified: params.verified ? 'true' : undefined, page: params.current ?? 1, perPage: 24 } });
         return { data: r.items, success: true, total: r.total };

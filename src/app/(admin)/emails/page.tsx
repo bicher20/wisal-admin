@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Space, Statistic, Switch, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Space, Statistic, Switch, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
+import { Select } from '@/components/select';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { DELIVERY_STATUS, PRIORITY, SUPPRESSION_REASON, type EmailDelivery, type Preview, type PreviewKey, type QuotaConfig, type Suppression, type UsageReport } from '@/components/emails/api';
@@ -12,7 +14,7 @@ import { QueryState } from '@/components/query-state';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api, ApiError } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
-import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
+import { auMaroc, fmtDateTime, fmtNumber, joursMaroc } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -24,7 +26,7 @@ function UsageBar({ label, count, cap, pct, period }: { label: string; count: nu
   return (
     <Card size="small" title={label} extra={<Typography.Text type="secondary">{period}</Typography.Text>}>
       <Statistic value={count} suffix={`/ ${fmtNumber(cap)}`} />
-      <Progress percent={Math.min(100, pct)} status={status} strokeColor={pct >= 80 && pct < 100 ? 'gold' : undefined} format={() => `${pct} %`} />
+      <Progress aria-label={label} percent={Math.min(100, pct)} status={status} strokeColor={pct >= 80 && pct < 100 ? 'gold' : undefined} format={() => `${pct} %`} />
     </Card>
   );
 }
@@ -36,7 +38,7 @@ function History({ items, cap }: { items: UsageReport['history']; cap: number })
   return (
     <div role="img" aria-label="Envois par jour sur les 30 derniers jours" style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, borderBottom: `1px solid ${token.colorBorder}` }}>
       {items.map((i) => (
-        <Tooltip key={i.period} title={`${dayjs(i.period).format('DD/MM')} : ${i.count} e-mail${i.count > 1 ? 's' : ''}`}>
+        <Tooltip key={i.period} title={`${auMaroc(i.period).format('DD/MM')} : ${i.count} e-mail${i.count > 1 ? 's' : ''}`}>
           <div style={{ flex: 1, minWidth: 4, height: `${Math.max(2, (i.count / max) * 100)}%`, background: i.count >= cap ? token.colorError : token.colorPrimary, borderRadius: '3px 3px 0 0' }} />
         </Tooltip>
       ))}
@@ -211,8 +213,7 @@ function JournalTab() {
               priority: params.priority,
               audience: params.audience,
               q: params.recipients,
-              from: range ? dayjs(range[0]).startOf('day').toISOString() : undefined,
-              to: range ? dayjs(range[1]).endOf('day').toISOString() : undefined,
+              ...joursMaroc(range),
               limit: pageSize,
               offset,
             },
@@ -373,6 +374,7 @@ function PreviewsTab() {
           size="small"
           title={
             <Select
+              aria-label="Modèle"
               style={{ width: '100%', maxWidth: 420 }}
               value={key}
               onChange={setKey}

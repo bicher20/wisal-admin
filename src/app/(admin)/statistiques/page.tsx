@@ -1,8 +1,9 @@
 'use client';
 
 import { DownloadOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons';
-import { PageContainer } from '@ant-design/pro-components';
-import { Button, DatePicker, Dropdown, Grid, Segmented, Select, Space, Tabs } from 'antd';
+import { PageContainer } from '@/components/page-container';
+import { Button, DatePicker, Dropdown, Grid, Segmented, Space, Tabs } from 'antd';
+import { Select } from '@/components/select';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo } from 'react';
 import { useCsvDownload } from '@/components/content/shared';
@@ -11,7 +12,7 @@ import { useStatus } from '@/components/stats/api';
 import { SettingsTab } from '@/components/stats/settings-tab';
 import { ContentTab, EventsTab, FunnelsTab, OverviewTab, SearchConsoleTab, SearchTab, VitalsTab } from '@/components/stats/tabs';
 import { api } from '@/lib/api';
-import { dayjs, TZ } from '@/lib/format';
+import { auMaroc, dayjs } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { permissionsOf } from '@/lib/permissions';
 import { useMe } from '@/lib/session';
@@ -47,7 +48,7 @@ const EXPORTS: Record<string, { key: string; label: string }[]> = {
   referencement: [{ key: 'google-requetes', label: 'Requêtes Google' }, { key: 'google-pages', label: 'Pages Google' }],
 };
 
-const today = () => dayjs().tz(TZ).format('YYYY-MM-DD');
+const today = () => auMaroc().format('YYYY-MM-DD');
 function presetRange(p: string): { from: string; to: string } {
   const preset = PRESETS.find((x) => x.value === p) ?? PRESETS[2];
   const to = today();
@@ -111,7 +112,7 @@ function Statistics() {
         allowClear={false}
         format="DD/MM/YYYY"
         value={[dayjs(range.from), dayjs(range.to)]}
-        disabledDate={(d) => d.isAfter(dayjs())}
+        disabledDate={(d) => d.format('YYYY-MM-DD') > today()}
         onChange={(v) => v?.[0] && v[1] && setParams({ periode: 'perso', du: v[0].format('YYYY-MM-DD'), au: v[1].format('YYYY-MM-DD') })}
       />
       <Select

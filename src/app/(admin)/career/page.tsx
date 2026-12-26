@@ -1,7 +1,9 @@
 'use client';
 
-import { PageContainer, ProFormDateTimePicker, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
+import { ProFormDateTimePicker } from '@/components/date-time';
 import { useQuery } from '@tanstack/react-query';
 import { App, Button, Input, Tabs, Tag } from 'antd';
 import { useRef, useState } from 'react';
@@ -72,8 +74,6 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
         if (open) setOpened(initial && fields(initial));
         else outdated.closed();
       }}
-      // Sans cela, l'affichage JJ/MM/AAAA devient la valeur : 05/12 serait enregistré le 12 mai
-      dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       modalProps={{ destroyOnHidden: true }}
       initialValues={initial ? { ...initial, venue: initial.venue ?? undefined, endsAt: initial.endsAt ?? undefined, organizer: initial.organizer ?? undefined, externalUrl: initial.externalUrl ?? undefined } : { kind: 'fair', status: 'draft' }}
@@ -87,11 +87,10 @@ function EventFormModal({ initial, trigger, onDone }: { initial?: CampusEvent; t
       <ProFormTextArea name="description" label="Description" rules={[{ required: true, min: 20, max: 6000 }]} fieldProps={{ rows: 5, showCount: true, maxLength: 6000 }} />
       <ProFormText name="city" label="Ville" rules={[{ required: true, min: 2, max: 80 }]} />
       <ProFormText name="venue" label="Lieu" rules={[{ max: 160 }]} />
-      <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} fieldProps={{ format: 'DD/MM/YYYY HH:mm' }} />
+      <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} />
       <ProFormDateTimePicker
         name="endsAt"
         label="Fin"
-        fieldProps={{ format: 'DD/MM/YYYY HH:mm' }}
         dependencies={['startsAt']}
         rules={[({ getFieldValue }) => ({ validator: async (_, end) => { if (end && getFieldValue('startsAt') && dayjs(end).isBefore(dayjs(getFieldValue('startsAt')))) throw new Error('La fin doit suivre le début.'); } })]}
       />

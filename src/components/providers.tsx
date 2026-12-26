@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import '@/lib/format';
 import { SessionGuard } from '@/components/session-guard';
-import { BRAND } from '@/lib/brand';
+import { BRAND, TAG_TEXT } from '@/lib/brand';
 
 /**
  * Thème antd = charte Wisal (refonte visuelle du 20/12/2026, mêmes jetons que le site) : fond blanc, titres marine,
@@ -21,9 +21,25 @@ export const theme = {
     colorLink: BRAND.accent,
     colorLinkHover: BRAND.accentHover,
     colorError: BRAND.danger,
+    colorWarning: BRAND.warning,
+    // Fonds clairs donnés : ceux qu'antd déduit d'une couleur foncée sont gris (#aabdb9, texte à 2,6:1)
+    colorPrimaryBg: BRAND.accentSoft,
+    colorPrimaryBorder: BRAND.accentLine,
+    colorSuccessBg: BRAND.accentSoft,
+    colorSuccessBorder: BRAND.accentLine,
+    colorInfoBg: BRAND.accentSoft,
+    colorInfoBorder: BRAND.accentLine,
+    colorErrorBg: BRAND.dangerSoft,
+    colorErrorBorder: BRAND.dangerLine,
+    colorWarningBg: BRAND.warningSoft,
+    colorWarningBorder: BRAND.warningLine,
+    ...TAG_TEXT,
     colorTextBase: BRAND.ink,
     colorTextHeading: BRAND.navy,
     colorTextSecondary: BRAND.muted,
+    colorTextDescription: BRAND.hint,
+    colorTextTertiary: BRAND.hint, // liens du bas d'une carte, icônes
+    colorTextPlaceholder: BRAND.hint,
     colorBgLayout: BRAND.page,
     colorBorder: BRAND.fieldBorder,
     colorBorderSecondary: BRAND.border,

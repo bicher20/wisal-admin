@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormSelect, ProFormSwitch, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Tag, Typography } from 'antd';
@@ -45,8 +46,9 @@ export default function Categories() {
   const pricing = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
   const general = (pricing.data?.['equip.pricing'] as { globalCoefficient?: number } | undefined)?.globalCoefficient;
   return (
-    <PageContainer title="Équipement — catégories" content={general ? <Typography.Text type="secondary">
-      <TaxonomyNotice scheme="equip.category" />Coefficient général : {general} (modifiable dans Paramètres).</Typography.Text> : undefined}>
+    // Ligne du coefficient réservée pendant la lecture, avis toujours là : rien ne descend une fois les réglages lus
+    <PageContainer title="Équipement — catégories" content={general || pricing.isPending ? <Typography.Text type="secondary">{general ? `Coefficient général : ${general} (modifiable dans Paramètres).` : '\u00a0'}</Typography.Text> : undefined}>
+      <TaxonomyNotice scheme="equip.category" />
       <QueryState isPending={cats.isPending} error={cats.error}>
         <ProTable<Category>
           rowKey="id"

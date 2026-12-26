@@ -1,10 +1,10 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { Tabs, Typography } from 'antd';
 import { api } from '@/lib/api';
-import { dayjs, fmtDateTime, fullName } from '@/lib/format';
+import { fmtDateTime, fullName, joursMaroc } from '@/lib/format';
 import { allowedTabs } from '@/lib/permissions';
 import { useCan } from '@/lib/session';
 import { pageQuery, pageResult } from '@/lib/table';
@@ -58,8 +58,7 @@ function Journal() {
             targetType: params.targetType || undefined,
             targetId: params.targetId || undefined,
             byStaff: params.byStaff === 'true' ? 'true' : undefined,
-            from: range ? dayjs(range[0]).startOf('day').toISOString() : undefined,
-            to: range ? dayjs(range[1]).endOf('day').toISOString() : undefined,
+            ...joursMaroc(range),
             limit: pageSize,
             offset: ((params.current ?? 1) - 1) * pageSize,
           },
@@ -121,7 +120,7 @@ function FullAudit() {
           const range = params.createdAt as [string, string] | undefined;
           const items = (
             await api<{ items: Entry[] }>('/api/admin/audit', {
-              query: { action: params.action, targetType: params.targetType, targetId: params.targetId, from: range ? dayjs(range[0]).startOf('day').toISOString() : undefined, to: range ? dayjs(range[1]).endOf('day').toISOString() : undefined, limit: p.limit, offset: p.offset },
+              query: { action: params.action, targetType: params.targetType, targetId: params.targetId, ...joursMaroc(range), limit: p.limit, offset: p.offset },
             })
           ).items;
           return pageResult(items, p.current, p.pageSize);

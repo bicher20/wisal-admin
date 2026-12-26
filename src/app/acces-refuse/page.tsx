@@ -9,7 +9,7 @@ export default function Page() {
   return (
     <Result
       status="403"
-      title="Accès réservé à l’équipe Wisal"
+      title={<h1 className="page-title">Accès réservé à l’équipe Wisal</h1>}
       subTitle="Ce compte n’a pas accès à l’administration. Si vous êtes praticien ou annonceur, utilisez votre espace sur le site."
       extra={[
         <Button key="site" type="primary" href={`${env.NEXT_PUBLIC_SITE_URL}/espace`}>
