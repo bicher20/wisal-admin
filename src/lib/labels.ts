@@ -57,6 +57,11 @@ export const EVENT_TYPES: Record<string, string> = {
   recontact_due: 'Relance programmée : demande rouverte',
 };
 
+/** Projet de cabinet du client : types, étapes dans l'ordre et états (contrat du 27/12/2026). */
+export const CABINET_KINDS: Record<string, string> = { creation: 'Création de cabinet', takeover: 'Reprise de cabinet', extension: 'Agrandissement ou rénovation', equipment: 'Renouvellement du matériel' };
+export const CABINET_STEPS: Record<string, string> = { preparation: 'Préparation', local: 'Local', finance: 'Financement', design: 'Aménagement', build: 'Travaux', equip: 'Équipement', team: 'Équipe', opening: 'Ouverture' };
+export const CABINET_STATES: Record<string, string> = { todo: 'À faire', active: 'Commencée', waiting: 'Demande en cours', answered: 'Réponse à lire', done: 'Réglée', skipped: 'Pas concernée' };
+
 export const LISTING_STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
   pending_review: { label: 'En modération', color: 'processing' },

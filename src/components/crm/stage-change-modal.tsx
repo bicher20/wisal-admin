@@ -1,11 +1,11 @@
 'use client';
 
-import { Form, Input, Modal } from 'antd';
+import { Alert, Form, Input, Modal } from 'antd';
 import { Select } from '@/components/select';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
-import { PartnerField, useTransmission } from './consents';
+import { NothingSent, PartnerField, useTransmission } from './consents';
 import { stageDraft } from './use-crm';
 
 /** Étape qui annonce la transmission au client : elle demande à quel partenaire. */
@@ -18,6 +18,7 @@ export function StageChangeModal({
   stage,
   lostReasons,
   pending,
+  notice,
   onCancel,
   onConfirm,
 }: {
@@ -27,6 +28,8 @@ export function StageChangeModal({
   stage: Stage | null;
   lostReasons: LostReason[];
   pending: boolean;
+  /** Conséquence à dire avant de confirmer. */
+  notice?: string;
   onCancel: () => void;
   onConfirm: (v: { lostReason?: string; note?: string; partnerId?: string }) => void;
 }) {
@@ -49,7 +52,13 @@ export function StageChangeModal({
     >
       <Form form={form} layout="vertical">
         <KeepDraft id={stageDraft(leadId, stage?.key)} />
-        {open && stage?.key === TRANSFERRED && <PartnerField t={t} />}
+        {notice && <Alert type="warning" showIcon style={{ marginBottom: 16 }} title={notice} />}
+        {open && stage?.key === TRANSFERRED && (
+          <>
+            <NothingSent moving />
+            <PartnerField t={t} />
+          </>
+        )}
         {stage?.kind === 'lost' && (
           <Form.Item name="lostReason" label="Motif" rules={[{ required: true, message: 'Choisissez un motif.' }]}>
             <Select options={lostReasons.filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} placeholder="Motif de perte" />

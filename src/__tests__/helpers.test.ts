@@ -10,6 +10,9 @@ describe('leadContact', () => {
     expect(leadContact({ requester: { id: 'u1', firstName: 'Sara', lastName: 'Idrissi', email: 's@x.ma', phone: '+212600000000' }, guest: { name: null, email: null, phone: null } })).toEqual({ name: 'Sara Idrissi', email: 's@x.ma', phone: '+212600000000', guest: false });
     expect(leadContact({ requester: { id: null, firstName: null, lastName: null, email: null, phone: null }, guest: { name: 'Nadia', email: 'n@x.ma', phone: '+212655' } })).toMatchObject({ name: 'Nadia', guest: true });
   });
+  it('visiteur à l’adresse d’un compte : ses coordonnées saisies, et le compte à part (E1)', () => {
+    expect(leadContact({ requester: { id: 'u1', firstName: 'Sara', lastName: 'Idrissi', email: 's@x.ma', phone: '+212600000000' }, guest: { name: 'Nadia', email: 's@x.ma', phone: '+212655' } })).toEqual({ name: 'Nadia', email: 's@x.ma', phone: '+212655', guest: true, account: { id: 'u1', name: 'Sara Idrissi' } });
+  });
 });
 
 describe('slaState', () => {

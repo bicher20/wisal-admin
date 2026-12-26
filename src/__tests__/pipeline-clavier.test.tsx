@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { afficher, installerNavigateur } from './aide/ecran';
 
+vi.mock('next/navigation', async () => (await import('./aide/collegue')).fausseNavigation);
 // A10-8 : Entrée sur le nom du contact ouvre la fiche, sans lancer le déplacement au clavier de la carte
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
