@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fmtDate, fmtDateTime } from '@/lib/format';
+import { auMaroc, fmtDate, fmtDateTime } from '@/lib/format';
 
 /** Navigateur aux données de fuseaux d'avant septembre 2026 : une heure de plus au Maroc toute l'année. */
 function anciennesDonnees() {
@@ -25,5 +25,20 @@ describe('Heure du Maroc (UTC+0 toute l’année depuis le 20/09/2026)', () => {
   });
   it('avant le changement : UTC+1, comme alors', () => {
     expect(fmtDateTime('2026-06-10T09:00:00Z')).toBe('10/06/2026 10:00');
+  });
+  // Échéance d'un bon de laboratoire, disponibilité d'un candidat, courbes des statistiques : l'API les donne sans fuseau
+  it.each(['Etc/GMT-1', 'UTC', 'America/New_York'])('date sans heure ni fuseau : gardée telle quelle, poste réglé sur %s', (poste) => {
+    const avant = process.env.TZ;
+    process.env.TZ = poste;
+    try {
+      anciennesDonnees();
+      expect(new Date('2027-01-20T00:00').getTimezoneOffset()).toBe({ 'Etc/GMT-1': -60, UTC: 0, 'America/New_York': 300 }[poste]);
+      expect(fmtDate('2027-01-20')).toBe('20/01/2027');
+      expect(fmtDate('2026-06-10')).toBe('10/06/2026');
+      expect(auMaroc('2027-01-20 14:00:00').format('DD/MM HH:mm')).toBe('20/01 14:00');
+    } finally {
+      if (avant === undefined) delete process.env.TZ;
+      else process.env.TZ = avant;
+    }
   });
 });
