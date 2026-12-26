@@ -89,6 +89,14 @@ h4,
   max-width: 100vw;
   overflow: hidden;
 }
+/* Barre d'un tableau (période, filtre, export) : à la ligne quand elle ne tient pas, la page ne glisse jamais de côté */
+.ant-pro-table-list-toolbar-container,
+.ant-pro-table-list-toolbar-right,
+.ant-pro-table-list-toolbar-right > div {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
 @media (max-width: 991px) {
   .ant-table-wrapper .ant-table-container,
   .ant-table-wrapper .ant-table-content,
@@ -105,6 +113,7 @@ h4,
     min-width: 160px;
   }
   /* Une ligne de filtres passe à la ligne : aucun de ses éléments n'est plus large que l'écran */
+  .ant-space,
   .ant-space-item,
   .ant-input-search {
     max-width: 100%;
