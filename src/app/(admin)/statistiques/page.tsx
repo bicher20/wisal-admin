@@ -11,7 +11,7 @@ import { useStatus } from '@/components/stats/api';
 import { SettingsTab } from '@/components/stats/settings-tab';
 import { ContentTab, EventsTab, FunnelsTab, OverviewTab, SearchConsoleTab, SearchTab, VitalsTab } from '@/components/stats/tabs';
 import { api } from '@/lib/api';
-import { dayjs, TZ } from '@/lib/format';
+import { auMaroc, dayjs } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { permissionsOf } from '@/lib/permissions';
 import { useMe } from '@/lib/session';
@@ -47,7 +47,7 @@ const EXPORTS: Record<string, { key: string; label: string }[]> = {
   referencement: [{ key: 'google-requetes', label: 'Requêtes Google' }, { key: 'google-pages', label: 'Pages Google' }],
 };
 
-const today = () => dayjs().tz(TZ).format('YYYY-MM-DD');
+const today = () => auMaroc().format('YYYY-MM-DD');
 function presetRange(p: string): { from: string; to: string } {
   const preset = PRESETS.find((x) => x.value === p) ?? PRESETS[2];
   const to = today();
