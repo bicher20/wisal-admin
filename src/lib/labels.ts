@@ -92,6 +92,7 @@ export const PLATFORM_RELATIONS: Record<string, string> = {
   moderator: 'Modération',
   sales: 'Commercial (CRM)',
   editor: 'Contenus (CMS, publicités)',
+  notifications_manager: 'Notifications et e-mails',
   staff: 'Équipe (accès de base)',
 };
 
