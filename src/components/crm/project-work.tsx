@@ -1,16 +1,17 @@
 'use client';
 
 import { FilePdfOutlined, PaperClipOutlined } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Form, Input, Popconfirm, Space, Table, Tag, Typography } from 'antd';
 import { useState } from 'react';
-import { KeepDraft } from '@/components/keep-draft';
+import { KeepDraft, ModalForm } from '@/components/keep-draft';
 import { QueryState } from '@/components/query-state';
-import { api, errorMessage } from '@/lib/api';
+import { Select } from '@/components/select';
+import { api, ApiError, errorMessage } from '@/lib/api';
 import { env } from '@/lib/env';
 import { removeDraft } from '@/lib/form-drafts';
 import { fmtDate, fmtMad, isPast } from '@/lib/format';
-import { useAction } from '@/lib/hooks';
+import { saved, useAction } from '@/lib/hooks';
 import type { LeadDetail } from '@/lib/types';
 import { CLOSED, declineReason, isChosen, PROJECT_STATUS, quotesOf, type ForwardRow, type ProjectDetail } from './project';
 
@@ -171,6 +172,45 @@ export function ProjectForwards({ forwards, lead, isPicked }: { forwards: Forwar
   );
 }
 
+/** Client sans compte : l'équipe enregistre la proposition qu'il retient, et comment il l'a dit. */
+function Choice({ lead: l, quotes, chosenId }: { lead: LeadDetail; quotes: ForwardRow[]; chosenId?: string }) {
+  const [open, setOpen] = useState(false);
+  const qc = useQueryClient();
+  const save = useAction((body: { forwardId: string; note: string }) => api(`/api/admin/crm/leads/${l.id}/project-choice`, { body }), {
+    success: 'Choix du client enregistré',
+    invalidate: REFRESH,
+    // Le client s'est inscrit entre-temps : la fiche relue le montre
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'CLIENT_HAS_ACCOUNT') void qc.invalidateQueries({ queryKey: ['leads', l.id] });
+    },
+  });
+  const others = quotes.filter((f) => f.forwardId !== chosenId);
+  if (!others.length) return null;
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>{chosenId ? 'Il a changé d’avis' : 'Enregistrer son choix'}</Button>
+      <ModalForm<{ forwardId: string; note: string }>
+        name="choix"
+        draftId="choix-client"
+        title="Enregistrer le choix du client"
+        open={open}
+        onOpenChange={setOpen}
+        modalProps={{ destroyOnHidden: true }}
+        submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
+        onFinish={(v) => saved(save.mutateAsync({ forwardId: v.forwardId, note: v.note.trim() }))}
+      >
+        <Form.Item name="forwardId" label="Proposition retenue" rules={[{ required: true, message: 'Choisissez une proposition.' }]}>
+          <Select placeholder="Professionnel" options={others.map((f) => ({ value: f.forwardId, label: `${f.proName}${f.amountMad === null ? '' : ` · ${fmtMad(f.amountMad)}`}` }))} />
+        </Form.Item>
+        <Form.Item name="note" label="Comment l’a-t-il dit ?" rules={[{ required: true, whitespace: true, message: 'Dites comment le client a donné son choix.' }, { min: 3, message: 'Trois caractères au moins.' }]}>
+          <Input.TextArea rows={3} maxLength={1000} placeholder="Par téléphone le 12 janvier, par e-mail…" />
+        </Form.Item>
+        <Alert type="info" showIcon title="Le professionnel est prévenu" description="Ce choix n’ouvre pas les coordonnées du client : son accord pour ce professionnel se demande à part." />
+      </ModalForm>
+    </>
+  );
+}
+
 /** Traitement complet d'une demande d'aménagement ou de travaux, dans la fiche du CRM. */
 export function ProjectWork({ project: p, lead, clientName, onClose }: { project: ProjectDetail; lead: LeadDetail; clientName: string; onClose: () => void }) {
   const [form] = Form.useForm<{ note?: string }>();
@@ -191,8 +231,9 @@ export function ProjectWork({ project: p, lead, clientName, onClose }: { project
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <ProjectForwards forwards={p.forwards} lead={lead} isPicked={(f) => isChosen(p, f)} />
       {!closed && !chosen && quotes.length > 0 && (
-        <Typography.Text type="secondary">{lead.requester?.id ? 'Le client choisit une proposition depuis son espace. Son choix s’affichera ici.' : 'Ce client n’a pas de compte : il ne peut pas choisir en ligne. Voyez son choix avec lui, puis notez-le.'}</Typography.Text>
+        <Typography.Text type="secondary">{lead.requester?.id ? 'Le client choisit une proposition depuis son espace. Son choix s’affichera ici.' : 'Ce client n’a pas de compte : il ne peut pas choisir en ligne. Voyez son choix avec lui, puis enregistrez-le.'}</Typography.Text>
       )}
+      {!closed && !lead.requester?.id && quotes.length > 0 && <Choice lead={lead} quotes={quotes} chosenId={chosen?.forwardId} />}
       {!closed && (
         <div>
           {choosing ? (

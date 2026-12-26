@@ -7,6 +7,8 @@ import { champ, choisir, cliquer, envois, etat, page, type Doc } from './aide/co
 /** Fiche d'une demande : tout le traitement sur un écran (contrat du 27/12/2026). */
 vi.mock('next/navigation', async () => ({ ...(await import('./aide/collegue')).fausseNavigation, useParams: () => ({ id: 'l1' }) }));
 vi.mock('@/lib/api', async (orig) => (await import('./aide/collegue')).fausseApi(await orig()));
+const { ApiError } = await import('@/lib/api');
+const { fmtMad } = await import('@/lib/format');
 const { morningIn } = await import('@/components/crm/follow-up');
 beforeAll(installerNavigateur);
 beforeEach(() => {
@@ -121,6 +123,53 @@ describe('traitement d’un projet dans la fiche', { timeout: 120_000 }, () => {
     expect((await screen.findByTestId('pro-f1', {}, T)).textContent).toMatch(/300.000 MAD/);
     expect(screen.queryByText('Solliciter d’autres professionnels')).toBeNull();
     expect(etat.lectures(PROJET)).toBe(0);
+  });
+});
+
+describe('client sans compte : son choix enregistré par l’équipe', { timeout: 120_000 }, () => {
+  const sansCompte = () => demande({ requester: null, guest: { name: 'Lina K', email: 'l@a.test', phone: '06' } });
+  const remplir = async () => {
+    await cliquer('Enregistrer son choix');
+    await trouver(/n’ouvre pas les coordonnées/);
+    await waitFor(() => champ('choix_forwardId'), T);
+    await choisir('choix_forwardId', `Atelier 2 · ${fmtMad(400000)}`);
+  };
+  const valider = async () => fireEvent.click((await screen.findAllByText('Enregistrer', {}, T)).at(-1)!);
+  it('note obligatoire, puis envoyée avec la proposition', async () => {
+    await ouvrir(sansCompte());
+    await remplir();
+    await valider();
+    expect(await trouver('Dites comment le client a donné son choix.')).toBeTruthy();
+    expect(envois()).toEqual([]);
+    fireEvent.change(champ('choix_note'), { target: { value: 'Par téléphone' } });
+    await valider();
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/project-choice`, { forwardId: 'f2', note: 'Par téléphone' }]]), T);
+  });
+  it('compte créé entre-temps (CLIENT_HAS_ACCOUNT) : dit, et la fiche est relue', async () => {
+    await ouvrir(sansCompte());
+    await remplir();
+    fireEvent.change(champ('choix_note'), { target: { value: 'Par téléphone' } });
+    etat.refus = () => {
+      etat.donnees[LEAD] = demande();
+      return new ApiError(409, 'CLIENT_HAS_ACCOUNT', 'Ce praticien a un compte : c’est à lui de retenir une proposition, depuis son espace.');
+    };
+    await valider();
+    expect(await trouver(/c’est à lui de retenir une proposition/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Enregistrer son choix')).toBeNull(), T);
+  });
+  it('client avec compte : bouton absent', async () => {
+    await ouvrir();
+    await screen.findByTestId('pro-f1', {}, T);
+    expect(screen.queryByText('Enregistrer son choix')).toBeNull();
+  });
+  it('projet déjà clos, demande encore ouverte : la clôture vise le CRM, pas le projet', async () => {
+    await ouvrir(demande({ projectRequest: { id: 'j1', status: 'cancelled' } }), projet({ status: 'cancelled' }));
+    fireEvent.click(await trouver('Clore dans le CRM'));
+    fireEvent.click(await trouver('Sans suite'));
+    await waitFor(() => champ('lostReason'), T);
+    await choisir('lostReason', 'Trop cher');
+    fireEvent.click(await trouver('Clore sans suite'));
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/stage`, { stage: 'lost', seenStage: 'new', lostReason: 'price' }]]), T);
   });
 });
 

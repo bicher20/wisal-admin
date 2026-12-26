@@ -143,8 +143,8 @@ export default function LeadPage() {
                       type="warning"
                       showIcon
                       title={l.closedAt ? 'Demande close dans le CRM, projet encore ouvert' : 'Projet clos, demande encore ouverte dans le CRM'}
-                      description={l.closedAt ? 'Le client et les professionnels attendent peut-être encore : clôturez aussi le projet.' : 'Changez son étape dans « Suivi » pour la clore aussi.'}
-                      action={l.closedAt && manages ? <Button size="small" onClick={() => setClosing(true)}>Clore le projet</Button> : undefined}
+                      description={l.closedAt ? 'Le client et les professionnels attendent peut-être encore : clôturez aussi le projet.' : 'Clôturez aussi la demande, avec le même résultat que le projet.'}
+                      action={l.closedAt ? manages && <Button size="small" onClick={() => setClosing(true)}>Clore le projet</Button> : !stages.isError && <Button size="small" onClick={() => setClosing(true)}>Clore dans le CRM</Button>}
                     />
                   )}
                   <Card title="Besoin">
@@ -299,7 +299,7 @@ export default function LeadPage() {
                 </Space>
               </Col>
             </Row>
-            <CloseModal open={closing} lead={l} projectId={manages ? projectId : null} stages={stages.data ?? []} lostReasons={lostReasons.data ?? []} onDone={() => setClosing(false)} />
+            <CloseModal open={closing} lead={l} projectId={manages && !(projectStatus && CLOSED.includes(projectStatus)) ? projectId : null} stages={stages.data ?? []} lostReasons={lostReasons.data ?? []} onDone={() => setClosing(false)} />
           </>
         )}
       </QueryState>
