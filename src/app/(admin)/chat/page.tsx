@@ -1,9 +1,10 @@
 'use client';
 
 import { SendOutlined } from '@ant-design/icons';
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Button, Card, Col, Empty, Input, List, Popconfirm, Row, Segmented, Select, Space, Tag, Typography } from 'antd';
+import { Badge, Button, Card, Col, Empty, Input, List, Popconfirm, Row, Segmented, Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
@@ -62,7 +63,7 @@ function Thread({ row, onChanged }: { row: Row; onChanged: () => void }) {
       extra={
         <Space wrap>
           {conv.leadId && <Link href={`/crm/${conv.leadId}`}>Demande liée</Link>}
-          <Select size="small" style={{ width: 180 }} allowClear placeholder="Attribuer" value={conv.assigneeId ?? undefined} options={staff.options} disabled={staff.isError} onChange={(v) => assign.mutate(v ?? null)} />
+          <Select size="small" style={{ width: 180 }} allowClear aria-label="Attribuer à" placeholder="Attribuer" value={conv.assigneeId ?? undefined} options={staff.options} disabled={staff.isError} onChange={(v) => assign.mutate(v ?? null)} />
           {conv.status === 'open' && (
             <Popconfirm title="Clôturer la conversation ?" okText="Clôturer" cancelText="Annuler" onConfirm={() => close.mutateAsync(undefined)}>
               <Button size="small">Clôturer</Button>

@@ -36,8 +36,9 @@ import { useQuery } from '@tanstack/react-query';
 import { App, Badge, Button, Dropdown, Result, Spin } from 'antd';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { cloneElement, isValidElement, useEffect, useMemo, useState } from 'react';
 import { DraftsBanner } from '@/components/keep-draft';
+import { AccessibleDom } from '@/components/accessible-dom';
 import { Unreachable } from '@/components/unreachable';
 import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
@@ -151,6 +152,22 @@ const route = {
   ],
 };
 
+/** Replier ou déplier le menu : un vrai bouton (rôle, nom français, clavier), là où ProLayout rend un `div` nommé « collapse ». */
+function collapseButton(dom: React.ReactNode) {
+  if (!isValidElement<React.HTMLAttributes<HTMLElement> & { collapsed?: boolean }>(dom)) return dom;
+  const { collapsed, onClick } = dom.props;
+  return cloneElement(dom, {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': collapsed ? 'Déplier le menu' : 'Replier le menu',
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      onClick?.(e as unknown as React.MouseEvent<HTMLElement>);
+    },
+  });
+}
+
 /** Mise en page de l'administration : menu latéral clair, accès réservé à l'équipe avec double authentification. */
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -200,11 +217,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       title={false}
       // eslint-disable-next-line @next/next/no-img-element -- logo SVG officiel (charte du client)
       logo={<img src="/brand/wisal-logo-compact.svg" alt="Wisal.ma — administration" style={{ height: 28, width: 'auto' }} />}
+      // Le logo seul, comme l'original (menu, ou en-tête du téléphone : sans `sider`) mais sans le h1 vide qu'il y ajoute : le h1 est le titre de l'écran
+      menuHeaderRender={(logo, _, sider) => (sider ? !sider.isMobile && <a>{logo}</a> : logo)}
       layout="side"
       fixSiderbar
       route={menu}
       location={{ pathname }}
       token={{ sider: { colorMenuBackground: BRAND.white, colorTextMenuSelected: BRAND.accent, colorBgMenuItemSelected: BRAND.accentSoft } }}
+      collapsedButtonRender={(_, dom) => collapseButton(dom)}
       menuItemRender={(item, dom) => {
         const count = item.path === '/chat' ? unreadCount : item.path === '/notifications' ? notifCount : 0;
         const content = count > 0 ? <Badge count={count} size="small" offset={[10, 0]}>{dom}</Badge> : dom;
@@ -221,6 +241,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       }}
       menuFooterRender={(props) => (props?.collapsed ? null : <div style={{ fontSize: 12, color: '#64748b', padding: '0 16px 12px', overflowWrap: 'anywhere' }}>Connecté : {me.email}</div>)}
     >
+      <AccessibleDom />
       <DevicesModal open={devices} onClose={() => setDevices(false)} />
       <DraftsBanner />
       {allowed ? (
@@ -228,7 +249,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       ) : (
         <Result
           status="403"
-          title="Accès refusé"
+          title={<h1 className="page-title">Accès refusé</h1>}
           subTitle="Votre rôle ne donne pas accès à cette section. Demandez l’accès à un super admin si vous en avez besoin."
           extra={<Link href="/"><Button type="primary">Revenir au tableau de bord</Button></Link>}
         />

@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { ProFormDateTimePicker } from '@/components/date-time';
 import { useQuery } from '@tanstack/react-query';

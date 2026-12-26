@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { App, Button, Descriptions, Empty, Input, Select, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { App, Button, Descriptions, Empty, Input, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useEffect, useState } from 'react';
 import { api, ApiError, apiResponse, errorMessage } from '@/lib/api';
 import { fmtDateTime } from '@/lib/format';

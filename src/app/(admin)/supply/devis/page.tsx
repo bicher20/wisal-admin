@@ -1,6 +1,6 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
 import { Descriptions, Drawer, Input, Segmented, Space, Table, Tag, Typography } from 'antd';

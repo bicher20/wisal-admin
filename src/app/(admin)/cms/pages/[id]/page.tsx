@@ -1,8 +1,9 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Select, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Col, Drawer, Form, Input, List, Popconfirm, Row, Space, Switch, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BlockEditor, cleanBlocks } from '@/components/cms/block-editor';

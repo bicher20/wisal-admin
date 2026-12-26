@@ -3,7 +3,8 @@
 import { ProForm, ProFormSelect, ProFormSwitch, ProFormText, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Form, Input, Popconfirm, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Form, Input, Popconfirm, Segmented, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { changedFields, NOTHING } from '@/lib/changes';
@@ -405,7 +406,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
                     dataIndex: 'role',
                     width: 170,
                     render: (r: string, m) => (
-                      <Select size="small" value={r} style={{ width: 150 }} onChange={(next) => (next === 'owner' ? modal.confirm({ title: `Transférer la propriété à ${m.name} ?`, content: 'Le propriétaire actuel devient administrateur.', okText: 'Transférer', cancelText: 'Annuler', onOk: () => setRoleOf.mutateAsync({ userId: m.userId, role: next }) }) : setRoleOf.mutate({ userId: m.userId, role: next }))} options={Object.entries(ROLES).map(([value, label]) => ({ value, label }))} />
+                      <Select size="small" aria-label={`Rôle de ${m.name}`} value={r} style={{ width: 150 }} onChange={(next) => (next === 'owner' ? modal.confirm({ title: `Transférer la propriété à ${m.name} ?`, content: 'Le propriétaire actuel devient administrateur.', okText: 'Transférer', cancelText: 'Annuler', onOk: () => setRoleOf.mutateAsync({ userId: m.userId, role: next }) }) : setRoleOf.mutate({ userId: m.userId, role: next }))} options={Object.entries(ROLES).map(([value, label]) => ({ value, label }))} />
                     ),
                   },
                   {
@@ -458,7 +459,7 @@ export function OrgEditor({ id, onChanged }: { id: string; onChanged: () => void
                 <div style={{ flex: 1 }}>
                   <OwnerSelect value={member} onChange={setMember} />
                 </div>
-                <Select value={role} style={{ width: 160 }} onChange={setRole} options={Object.entries(ROLES).map(([value, label]) => ({ value, label }))} />
+                <Select aria-label="Rôle" value={role} style={{ width: 160 }} onChange={setRole} options={Object.entries(ROLES).map(([value, label]) => ({ value, label }))} />
                 <Button disabled={!member} loading={setRoleOf.isPending} onClick={() => member && setRoleOf.mutate({ userId: member, role })}>
                   Ajouter
                 </Button>

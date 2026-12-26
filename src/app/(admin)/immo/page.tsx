@@ -1,6 +1,6 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { Tabs } from 'antd';
 import { ContentListings } from '@/components/content/content-listings';
 import { ListingsModeration } from '@/components/rubrics/listings-moderation';

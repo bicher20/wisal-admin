@@ -1,6 +1,7 @@
 'use client';
 
-import { Form, Input, Modal, Select } from 'antd';
+import { Form, Input, Modal } from 'antd';
+import { Select } from '@/components/select';
 import { useEffect } from 'react';
 import type { LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';

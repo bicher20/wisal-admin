@@ -2,7 +2,8 @@
 
 import { ProFormText, ProFormTextArea } from '@ant-design/pro-components';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Descriptions, Empty, Form, Input, List, Pagination, Progress, Radio, Select, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Empty, Form, Input, List, Pagination, Progress, Radio, Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useState } from 'react';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';

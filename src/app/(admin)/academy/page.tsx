@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Descriptions, Drawer, Empty, Input, Segmented, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { ContentCourses } from '@/components/content/content-courses';
 import { QueryState } from '@/components/query-state';
@@ -144,7 +146,7 @@ function AllSessions() {
       params={{ when, status, q }}
       toolBarRender={() => [
         <Input.Search key="q" allowClear placeholder="Formation, ville ou organisme" style={{ width: 240 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
-        <Select key="st" allowClear placeholder="Tous les statuts" style={{ width: 160 }} value={status} onChange={setStatus} options={[{ value: 'scheduled', label: 'Programmées' }, { value: 'cancelled', label: 'Annulées' }]} />,
+        <Select key="st" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 160 }} value={status} onChange={setStatus} options={[{ value: 'scheduled', label: 'Programmées' }, { value: 'cancelled', label: 'Annulées' }]} />,
         <Segmented key="w" value={when} onChange={(v) => setWhen(String(v))} options={Object.entries(WHEN).map(([value, label]) => ({ value, label }))} />,
       ]}
       request={async (params) => {

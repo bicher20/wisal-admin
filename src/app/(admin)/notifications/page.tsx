@@ -1,9 +1,10 @@
 'use client';
 
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Badge, Button, Card, Col, Empty, Form, List, Row, Segmented, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
+import { Alert, Badge, Button, Card, Col, Empty, Form, List, Row, Segmented, Space, Switch, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -39,7 +40,7 @@ function Feed() {
       title={
         <Space wrap>
           <Segmented value={unread ? 'unread' : 'all'} onChange={(v) => setUnread(v === 'unread')} options={[{ value: 'all', label: 'Toutes' }, { value: 'unread', label: `Non lues${q.data ? ` (${q.data.unread})` : ''}` }]} />
-          <Select allowClear placeholder="Toutes les catégories" style={{ width: 200 }} value={category} onChange={setCategory} options={TEAM_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
+          <Select allowClear aria-label="Catégorie" placeholder="Toutes les catégories" style={{ width: 200 }} value={category} onChange={setCategory} options={TEAM_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABELS[c] }))} />
         </Space>
       }
       extra={<Button onClick={() => read.mutate('all')} disabled={!q.data?.unread}>Tout marquer comme lu</Button>}

@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, StatisticCard } from '@ant-design/pro-components';
+import { StatisticCard } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Card, Col, List, Row, Tag, Typography } from 'antd';
 import Link from 'next/link';

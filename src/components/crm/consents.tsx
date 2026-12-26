@@ -1,7 +1,8 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Form, Popconfirm, Select, Skeleton, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, Button, Form, Popconfirm, Skeleton, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';

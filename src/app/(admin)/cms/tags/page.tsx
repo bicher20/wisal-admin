@@ -1,8 +1,10 @@
 'use client';
 
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
-import { Alert, App, Form, Button, Descriptions, Input, Modal, Segmented, Select, Space, Tabs, Tag, Typography } from 'antd';
+import { Alert, App, Form, Button, Descriptions, Input, Modal, Segmented, Space, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { QueryState } from '@/components/query-state';

@@ -1,6 +1,7 @@
 'use client';
 
-import { PageContainer, ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';

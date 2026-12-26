@@ -2,10 +2,12 @@
 
 import { TagSelect } from '@/components/tags/tag-select';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { PageContainer, ProFormDigit, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProFormDigit, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { App, Button, Drawer, Form, Input, Select, Space, Switch, Tabs, Tag, Typography } from 'antd';
+import { App, Button, Drawer, Form, Input, Space, Switch, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { TaxonomyNotice } from '@/components/content/taxonomy-notice';
@@ -169,7 +171,7 @@ function Articles() {
         params={{ type }}
         headerTitle="Articles et guides (contenu dans le CMS, métadonnées ici)"
         toolBarRender={() => [
-          <Select key="t" value={type} onChange={setType} style={{ width: 140 }} options={[{ value: 'article', label: 'Articles' }, { value: 'guide', label: 'Guides' }]} />,
+          <Select key="t" aria-label="Type" value={type} onChange={setType} style={{ width: 140 }} options={[{ value: 'article', label: 'Articles' }, { value: 'guide', label: 'Guides' }]} />,
           <Link key="n" href="/cms/pages">
             <Button>Nouveau contenu (CMS)</Button>
           </Link>,

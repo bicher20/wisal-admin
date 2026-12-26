@@ -1,8 +1,9 @@
 'use client';
 
 import { DownloadOutlined, ExportOutlined, ReloadOutlined } from '@ant-design/icons';
-import { PageContainer } from '@ant-design/pro-components';
-import { Button, DatePicker, Dropdown, Grid, Segmented, Select, Space, Tabs } from 'antd';
+import { PageContainer } from '@/components/page-container';
+import { Button, DatePicker, Dropdown, Grid, Segmented, Space, Tabs } from 'antd';
+import { Select } from '@/components/select';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useMemo } from 'react';
 import { useCsvDownload } from '@/components/content/shared';

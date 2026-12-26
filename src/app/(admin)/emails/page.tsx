@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Select, Space, Statistic, Switch, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, Descriptions, Empty, Form, Input, InputNumber, Modal, Popconfirm, Progress, Row, Space, Statistic, Switch, Tabs, Tag, Tooltip, Typography, theme } from 'antd';
+import { Select } from '@/components/select';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useRef, useState } from 'react';
 import { DELIVERY_STATUS, PRIORITY, SUPPRESSION_REASON, type EmailDelivery, type Preview, type PreviewKey, type QuotaConfig, type Suppression, type UsageReport } from '@/components/emails/api';
@@ -24,7 +26,7 @@ function UsageBar({ label, count, cap, pct, period }: { label: string; count: nu
   return (
     <Card size="small" title={label} extra={<Typography.Text type="secondary">{period}</Typography.Text>}>
       <Statistic value={count} suffix={`/ ${fmtNumber(cap)}`} />
-      <Progress percent={Math.min(100, pct)} status={status} strokeColor={pct >= 80 && pct < 100 ? 'gold' : undefined} format={() => `${pct} %`} />
+      <Progress aria-label={label} percent={Math.min(100, pct)} status={status} strokeColor={pct >= 80 && pct < 100 ? 'gold' : undefined} format={() => `${pct} %`} />
     </Card>
   );
 }
@@ -372,6 +374,7 @@ function PreviewsTab() {
           size="small"
           title={
             <Select
+              aria-label="Modèle"
               style={{ width: '100%', maxWidth: 420 }}
               value={key}
               onChange={setKey}

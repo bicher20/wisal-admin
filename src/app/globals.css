@@ -205,3 +205,12 @@ h4.ant-typography {
   white-space: normal;
   max-width: 100%;
 }
+/* Titre de l'écran : un h1, sans changer l'allure donnée par son cadre (en-tête de page, message plein écran) */
+h1.page-title {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}

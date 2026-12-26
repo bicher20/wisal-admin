@@ -2,7 +2,8 @@
 
 import { type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
-import { Button, Input, Select, Space, Tag, Typography } from 'antd';
+import { Button, Input, Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { ExportButton, useBulk } from '@/components/content/shared';
 import { api } from '@/lib/api';

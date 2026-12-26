@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Card, Col, Dropdown, Form, Input, InputNumber, Row, Select, Space, Switch, Typography } from 'antd';
+import { Button, Card, Col, Dropdown, Form, Input, InputNumber, Row, Space, Switch, Typography } from 'antd';
+import { Select } from '@/components/select';
 import type { FormListFieldData } from 'antd/es/form/FormList';
 import { RUBRICS } from '@/lib/labels';
 import { MediaInput } from './media-input';

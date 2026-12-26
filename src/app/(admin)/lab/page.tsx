@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
-import { Descriptions, Drawer, Input, Segmented, Select, Space, Steps, Tabs, Tag, Typography } from 'antd';
+import { Descriptions, Drawer, Input, Segmented, Space, Steps, Tabs, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { LabProfiles } from '@/components/content/lab-profiles';
 import { DecisionButtons, pendingOrganizations, useIdentityDecision, VerifiedBefore } from '@/components/identity-decision';
@@ -119,8 +121,8 @@ function OrdersList() {
         params={{ status, labId, q }}
         toolBarRender={() => [
           <Input.Search key="q" allowClear placeholder="Référence du bon ou laboratoire" style={{ width: 240 }} onSearch={(v) => setQ(v.trim().length >= 2 ? v.trim() : '')} />,
-          <Select key="l" allowClear showSearch optionFilterProp="label" placeholder="Tous les laboratoires" style={{ width: 220 }} value={labId} onChange={setLabId} options={(labs.data ?? []).map((l) => ({ value: l.id, label: l.name }))} />,
-          <Select key="s" allowClear placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(ORDER_FILTERS).map(([value, label]) => ({ value, label }))} />,
+          <Select key="l" allowClear showSearch optionFilterProp="label" aria-label="Laboratoire" placeholder="Tous les laboratoires" style={{ width: 220 }} value={labId} onChange={setLabId} options={(labs.data ?? []).map((l) => ({ value: l.id, label: l.name }))} />,
+          <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(ORDER_FILTERS).map(([value, label]) => ({ value, label }))} />,
         ]}
         request={async (params) => {
           const r = await api<{ items: StaffOrder[]; total: number }>('/api/admin/lab/orders', { query: { status, labOrganizationId: labId, q: q || undefined, page: params.current ?? 1, pageSize: params.pageSize ?? 20 } });

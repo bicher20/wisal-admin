@@ -1,9 +1,10 @@
 'use client';
 
 import { DndContext, PointerSensor, KeyboardSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { PageContainer } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Badge, Button, Card, Segmented, Select, Space, Tag, Tooltip, Typography } from 'antd';
+import { Badge, Button, Card, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
+import { Select } from '@/components/select';
 import Link from 'next/link';
 import { useState } from 'react';
 import { leadContact, slaState } from '@/components/crm/lead-contact';
@@ -126,7 +127,7 @@ export default function Pipeline() {
             { value: 'none', label: 'Non attribuées' },
           ]}
         />,
-        <Select key="rubric" allowClear placeholder="Toutes les rubriques" style={{ width: 200 }} value={rubric} onChange={setRubric} options={Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }))} />,
+        <Select key="rubric" allowClear aria-label="Rubrique" placeholder="Toutes les rubriques" style={{ width: 200 }} value={rubric} onChange={setRubric} options={Object.entries(LEAD_RUBRICS).map(([value, label]) => ({ value, label }))} />,
       ]}
     >
       <QueryState isPending={stages.isPending || pages.isPending} error={stages.error ?? pages.error}>

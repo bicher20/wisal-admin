@@ -1,6 +1,7 @@
 'use client';
 
-import { Select, Tag } from 'antd';
+import { Tag } from 'antd';
+import { Select } from '@/components/select';
 import { api } from '@/lib/api';
 import { useAction } from '@/lib/hooks';
 import { CRM_COLORS, useCrmLabels, type CrmColor } from './api';

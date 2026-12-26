@@ -1,9 +1,11 @@
 'use client';
 
-import { PageContainer, type ActionType } from '@ant-design/pro-components';
+import type { ActionType } from '@ant-design/pro-components';
+import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, AutoComplete, Button, Col, Drawer, Form, Input, Row, Select, Space, Tag, Typography, Upload } from 'antd';
+import { Alert, App, AutoComplete, Button, Col, Drawer, Form, Input, Row, Space, Tag, Typography, Upload } from 'antd';
+import { Select } from '@/components/select';
 import { useMemo, useRef, useState } from 'react';
 import { AreaPreview } from '@/components/rubrics/area-preview';
 import { api, errorMessage } from '@/lib/api';

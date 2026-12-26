@@ -2,7 +2,8 @@
 
 import { type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
-import { App, Button, Drawer, Input, Segmented, Select, Space, Tag, Typography } from 'antd';
+import { App, Button, Drawer, Input, Segmented, Space, Tag, Typography } from 'antd';
+import { Select } from '@/components/select';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { EXPERIENCE_LEVELS, RUBRIC_SPECS, type ListingRubric } from '@/lib/content-fields';
