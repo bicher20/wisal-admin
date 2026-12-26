@@ -12,7 +12,7 @@ import { QueryState } from '@/components/query-state';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { api, ApiError } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
-import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
+import { auMaroc, fmtDateTime, fmtNumber, joursMaroc } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -36,7 +36,7 @@ function History({ items, cap }: { items: UsageReport['history']; cap: number })
   return (
     <div role="img" aria-label="Envois par jour sur les 30 derniers jours" style={{ display: 'flex', alignItems: 'flex-end', gap: 3, height: 120, borderBottom: `1px solid ${token.colorBorder}` }}>
       {items.map((i) => (
-        <Tooltip key={i.period} title={`${dayjs(i.period).format('DD/MM')} : ${i.count} e-mail${i.count > 1 ? 's' : ''}`}>
+        <Tooltip key={i.period} title={`${auMaroc(i.period).format('DD/MM')} : ${i.count} e-mail${i.count > 1 ? 's' : ''}`}>
           <div style={{ flex: 1, minWidth: 4, height: `${Math.max(2, (i.count / max) * 100)}%`, background: i.count >= cap ? token.colorError : token.colorPrimary, borderRadius: '3px 3px 0 0' }} />
         </Tooltip>
       ))}
@@ -211,8 +211,7 @@ function JournalTab() {
               priority: params.priority,
               audience: params.audience,
               q: params.recipients,
-              from: range ? dayjs(range[0]).startOf('day').toISOString() : undefined,
-              to: range ? dayjs(range[1]).endOf('day').toISOString() : undefined,
+              ...joursMaroc(range),
               limit: pageSize,
               offset,
             },

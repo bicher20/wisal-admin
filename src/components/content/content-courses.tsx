@@ -1,6 +1,6 @@
 'use client';
 
-import { ProForm, ProFormDateTimePicker, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { ProForm, ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Col, Descriptions, Drawer, Form, Input, Row, Segmented, Select, Space, Table, Tabs, Tag, Typography } from 'antd';
@@ -13,6 +13,7 @@ import { fmtDate, fmtDateTime, fmtMad } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
 import { TagSelect } from '@/components/tags/tag-select';
 import { History, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashConfirm, rowsSeen, useSeenBeforePublish, useTrashDays } from './shared';
+import { ProFormDateTimePicker } from '@/components/date-time';
 import { KeepDraft, ModalForm } from '@/components/keep-draft';
 import { removeDraft } from '@/lib/form-drafts';
 
@@ -160,18 +161,16 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
       trigger={trigger}
       onOpenChange={edit.onOpenChange}
       modalProps={{ destroyOnHidden: true }}
-      // Dates envoyées en ISO (l'affichage JJ/MM/AAAA ne doit pas devenir la valeur transmise)
-      dateFormatter={(d) => d.toISOString()}
       submitter={{ searchConfig: { submitText: 'Enregistrer', resetText: 'Annuler' } }}
       initialValues={initial ? { ...initial, city: initial.city ?? undefined, venue: initial.venue ?? undefined, onlineUrl: initial.onlineUrl ?? undefined, capacity: initial.capacity ?? undefined, registrationDeadline: initial.registrationDeadline ?? undefined } : { price: 0 }}
       onFinish={(v: Record<string, unknown>) => saved(save.mutateAsync(v))}
     >
       <Row gutter={12}>
         <Col xs={24} md={12}>
-          <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} fieldProps={{ format: 'DD/MM/YYYY HH:mm', style: { width: '100%' } }} />
+          <ProFormDateTimePicker name="startsAt" label="Début" rules={[{ required: true }]} style={{ width: '100%' }} />
         </Col>
         <Col xs={24} md={12}>
-          <ProFormDateTimePicker name="endsAt" label="Fin" rules={[{ required: true }]} fieldProps={{ format: 'DD/MM/YYYY HH:mm', style: { width: '100%' } }} />
+          <ProFormDateTimePicker name="endsAt" label="Fin" rules={[{ required: true }]} style={{ width: '100%' }} />
         </Col>
         <Col xs={24} md={12}>
           <ProFormText name="city" label="Ville (présentiel)" />
@@ -189,7 +188,7 @@ function SessionForm({ courseId, initial, trigger, onDone }: { courseId: string;
           <ProFormDigit name="capacity" label="Places" min={1} max={10_000} fieldProps={{ precision: 0 }} />
         </Col>
         <Col xs={24} md={8}>
-          <ProFormDateTimePicker name="registrationDeadline" label="Clôture des inscriptions" fieldProps={{ format: 'DD/MM/YYYY HH:mm', style: { width: '100%' } }} />
+          <ProFormDateTimePicker name="registrationDeadline" label="Clôture des inscriptions" style={{ width: '100%' }} />
         </Col>
       </Row>
     </ModalForm>

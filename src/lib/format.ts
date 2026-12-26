@@ -1,4 +1,4 @@
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import 'dayjs/locale/fr';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import timezone from 'dayjs/plugin/timezone';
@@ -21,6 +21,23 @@ const SANS_FUSEAU = /^\d{4}-\d{2}-\d{2}([T ][\d:.]+)?$/;
 export const auMaroc = (d?: string | Date) => {
   if (typeof d === 'string' && SANS_FUSEAU.test(d)) return dayjs.utc(d);
   return dayjs(d).valueOf() >= UTC_DEPUIS ? dayjs(d).utc() : dayjs(d).tz(TZ);
+};
+const CHAMPS = 'YYYY-MM-DDTHH:mm:ss.SSS';
+/**
+ * Ce qu'affiche une horloge au Maroc, pour un champ de date : jour et heure portés par une date UTC, donc sans changement d'heure
+ * (une date locale sauterait l'heure qui n'existe pas sur un poste en Europe le jour du passage à l'heure d'été).
+ */
+export const horlogeMaroc = (d?: string | Date) => dayjs.utc(auMaroc(d).format(CHAMPS));
+/** Inverse de `horlogeMaroc` : l'instant où il est ce jour et cette heure au Maroc, quel que soit le fuseau du poste. */
+export function instantMaroc(horloge: string | Dayjs): string {
+  const champs = typeof horloge === 'string' ? horloge : horloge.format(CHAMPS);
+  const utc = dayjs.utc(champs);
+  return (utc.valueOf() >= UTC_DEPUIS ? utc : dayjs.tz(champs, TZ)).toISOString();
+}
+/** Filtre par dates : du premier jour à 0 h au dernier jour compris, heure du Maroc. */
+export const joursMaroc = (jours?: [string, string] | null) => {
+  const jour = (d: string) => dayjs(d).format('YYYY-MM-DD');
+  return jours ? { from: instantMaroc(`${jour(jours[0])}T00:00:00.000`), to: instantMaroc(`${jour(jours[1])}T23:59:59.999`) } : { from: undefined, to: undefined };
 };
 
 export const fmtDate = (d?: string | Date | null) => (d ? auMaroc(d).format('DD/MM/YYYY') : '—');

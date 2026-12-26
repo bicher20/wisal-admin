@@ -13,7 +13,7 @@ import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
-import { dayjs, fmtDateTime, fromNow } from '@/lib/format';
+import { fmtDateTime, fromNow, joursMaroc } from '@/lib/format';
 import { loaded, useAction } from '@/lib/hooks';
 
 const OUTCOME: Record<FeedItem['emailOutcome'], { label: string; color: string }> = {
@@ -171,7 +171,7 @@ function DeliveriesTab() {
         const offset = ((params.current ?? 1) - 1) * pageSize;
         const range = params.createdAt as [string, string] | undefined;
         const r = await api<{ items: Delivery[]; total: number }>('/api/admin/team-notifications/deliveries', {
-          query: { category: params.category, status: params.status, from: range ? dayjs(range[0]).startOf('day').toISOString() : undefined, to: range ? dayjs(range[1]).endOf('day').toISOString() : undefined, limit: pageSize, offset },
+          query: { category: params.category, status: params.status, ...joursMaroc(range), limit: pageSize, offset },
         });
         return { data: r.items, total: r.total, success: true };
       }}

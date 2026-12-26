@@ -8,6 +8,7 @@ import type { AddressSuggestion, LatLng, PlaceDetails } from '@/lib/geo/types';
 import { reportGoogleMapLoad, resolveMapKind, tilesBase, useProviderConfig } from '@/lib/maps/provider';
 import { MOROCCO_VIEW, type MapAdapter, type MarkerHandle, type ProviderConfig } from '@/lib/maps/types';
 import { env } from '@/lib/env';
+import { fmtDateTime } from '@/lib/format';
 import { BRAND } from '@/lib/brand';
 
 /** Valeur gérée par le formulaire : position CONFIRMÉE par l'équipe (avec l'annonceur) et place_id Google éventuel. */
@@ -265,7 +266,7 @@ export function LocationPicker({ value, onChange, city, draftKey }: { value?: Pi
           type="info"
           showIcon
           data-testid="pin-draft-restored"
-          title={`Épingle non enregistrée retrouvée (posée le ${new Date(restored.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}) : vérifiez-la puis confirmez la position, ou retirez-la.`}
+          title={`Épingle non enregistrée retrouvée (posée le ${fmtDateTime(new Date(restored.at))}) : vérifiez-la puis confirmez la position, ou retirez-la.`}
         />
       )}
       <div style={{ position: 'relative', height: 320, borderRadius: 10, overflow: 'hidden', background: '#f0f2f5' }}>

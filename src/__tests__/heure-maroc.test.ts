@@ -1,18 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { auMaroc, fmtDate, fmtDateTime } from '@/lib/format';
+import { auMaroc, fmtDate, fmtDateTime, horlogeMaroc, instantMaroc, joursMaroc } from '@/lib/format';
+import { anciennesDonnees } from './aide/fuseaux';
 
-/** Navigateur aux données de fuseaux d'avant septembre 2026 : une heure de plus au Maroc toute l'année. */
-function anciennesDonnees() {
-  const Vrai = Intl.DateTimeFormat;
-  const Ancien = function (l?: string | string[], o?: Intl.DateTimeFormatOptions) {
-    return new Vrai(l, o?.timeZone === 'Africa/Casablanca' ? { ...o, timeZone: 'Etc/GMT-1' } : o);
-  };
-  vi.stubGlobal('Intl', Object.assign(Object.create(Intl), { DateTimeFormat: Object.assign(Ancien, { supportedLocalesOf: Vrai.supportedLocalesOf }) }));
-  vi.spyOn(Date.prototype, 'toLocaleString').mockImplementation(function (this: Date, l, o) {
-    return Ancien(l as string, { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', ...o }).format(this);
-  });
-}
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -40,5 +31,18 @@ describe('Heure du Maroc (UTC+0 toute l’année depuis le 20/09/2026)', () => {
       if (avant === undefined) delete process.env.TZ;
       else process.env.TZ = avant;
     }
+  });
+  it.each(['Europe/Paris', 'America/New_York', 'UTC'])('horloge du Maroc : aller et retour exacts, poste réglé sur %s', (poste) => {
+    vi.stubEnv('TZ', poste);
+    anciennesDonnees();
+    expect(instantMaroc('2027-01-20T09:00')).toBe('2027-01-20T09:00:00.000Z');
+    expect(instantMaroc('2026-06-10T10:00')).toBe('2026-06-10T09:00:00.000Z'); // UTC+1 alors
+    // Heures sautées par le poste au passage à l'heure d'été, et bascule du Maroc
+    for (const t of ['2027-03-28T02:30:00.000Z', '2027-03-14T02:30:00.000Z', '2026-09-19T23:59:59.000Z', '2026-09-20T01:00:00.000Z', '2026-06-10T09:00:00.123Z']) expect(instantMaroc(horlogeMaroc(t))).toBe(t);
+  });
+  it('filtre par dates : jours entiers du Maroc, pas ceux du poste', () => {
+    vi.stubEnv('TZ', 'America/New_York');
+    expect(joursMaroc(['2027-01-20', '2027-01-21'])).toEqual({ from: '2027-01-20T00:00:00.000Z', to: '2027-01-21T23:59:59.999Z' });
+    expect(joursMaroc(undefined)).toEqual({ from: undefined, to: undefined });
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { PageContainer, ProFormDateTimeRangePicker, ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
+import { PageContainer, ProFormDigit, ProFormSelect, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
 import { ProTable } from '@/components/pro-table';
 import { Button, Popconfirm, Segmented, Space, Tag, Tooltip, Typography } from 'antd';
 import { useRef, useState } from 'react';
@@ -8,6 +8,7 @@ import { api, ApiError } from '@/lib/api';
 import { apiWithVersion } from '@/lib/api-version';
 import { differences, NOTHING, stillThere, useWholeEdit } from '@/lib/changes';
 import { env } from '@/lib/env';
+import { ProFormDateTimeRangePicker } from '@/components/date-time';
 import { dayjs, fmtDateTime, fmtNumber } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
 import { RUBRICS } from '@/lib/labels';

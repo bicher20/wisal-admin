@@ -111,7 +111,7 @@ function Statistics() {
         allowClear={false}
         format="DD/MM/YYYY"
         value={[dayjs(range.from), dayjs(range.to)]}
-        disabledDate={(d) => d.isAfter(dayjs())}
+        disabledDate={(d) => d.format('YYYY-MM-DD') > today()}
         onChange={(v) => v?.[0] && v[1] && setParams({ periode: 'perso', du: v[0].format('YYYY-MM-DD'), au: v[1].format('YYYY-MM-DD') })}
       />
       <Select
