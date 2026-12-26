@@ -33,6 +33,12 @@ export const BLOCK_TYPES: Record<string, string> = {
 const ADDABLE = Object.keys(BLOCK_TYPES).filter((k) => k !== 'main');
 const RUBRIC_OPTIONS = Object.entries(RUBRICS).filter(([k]) => k !== 'account').map(([value, label]) => ({ value, label }));
 
+/** Icônes connues du site (bloc « Cartes ») : une rubrique, ou un engagement. */
+const CARD_ICONS = [
+  { label: 'Rubriques', options: RUBRIC_OPTIONS },
+  { label: 'Engagements', options: [{ value: 'verifie', label: 'Structure vérifiée' }, { value: 'confidentiel', label: 'Confidentialité' }, { value: 'coordonnees', label: 'Coordonnées protégées' }, { value: 'rappel', label: 'Rappel par un conseiller' }] },
+];
+
 const DEFAULTS: Record<string, object> = {
   hero: { title: '', withSearch: false },
   rich_text: { html: '' },
@@ -137,7 +143,7 @@ function BlockFields({ type, n }: { type: string; n: number }) {
             <Row gutter={8}>
               <Col md={8} span={24}><Form.Item name={[f.name, 'title']} label="Titre" rules={[req()]}><Input maxLength={80} /></Form.Item></Col>
               <Col md={8} span={24}><Form.Item name={[f.name, 'href']} label="Lien" rules={[hrefRule]}><Input /></Form.Item></Col>
-              <Col md={8} span={24}><Form.Item name={[f.name, 'icon']} label="Icône (nom)"><Input maxLength={40} /></Form.Item></Col>
+              <Col md={8} span={24}><Form.Item name={[f.name, 'icon']} label="Icône" tooltip="Rubrique avec un lien partout : grandes cartes en couleur. Engagement sans lien partout : bande « Pourquoi Wisal ». Sinon : cartes simples."><Select allowClear options={CARD_ICONS} /></Form.Item></Col>
               <Col span={24}><Form.Item name={[f.name, 'text']} label="Texte"><Input.TextArea rows={2} maxLength={300} /></Form.Item></Col>
             </Row>
           )} />
