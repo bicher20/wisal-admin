@@ -98,7 +98,7 @@ export function SocieteTab({ s }: { s: Settings }) {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Simple lien wa.me : aucun script WhatsApp ni cookie sur le site. Le message prérempli dépend de la page."
+          message="Simple lien wa.me : aucun script WhatsApp ni cookie sur le site. Le message prérempli dépend de la page. Le bouton flottant reste toujours absent des formulaires, des parcours et de l’espace personnel."
           description="Variables : {lien} (adresse de la page), {titre} (titre de l’annonce, ou ce qui est réglé pour un paiement), {reference} (référence de la commande ou du paiement)."
         />
         <SettingForm

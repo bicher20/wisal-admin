@@ -13,6 +13,7 @@ import { fmtDateTime } from '@/lib/format';
 /** Pages composées de blocs : l'accueil et les pages d'accueil de rubrique branchées sur le CMS. */
 const BLOCK_PAGES: { slug: string; name: string; path: string; text: string }[] = [
   { slug: 'accueil', name: 'Accueil', path: '/', text: 'Bandeau avec recherche et tuiles, dernières annonces, grille des rubriques ; ajoutez chiffres, témoignages, FAQ, logos, appels à l’action.' },
+  { slug: 'qui-sommes-nous', name: 'Qui sommes-nous', path: '/qui-sommes-nous', text: 'Rôle de Wisal, mise en relation, vérifications. L’équipe, les partenaires et les chiffres se remplissent dans Libellés et listes ; vides, ils ne s’affichent pas.' },
   { slug: 'rubrique-finance', name: 'Financement', path: '/finance', text: 'Introduction, étapes, FAQ (balisée pour Google), mention ; le bloc « Contenu de la rubrique » place les simulateurs.' },
   { slug: 'rubrique-candidats', name: 'Espace candidats', path: '/candidats', text: 'Introduction, étapes (icône selon la position), mention de confidentialité, phrase pour les recruteurs ; le bloc « Contenu de la rubrique » place les deux entrées emploi / stage.' },
   { slug: 'rubrique-design', name: 'Aménagement', path: '/design', text: 'Bandeau (bouton de demande, lien vers l’annuaire, garanties à droite), étapes, appel aux professionnels ; le bloc « Contenu de la rubrique » place l’annuaire et les inspirations.' },
