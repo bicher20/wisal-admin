@@ -69,7 +69,7 @@ function AllUsers() {
             title: '',
             valueType: 'option',
             render: (_, u) => [
-              <Link key="c" href={`/credits?user=${u.id}&nom=${encodeURIComponent(fullName(u))}&email=${encodeURIComponent(u.email)}`}>Crédits</Link>,
+              <Link key="c" href={`/credits?user=${u.id}`}>Crédits</Link>,
               accountStatus(u, u.kind === 'staff'),
             ],
           },

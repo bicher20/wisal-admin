@@ -20,7 +20,9 @@ type Pack = { key: string; label: string; credits: number; priceMad: number };
 
 function Account({ user }: { user: AdminUser }) {
   const [form] = Form.useForm();
-  const q = useQuery({ queryKey: ['credits', user.id], queryFn: () => api<{ balance: number; history: Tx[] }>(`/api/admin/credits/${user.id}`) });
+  const q = useQuery({ queryKey: ['credits', user.id], queryFn: () => api<{ balance: number; history: Tx[]; account?: Pick<AdminUser, 'firstName' | 'lastName' | 'email'> | null }>(`/api/admin/credits/${user.id}`) });
+  // Ouverte depuis une demande : seul l'identifiant est dans l'adresse, le nom vient de l'API (absent des API antérieures au 27/12/2026)
+  const holder = { ...user, ...q.data?.account };
   const settings = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
   const packs = (settings.data?.['credits.packs'] as Pack[] | undefined) ?? [];
   const adjust = useAction((v: { amount: number; channel: string; packKey?: string; note: string }) => api<{ balance: number }>(`/api/admin/credits/${user.id}`, { body: v }), {
@@ -35,9 +37,9 @@ function Account({ user }: { user: AdminUser }) {
     <Row gutter={16}>
       <Col xs={24} lg={9}>
         <Card>
-          <Statistic title={`Solde de ${fullName(user)}`} value={q.isError ? '—' : (q.data?.balance ?? '—')} suffix={q.isError ? undefined : 'crédits'} loading={q.isFetching} />
+          <Statistic title={`Solde de ${fullName(holder)}`} value={q.isError ? '—' : (q.data?.balance ?? '—')} suffix={q.isError ? undefined : 'crédits'} loading={q.isFetching} />
           {q.isError && <Alert type="warning" showIcon style={{ marginBottom: 8 }} title="Solde inconnu" description="Il n’a pas pu être relu : n’ajoutez rien avant de l’avoir vérifié." action={<Button size="small" onClick={() => void q.refetch()}>Relire</Button>} />}
-          <Typography.Text type="secondary">{user.email}</Typography.Text>
+          <Typography.Text type="secondary">{holder.email}</Typography.Text>
         </Card>
         <Card title="Ajouter ou retirer des crédits" style={{ marginTop: 16 }}>
           <Form
@@ -100,7 +102,7 @@ function CreditsContent() {
   const preset = sp.get('user');
   const [q, setQ] = useState('');
   const [user, setUser] = useState<AdminUser | null>(
-    preset ? { id: preset, email: sp.get('email') ?? '', firstName: sp.get('nom') ?? 'Compte', lastName: '', phone: null, kind: 'customer', accountType: '', status: 'active' } : null,
+    preset ? { id: preset, email: '', firstName: 'Compte', lastName: '', phone: null, kind: 'customer', accountType: '', status: 'active' } : null,
   );
   const search = useQuery({ queryKey: ['users-search', q], enabled: q.trim().length >= 2, retry: false, queryFn: async () => (await api<{ items: AdminUser[] }>('/api/admin/users', { query: { q: q.trim(), kind: 'customer', limit: 20 } })).items });
   return (

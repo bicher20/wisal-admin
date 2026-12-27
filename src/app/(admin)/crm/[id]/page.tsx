@@ -265,7 +265,7 @@ export default function LeadPage() {
                       </Fact>
                       {!l.closedAt && !stages.isError && <Button block onClick={() => setClosing(true)}>Clore la demande</Button>}
                       {manages && l.type === 'demande_credits' && l.requester?.id && (
-                        <Link href={`/credits?user=${l.requester.id}&nom=${encodeURIComponent(c.account?.name ?? c.name)}&email=${encodeURIComponent(l.requester.email ?? '')}`}>
+                        <Link href={`/credits?user=${l.requester.id}`}>
                           <Button block>Attribuer des crédits</Button>
                         </Link>
                       )}
