@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { PROJECT_STATUS, RUBRIC, type Project, type Rubric } from '@/components/crm/project';
+import { useDisplay } from '@/lib/display';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
 import { differences, refuseUnseen, stillThere } from '@/lib/changes';
@@ -61,6 +62,7 @@ const SERVICES: Record<string, string> = {
 
 /** Demandes d'aménagement et de travaux : une ligne ouvre la fiche du CRM, où se fait tout le traitement. */
 function Projects() {
+  const show = useDisplay();
   const ref = useRef<ActionType>(null);
   const [rubric, setRubric] = useState<Rubric | undefined>();
   const [status, setStatus] = useState<string | undefined>();
@@ -75,7 +77,7 @@ function Projects() {
       headerTitle="Demandes de projet"
       toolBarRender={() => [
         <Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
-        <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
+        <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.keys(PROJECT_STATUS).map((value) => ({ value, label: show.projectStatus(value) }))} />,
       ]}
       request={async (params) => {
         const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
@@ -87,7 +89,7 @@ function Projects() {
         { title: 'Référence', dataIndex: 'reference', width: 140, render: (_, p) => <Link href={`/crm/${p.leadId}`} onClick={(e) => e.stopPropagation()}>{p.reference}</Link> },
         { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, p) => RUBRIC[p.rubric] },
         { title: 'Ville', dataIndex: 'city', width: 140 },
-        { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Tag> },
+        { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{show.projectStatus(p.status)}</Tag> },
         { title: 'Reçue le', dataIndex: 'createdAt', width: 160, render: (_, p) => fmtDateTime(p.createdAt) },
       ]}
     />

@@ -1,7 +1,7 @@
 'use client';
 
 import { MailOutlined, PhoneOutlined, WhatsAppOutlined } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Card, Col, Popconfirm, Row, Space, Tag, Typography } from 'antd';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -12,6 +12,7 @@ import { LeadConsents } from '@/components/crm/consents';
 import { FirstResponseTag } from '@/components/crm/first-response';
 import { FollowUp, PriorityButton } from '@/components/crm/follow-up';
 import { ActivityForm, History } from '@/components/crm/history';
+import { LeadJourney, PromisedCallback, WhoAndWhat } from '@/components/crm/journey';
 import { deadline, leadContact, slaState, whatsappNumber } from '@/components/crm/lead-contact';
 import { needSentence, nextAction, type Place } from '@/components/crm/next-action';
 import { CLOSED, forwardsFromLead, PROJECT_STATUS, projectIdOf, useProject } from '@/components/crm/project';
@@ -24,7 +25,7 @@ import { PageContainer } from '@/components/page-container';
 import { QueryState } from '@/components/query-state';
 import { Select } from '@/components/select';
 import { CrmLabelSelect } from '@/components/tags/crm-label-select';
-import { api } from '@/lib/api';
+import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { useDisplay } from '@/lib/display';
 import { env } from '@/lib/env';
 import { fmtDate, fmtDateTime } from '@/lib/format';
@@ -48,7 +49,7 @@ function answers(l: LeadDetail): [string, unknown][] {
 /** Ligne de repère : un libellé discret, sa valeur dessous. */
 const Fact = ({ label, children, testId }: { label: string; children: React.ReactNode; testId?: string }) => (
   <div data-testid={testId}>
-    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 13, marginBottom: 2 }}>{label}</Typography.Text>
+    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14, marginBottom: 2 }}>{label}</Typography.Text>
     {children}
   </div>
 );
@@ -59,6 +60,7 @@ export default function LeadPage() {
   const can = useCan();
   const manages = can('can_manage_leads');
   const { id } = useParams<{ id: string }>();
+  const qc = useQueryClient();
   const show = useDisplay();
   const staff = useCrmStaff();
   const stages = useStages();
@@ -68,7 +70,14 @@ export default function LeadPage() {
   const [closing, setClosing] = useState(false);
   const inv = [['leads'], ['overview']];
   const changeStage = useStageChange(() => setTarget(null));
-  const assign = useAction((assigneeId: string | null) => api(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId } }), { success: 'Responsable mis à jour', invalidate: inv });
+  // `seenAssigneeId` : responsable affiché ; si un collègue vient de prendre la demande, l'API refuse et la fiche relue le montre
+  const assign = useAction((assigneeId: string | null) => apiWithNewFields(`/api/admin/crm/leads/${id}/assign`, { body: { assigneeId, seenAssigneeId: q.data?.assigneeId ?? null } }, ['seenAssigneeId']), {
+    success: 'Responsable mis à jour',
+    invalidate: inv,
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'ASSIGNEE_CHANGED') void qc.invalidateQueries({ queryKey: ['leads'] });
+    },
+  });
   const invoiced = useAction(() => api(`/api/admin/crm/leads/${id}/invoiced`, { method: 'POST' }), { success: 'Marquée comme facturée', invalidate: inv });
 
   const reopen = useAction(() => api(`/api/admin/crm/leads/${id}/project-reopen`, { method: 'POST' }), { success: 'Demande rouverte pour le client', invalidate: [...inv, ['db-project']] });
@@ -128,7 +137,11 @@ export default function LeadPage() {
                   <Typography.Text type="secondary">Prochaine action</Typography.Text>
                   <Typography.Title level={2} className="crm-next">{next.title}</Typography.Title>
                   {next.why && <Typography.Paragraph style={{ marginBottom: 8, whiteSpace: 'pre-line' }}>{next.why}</Typography.Paragraph>}
-                  {due && <Tag color={due.late ? 'error' : 'processing'}>{due.text}</Tag>}
+                  <Space wrap size={6}>
+                    <PromisedCallback lead={l} />
+                    {/* Première réponse : la date promise au client passe avant le délai d'alerte interne, gardé dans « Repères » */}
+                    {due && !(due.kind === 'firstContact' && l.journey?.callbackBy) && <Tag color={due.late ? 'error' : 'processing'}>{due.text}</Tag>}
+                  </Space>
                   {next.go && (
                     <div style={{ marginTop: 12 }}>
                       <Button type="primary" onClick={() => go(next.go!.place)}>{next.go.label}</Button>
@@ -136,6 +149,8 @@ export default function LeadPage() {
                   )}
                 </div>
               </div>
+              <WhoAndWhat lead={l} forwards={p?.forwards ?? forwardsFromLead(l)} staffName={staff.name} />
+              <LeadJourney lead={l} />
             </Card>
             <Row gutter={[16, 16]}>
               <Col xs={24} lg={15}>
@@ -189,7 +204,7 @@ export default function LeadPage() {
                     )}
                   </Card>
                   {projectId && (
-                    <Card id="traitement" tabIndex={-1} title="Professionnels et devis" extra={projectStatus && <Tag color={PROJECT_STATUS[projectStatus]?.color}>{PROJECT_STATUS[projectStatus]?.label ?? projectStatus}</Tag>}>
+                    <Card id="traitement" tabIndex={-1} title="Professionnels et devis" extra={projectStatus && <Tag color={PROJECT_STATUS[projectStatus]?.color}>{show.projectStatus(projectStatus)}</Tag>}>
                       {manages ? (
                         <QueryState isPending={project.isPending} error={project.error}>{p && <ProjectWork project={p} lead={l} clientName={c.name} onClose={() => setClosing(true)} />}</QueryState>
                       ) : (
@@ -222,7 +237,7 @@ export default function LeadPage() {
                         {stages.isError ? (
                           <>
                             <Tag color="blue">{l.stageLabel}</Tag>
-                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>Liste des étapes réservée aux responsables : demandez-leur de faire avancer cette demande.</Typography.Text>
+                            <Typography.Text type="secondary" style={{ fontSize: 14 }}>Liste des étapes réservée aux responsables : demandez-leur de faire avancer cette demande.</Typography.Text>
                           </>
                         ) : (
                           <Select
@@ -248,12 +263,12 @@ export default function LeadPage() {
                           options={staff.options}
                           onChange={(v) => assign.mutate(v ?? null)}
                         />
-                        {staff.isError && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Attribution réservée aux responsables.</Typography.Text>}
+                        {staff.isError && <Typography.Text type="secondary" style={{ fontSize: 14 }}>Attribution réservée aux responsables.</Typography.Text>}
                       </Fact>
                       {l.stageKind === 'lost' && l.recontactAt ? (
                         <Fact label="Relance programmée" testId="lead-recontact">
                           <Tag color="processing">Le {fmtDate(l.recontactAt)}</Tag>
-                          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>
                             À cette date, la demande revient à l’étape « Contacté » et son responsable est prévenu.
                           </Typography.Text>
                         </Fact>
@@ -284,12 +299,12 @@ export default function LeadPage() {
                   <Card title="Repères">
                     <Space orientation="vertical" style={{ width: '100%' }} size="middle">
                       <Fact label="Reçue le">{fmtDateTime(l.createdAt)}</Fact>
-                      <Fact label="Premier contact">{sla === 'done' && l.firstContactAt ? fmtDateTime(l.firstContactAt) : sla === 'done' ? 'Aucun avant la clôture' : <Tag color={sla === 'late' ? 'error' : 'processing'}>Attendu avant le {fmtDateTime(l.slaDueAt)}</Tag>}</Fact>
+                      <Fact label="Premier contact (alerte interne)">{sla === 'done' && l.firstContactAt ? fmtDateTime(l.firstContactAt) : sla === 'done' ? 'Aucun avant la clôture' : <Tag color={sla === 'late' ? 'error' : 'processing'}>Attendu avant le {fmtDateTime(l.slaDueAt)}</Tag>}</Fact>
                       {l.firstResponseMinutes !== undefined && (
                         <Fact label="Première réponse" testId="lead-first-response">
                           <FirstResponseTag lead={l} />
                           {l.firstResponseAt && <Typography.Text type="secondary">le {fmtDateTime(l.firstResponseAt)}</Typography.Text>}
-                          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                          <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>
                             En heures ouvrées : premier appel, e-mail ou WhatsApp enregistré dans l’historique (les notes et transmissions ne comptent pas).
                           </Typography.Text>
                         </Fact>

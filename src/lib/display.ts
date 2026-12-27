@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
+import { PROJECT_STATUS } from '@/components/crm/project';
 import { fmtDate, fmtDateTime, fmtMad } from './format';
 import { RUBRIC_SPECS, type ListingRubric } from './content-fields';
 
@@ -22,7 +23,7 @@ const DATA_KEYS: Record<string, string> = {
   listingId: 'Annonce liée',
   amount: 'Montant',
   montant: 'Montant',
-  durationMonths: 'Durée (mois)',
+  durationMonths: 'Durée',
   personalContribution: 'Apport personnel',
   projectType: 'Projet',
   situation: 'Situation',
@@ -99,12 +100,20 @@ function humanizeKey(k: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** Durée d'un prêt en années, les mois en complément, comme sur le site : « 7 ans (84 mois) ». */
+export function loanDuration(months: number): string {
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return years ? `${years} an${years > 1 ? 's' : ''}${rest ? ` ${rest} mois` : ''} (${months} mois)` : `${months} mois`;
+}
+
 export function makeDisplay(dict?: Dictionary) {
   const fromDict = (list: string | undefined, v: string) => (list ? dict?.lists[list]?.find((i) => i.value === v)?.label : undefined);
   const dataLabel = (k: string) => fromDict('option.donnees_demande', k) ?? DATA_KEYS[k] ?? humanizeKey(k);
   const value = (k: string, v: unknown): string => {
     if (v === null || v === undefined || v === '') return '—';
     if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
+    if (k === 'durationMonths' && typeof v === 'number') return loanDuration(v);
     if (typeof v === 'number') return k.endsWith('Cents') ? fmtMad(v / 100) : MAD_KEYS.test(k) ? fmtMad(v) : new Intl.NumberFormat('fr-FR').format(v);
     if (typeof v === 'string') {
       const list = VALUE_LISTS[k];
@@ -123,6 +132,8 @@ export function makeDisplay(dict?: Dictionary) {
     if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== null && x !== undefined && x !== '' && !(Array.isArray(x) && !x.length)).map(([kk, x]) => `${dataLabel(kk)} : ${value(kk, x)}`).join(' ; ') || '—';
     return String(v);
   };
+  /** Statut d'une demande d'aménagement ou de travaux, avec les mots que lit le client. */
+  const projectStatus = (s: string) => fromDict('statut.projet', s) ?? PROJECT_STATUS[s]?.label ?? s;
   const leadType = (t: string, fallback: Record<string, string>) => fromDict('option.type_demande', t) ?? fallback[t] ?? humanizeKey(t);
   /** Détails d'une annonce selon la fiche de sa rubrique (immo, cession, emploi), sinon libellés génériques. */
   const listingDetails = (rubric: string, details: Record<string, unknown> | null | undefined) => {
@@ -143,7 +154,7 @@ export function makeDisplay(dict?: Dictionary) {
     const c = category ? (spec?.categories[category] ?? category) : '';
     return [t, c].filter(Boolean).join(' · ') || '—';
   };
-  return { dataLabel, value, leadType, listingDetails, transactionCategory };
+  return { dataLabel, projectStatus, value, leadType, listingDetails, transactionCategory };
 }
 
 export function useDisplay() {

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { afficher, installerNavigateur } from './aide/ecran';
+import type { LeadDetail, Stage } from '@/lib/types';
 import { champ, choisir, cliquer, envois, etat, page, type Doc } from './aide/collegue';
 
 /** Fiche d'une demande : tout le traitement sur un écran (contrat du 27/12/2026). */
@@ -9,6 +10,8 @@ vi.mock('next/navigation', async () => ({ ...(await import('./aide/collegue')).f
 vi.mock('@/lib/api', async (orig) => (await import('./aide/collegue')).fausseApi(await orig()));
 const { ApiError } = await import('@/lib/api');
 const { fmtMad } = await import('@/lib/format');
+const { nextAction } = await import('@/components/crm/next-action');
+const { closingNotice } = await import('@/components/crm/stage-change-modal');
 const { morningIn } = await import('@/components/crm/follow-up');
 beforeAll(installerNavigateur);
 beforeEach(() => {
@@ -226,7 +229,7 @@ describe('échange, rappel, priorité', { timeout: 120_000 }, () => {
     fireEvent.change(champ('body'), { target: { value: 'Vu avec elle' } });
     await trouver(/est fait : le retirer/);
     fireEvent.click(screen.getByText('Ajouter'));
-    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/activities`, { type: 'call', body: 'Vu avec elle' }], ['PATCH', `${LEAD}/follow-up`, { at: null, note: null }]]), T);
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/activities`, { type: 'call', body: 'Vu avec elle' }], ['PATCH', `${LEAD}/follow-up`, { at: null, note: null, seenAt: hier }]]), T);
   });
   it('une note ne retire pas le rappel', async () => {
     await ouvrir(enRetard());
@@ -241,12 +244,62 @@ describe('échange, rappel, priorité', { timeout: 120_000 }, () => {
     fireEvent.click(await trouver('Dans 3 jours'));
     fireEvent.change(champ('rappel_note'), { target: { value: 'Relancer' } });
     fireEvent.click(await trouver('Enregistrer le rappel'));
-    await waitFor(() => expect(envois()).toEqual([['PATCH', `${LEAD}/follow-up`, { at: morningIn(3), note: 'Relancer' }]]), T);
+    await waitFor(() => expect(envois()).toEqual([['PATCH', `${LEAD}/follow-up`, { at: morningIn(3), note: 'Relancer', seenAt: null }]]), T);
   });
   it('priorité : bascule', async () => {
     await ouvrir(demande({ priority: 1 }));
     fireEvent.click(await trouver('Prioritaire'));
     await waitFor(() => expect(envois()).toEqual([['PATCH', `${LEAD}/priority`, { priority: 0 }]]), T);
+  });
+});
+
+describe('comprendre un dossier en quelques secondes', { timeout: 120_000 }, () => {
+  const etape = (key: string, state: string, label: string, names: string[] = []) => ({ key, state, label, names, at: state === 'next' ? null : '2026-12-11T10:00:00Z', description: '' });
+  const journey = (over: Doc = {}) => ({ step: 'consent_requested', stepLabel: 'Accord demandé', callbackBy: null, steps: [etape('received', 'done', 'Reçue'), etape('consent_requested', 'waiting', 'Accord demandé', ['Atelier 1']), etape('answered', 'next', 'Réponse reçue')], ...over });
+  it('fait, attendu et restant avec les mots du client ; type de projet, responsable et intervenants', async () => {
+    await ouvrir(demande({ journey: journey(), cabinetProject: { id: 'c', name: 'X', kind: 'creation', city: 'Fès', steps: [] }, consents: [{ partnerId: 'b', partnerName: 'Banque B', grantedAt: hier, withdrawnAt: null }] }), projet({ forwards: [pro('1', { chosen: true }), pro('2', { forwardStatus: 'viewed', quoteId: null })] }));
+    const suite = (await screen.findByTestId('suite-demande', {}, T)).querySelectorAll('li');
+    expect([...suite].map((x) => x.textContent)).toEqual(['ReçueLe 11/12/2026', 'Accord demandéAttend le client · Atelier 1', 'Réponse reçueÀ venir']);
+    expect(suite[1]!.getAttribute('aria-current')).toBe('step');
+    await waitFor(() => expect(screen.getByTestId('qui-quoi').textContent).toMatch(/Aménagement · Création de cabinet.*Atelier 1 \(retenu par le client\).*Atelier 2 \(vue, sans réponse\).*Banque B \(accepté par le client\)/), T);
+  });
+  it('rappel promis au client : la date qu’il a lue, à la place du délai interne ; API d’avant : rien de plus', async () => {
+    await ouvrir(demande({ firstContactAt: null, slaDueAt: '2099-01-01T14:00:00Z', journey: journey({ callbackBy: '2099-01-01T12:00:00Z' }) }));
+    expect((await screen.findByTestId('rappel-promis', {}, T)).textContent).toMatch(/^Rappel promis au client avant le 01\/01\/2099/);
+    expect(prochaine()).not.toContain('Première réponse avant');
+    cleanup();
+    await ouvrir(demande({ firstContactAt: null, slaDueAt: '2099-01-01T14:00:00Z' }));
+    expect(screen.queryByTestId('rappel-promis')).toBeNull();
+    expect(screen.queryByTestId('suite-demande')).toBeNull();
+    expect(prochaine()).toContain('Première réponse avant');
+  });
+  it('local pas encore trouvé : dit dans le besoin, sans mesure inventée', async () => {
+    await ouvrir(demande({ data: { details: { premises: 'searching', timeline: 'later' } } }));
+    expect(await trouver('Projet d’aménagement à Fès : local pas encore trouvé, plus tard')).toBeTruthy();
+  });
+  it('attribuer : le responsable affiché part avec le geste ; pris entre-temps, la fiche est relue', async () => {
+    etat.refus = (path) => (path.endsWith('/assign') ? new ApiError(409, 'ASSIGNEE_CHANGED', 'Le responsable a changé.') : null);
+    await ouvrir(demande({ assigneeId: null }), projet(), { '/api/admin/crm/assignees': { items: [{ id: 'k', name: 'Karim', email: 'k@a.test', relations: ['sales'] }] } });
+    const lectures = etat.lectures(LEAD);
+    const liste = screen.getByRole('combobox', { name: 'Responsable' }).closest('.ant-select')!;
+    fireEvent.mouseDown(liste.querySelector('.ant-select-selector, .ant-select-content') ?? liste);
+    fireEvent.click(await waitFor(() => [...document.querySelectorAll('.ant-select-item-option')].find((x) => /Karim/.test(x.textContent!)) ?? Promise.reject(new Error('pas ouvert')), T));
+    await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/assign`, { assigneeId: 'k', seenAssigneeId: null }]]), T);
+    await waitFor(() => expect(etat.lectures(LEAD)).toBeGreaterThan(lectures), T);
+  });
+});
+
+describe('prochaine action et effets d’une clôture', () => {
+  it('accord demandé sans réponse : relancer le client ; un rappel posé passe avant', () => {
+    const l = demande({ rubric: 'finance', subjectType: null, subjectId: null, projectRequest: null, consents: [], consentRequests: [{ partnerId: 'b', partnerName: 'Banque B' }] }) as never as LeadDetail;
+    expect(nextAction(l)).toMatchObject({ key: 'accord_attendu', title: 'Relancer Lina K pour son accord' });
+    expect(nextAction({ ...l, followUpAt: '2099-01-01T10:00:00Z' }).key).toBe('prevu');
+  });
+  it('clôture d’une demande d’aménagement : ses suites sont dites ; pas pour les autres', () => {
+    const [ouverte, gagnee] = [etapes[0], etapes[1]] as never as Stage[];
+    expect(closingNotice({ rubric: 'design', closedAt: null }, gagnee)).toMatch(/clos aussi/);
+    expect(closingNotice({ rubric: 'design', closedAt: null }, ouverte)).toBeUndefined();
+    expect(closingNotice({ rubric: 'immo', closedAt: null }, gagnee)).toBeUndefined();
   });
 });
 

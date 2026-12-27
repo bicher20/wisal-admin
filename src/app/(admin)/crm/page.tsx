@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { deadline, leadContact } from '@/components/crm/lead-contact';
 import { IgnoredFilters, LeadFilterBar } from '@/components/crm/lead-filter-bar';
-import { StageChangeModal, TRANSFERRED } from '@/components/crm/stage-change-modal';
+import { closingNotice, StageChangeModal, TRANSFERRED } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -28,7 +28,7 @@ import { ExampleTag } from '@/components/example-tag';
  */
 function CardDue({ lead }: { lead: Lead }) {
   const d = deadline(lead);
-  if (!d) return lead.recontactAt ? <Typography.Text type="secondary" style={{ fontSize: 12 }}>Relance le {fmtDate(lead.recontactAt)}</Typography.Text> : null;
+  if (!d) return lead.recontactAt ? <Typography.Text type="secondary" style={{ fontSize: 14 }}>Relance le {fmtDate(lead.recontactAt)}</Typography.Text> : null;
   // Première réponse encore dans les temps : rien à signaler
   if (d.kind === 'firstContact' && !d.late) return null;
   return (
@@ -122,7 +122,8 @@ function Pipeline() {
     const lead = e.active.data.current?.lead as Lead | undefined;
     const stage = e.over?.data.current?.stage as Stage | undefined;
     if (!lead || !stage || stage.key === lead.stage) return;
-    if (stage.kind === 'lost' || stage.key === TRANSFERRED) setPending({ lead, stage });
+    // Une clôture se confirme toujours : une carte lâchée trop loin clorait la demande du client et le préviendrait
+    if (stage.kind !== 'open' || stage.key === TRANSFERRED) setPending({ lead, stage });
     else move.mutate({ id: lead.id, stage: stage.key, seenStage: lead.stage });
   };
 
@@ -160,6 +161,7 @@ function Pipeline() {
         stage={pending?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={move.isPending}
+        notice={closingNotice(pending?.lead, pending?.stage)}
         onCancel={() => setPending(null)}
         onConfirm={(v) => pending && move.mutate({ id: pending.lead.id, stage: pending.stage.key, seenStage: pending.lead.stage, ...v })}
       />

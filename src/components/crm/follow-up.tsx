@@ -1,11 +1,12 @@
 'use client';
 
 import { BellOutlined, FlagFilled, FlagOutlined } from '@ant-design/icons';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button, Form, Input, Space, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { DateTimePicker } from '@/components/date-time';
 import { KeepDraft } from '@/components/keep-draft';
-import { api } from '@/lib/api';
+import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { removeDraft } from '@/lib/form-drafts';
 import { fmtDateTime, horlogeMaroc, instantMaroc, isPast } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -27,15 +28,28 @@ const SHORTCUTS = [
 export function FollowUp({ lead: l }: { lead: LeadDetail }) {
   const [form] = Form.useForm<{ at?: string | null; note?: string }>();
   const [editing, setEditing] = useState(false);
-  const save = useAction((v: { at: string | null; note: string | null }) => api(`/api/admin/crm/leads/${l.id}/follow-up`, { method: 'PATCH', body: v }), {
+  const qc = useQueryClient();
+  // Rappel affiché à l'ouverture : si un collègue l'a changé depuis, l'API refuse et la fiche relue montre le sien
+  const seenAt = l.followUpAt ?? null;
+  const [seen, setSeen] = useState(seenAt);
+  const send = (body: { at: string | null; note: string | null; seenAt: string | null }) => apiWithNewFields(`/api/admin/crm/leads/${l.id}/follow-up`, { method: 'PATCH', body }, ['seenAt']);
+  const onError = (e: unknown) => {
+    if (e instanceof ApiError && e.code === 'FOLLOW_UP_CHANGED') void qc.invalidateQueries({ queryKey: ['leads'] });
+  };
+  const save = useAction((v: { at: string | null; note: string | null }) => send({ ...v, seenAt: seen }), {
     success: 'Rappel enregistré',
     invalidate: INVALIDATE,
+    onError,
     onSuccess: () => {
       removeDraft('rappel');
       setEditing(false);
     },
   });
-  const clear = useAction(() => api(`/api/admin/crm/leads/${l.id}/follow-up`, { method: 'PATCH', body: { at: null, note: null } }), { success: 'Rappel retiré', invalidate: INVALIDATE });
+  const clear = useAction(() => send({ at: null, note: null, seenAt }), { success: 'Rappel retiré', invalidate: INVALIDATE, onError });
+  const edit = () => {
+    setSeen(seenAt);
+    setEditing(true);
+  };
   if (l.closedAt) return <Typography.Text type="secondary">Demande close.</Typography.Text>;
   if (!editing) {
     const late = isPast(l.followUpAt);
@@ -50,7 +64,7 @@ export function FollowUp({ lead: l }: { lead: LeadDetail }) {
           <Typography.Text type="secondary" style={{ display: 'block' }}>Aucun rappel posé.</Typography.Text>
         )}
         <Space style={{ display: 'flex', marginTop: 8 }} wrap>
-          <Button size="small" onClick={() => setEditing(true)}>{l.followUpAt ? 'Changer' : 'Poser un rappel'}</Button>
+          <Button size="small" onClick={edit}>{l.followUpAt ? 'Changer' : 'Poser un rappel'}</Button>
           {l.followUpAt && <Button size="small" loading={clear.isPending} onClick={() => clear.mutate(undefined)}>C’est fait</Button>}
         </Space>
       </div>
