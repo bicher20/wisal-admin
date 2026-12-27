@@ -55,7 +55,7 @@ export type LeadDetail = Lead & { message: string | null; data: Record<string, u
   /** Projet de cabinet auquel le client a rattaché sa demande : étapes sans montant. */
   cabinetProject?: CabinetProject | null;
 };
-export type CabinetProject = { id: string; name: string; kind: string; city: string | null; steps?: { key: string; state: string }[] };
+export type CabinetProject = { id: string; name: string; kind: string; city: string | null; steps?: { key: string; state: string; inProgress?: boolean; reply?: boolean; blockMotive?: string | null; blockReason?: string | null }[] };
 /** Partenaire proposé aux clients. `accepted` : déjà accepté au moins une fois, nom et structure figés. */
 export type Partner = { id: string; name: string; organizationId: string | null; organizationName: string | null; /** Nom que le client lit avant d'accepter ; absent des API antérieures. */ shownName?: string; rubrics: string[]; active: boolean; activeConsents: number; accepted: boolean };
 

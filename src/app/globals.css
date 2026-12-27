@@ -364,7 +364,7 @@ h3.ant-typography.crm-sub {
 }
 .crm-steps li {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 20px minmax(8rem, 1fr) minmax(0, auto);
   gap: 8px;
   padding: 6px 0;
 }

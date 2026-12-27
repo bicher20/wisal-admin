@@ -59,8 +59,11 @@ export const EVENT_TYPES: Record<string, string> = {
 
 /** Projet de cabinet du client : types, étapes dans l'ordre et états (contrat du 27/12/2026). */
 export const CABINET_KINDS: Record<string, string> = { creation: 'Création de cabinet', takeover: 'Reprise de cabinet', extension: 'Agrandissement ou rénovation', equipment: 'Renouvellement du matériel' };
-export const CABINET_STEPS: Record<string, string> = { preparation: 'Préparation', local: 'Local', finance: 'Financement', design: 'Aménagement', build: 'Travaux', equip: 'Équipement', team: 'Équipe', opening: 'Ouverture' };
-export const CABINET_STATES: Record<string, string> = { todo: 'À faire', active: 'Commencée', waiting: 'Demande en cours', answered: 'Réponse à lire', done: 'Réglée', skipped: 'Pas concernée' };
+export const CABINET_STEPS: Record<string, string> = { preparation: 'Préparation', local: 'Local', finance: 'Financement', design: 'Aménagement', formalities: 'Démarches et autorisations', build: 'Travaux', equip: 'Équipement', team: 'Équipe', opening: 'Ouverture' };
+/** Mêmes mots que l'espace du client, avec la même précision. */
+export const CABINET_STATES: Record<string, string> = { todo: 'À faire', active: 'En cours', waiting: 'En cours · réponse attendue', answered: 'En cours · réponse reçue, au client de répondre', blocked: 'Bloqué', done: 'Terminé', skipped: 'Pas concerné' };
+export const CABINET_UNDERWAY = 'En cours · proposition retenue ou commande en route';
+export const CABINET_BLOCKS: Record<string, string> = { answer: 'Attend une réponse', document: 'Il manque un document', budget: 'Budget insuffisant', decision: 'Hésite encore', other: 'Autre raison' };
 
 export const LISTING_STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },

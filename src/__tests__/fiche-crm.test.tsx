@@ -255,8 +255,16 @@ describe('repères', { timeout: 120_000 }, () => {
     await ouvrir(demande({ cabinetProject: { id: 'c', name: 'Mon cabinet à Fès', kind: 'creation', city: 'Fès', steps: [{ key: 'local', state: 'done' }, { key: 'finance', state: 'waiting' }, { key: 'team', state: 'skipped' }] } }));
     const bloc = (await screen.findByTestId('projet-cabinet', {}, T)).textContent!;
     expect(bloc).toContain('Mon cabinet à Fès');
-    expect(bloc).toMatch(/1 étape réglée sur 2/);
-    expect(bloc).toMatch(/LocalRéglée.*FinancementDemande en cours.*ÉquipePas concernée/);
+    expect(bloc).toMatch(/1 étape terminée sur 2/);
+    expect(bloc).toMatch(/LocalTerminé.*FinancementEn cours · réponse attendue.*ÉquipePas concerné/);
+  });
+  it('projet de cabinet : étape bloquée avec sa raison, commande en route, étape encore inconnue', async () => {
+    await ouvrir(demande({ cabinetProject: { id: 'c', name: 'Mon cabinet', kind: 'creation', city: null, steps: [{ key: 'build', state: 'blocked', reply: true, blockMotive: 'budget', blockReason: 'Devis trop élevés' }, { key: 'equip', state: 'waiting', inProgress: true }, { key: 'formalities', state: 'todo' }, { key: 'future', state: 'nouvel_etat' }] } }));
+    const bloc = (await screen.findByTestId('projet-cabinet', {}, T)).textContent!;
+    expect(bloc).toContain('TravauxBloqué · une réponse l’attendBudget insuffisant : Devis trop élevés');
+    expect(bloc).toContain('ÉquipementEn cours · proposition retenue ou commande en route');
+    expect(bloc).toContain('Démarches et autorisationsÀ faire');
+    expect(bloc).toContain('futurenouvel_etat');
   });
   it('historique lisible : devis et refus attribués au professionnel, étape par son nom', async () => {
     const ev = (id: string, type: string, meta: Doc, actorId: string | null) => ({ id, leadId: 'l1', type, actorId, body: null, meta, createdAt: hier });

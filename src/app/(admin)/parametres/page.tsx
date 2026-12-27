@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { LEAD_RUBRICS } from '@/lib/labels';
 import { StockageTab } from '@/components/ops/stockage-tab';
 import { SettingForm, type Settings } from '@/components/settings/setting-form';
+import { DemarchesTab } from '@/components/settings/demarches-tab';
 import { SocieteTab } from '@/components/settings/societe-tab';
 
 const DAYS: [string, string][] = [['1', 'Lundi'], ['2', 'Mardi'], ['3', 'Mercredi'], ['4', 'Jeudi'], ['5', 'Vendredi'], ['6', 'Samedi'], ['7', 'Dimanche']];
@@ -372,6 +373,7 @@ export default function SettingsPage() {
               { key: 'listings', label: 'Annonces et sécurité', children: <ListingsTab s={s} /> },
               { key: 'finance', label: 'Financement', children: <FinanceTab s={s} /> },
               { key: 'transfer', label: 'Cession de cabinets', children: <TransferTab s={s} /> },
+              ...(s['projects.formalities'] !== undefined ? [{ key: 'demarches', label: 'Projets de cabinet', children: <DemarchesTab s={s} /> }] : []),
               { key: 'equip', label: 'Équipement', children: <EquipTab s={s} /> },
               { key: 'career', label: 'Emploi', children: <CareerTab s={s} /> },
               { key: 'cartes', label: 'Cartes', children: <MapsTab s={s} /> },
