@@ -76,7 +76,7 @@ export function SocieteTab({ s }: { s: Settings }) {
       </Card>
 
       <Card title="Contact affiché sur le site" style={{ marginBottom: 16 }}>
-        <Typography.Paragraph type="secondary">Pied de page, pages légales, mentions de paiement (« coordonnées bancaires sur demande »), reçus et devis. Le délai de rappel promis (« sous 2 heures ») se règle dans les textes ; les heures servant au calcul des délais sont dans l’onglet « CRM et délais ».</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">Pied de page, pages légales, mentions de paiement (« coordonnées bancaires sur demande »), reçus et devis. Le délai de rappel promis et ses horaires se règlent dans l’onglet « CRM et délais » : gardez ici les mêmes horaires.</Typography.Paragraph>
         <SettingForm name="contact" s={s} success={SAVED} toForm={(x) => ({ ...(x['contact.public'] as Contact) })} toEntries={(v: Contact) => ({ 'contact.public': v })}>
           <Row gutter={16}>
             <Col xs={24} md={8}>
@@ -98,7 +98,7 @@ export function SocieteTab({ s }: { s: Settings }) {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Simple lien wa.me : aucun script WhatsApp ni cookie sur le site. Le message prérempli dépend de la page."
+          message="Simple lien wa.me : aucun script WhatsApp ni cookie sur le site. Le message prérempli dépend de la page. Le bouton flottant reste toujours absent des formulaires, des parcours et de l’espace personnel."
           description="Variables : {lien} (adresse de la page), {titre} (titre de l’annonce, ou ce qui est réglé pour un paiement), {reference} (référence de la commande ou du paiement)."
         />
         <SettingForm

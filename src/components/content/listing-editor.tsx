@@ -7,6 +7,7 @@ import { Alert, App, Button, Col, Collapse, Descriptions, Divider, Form, Image, 
 import { hasUnconfirmedPin, LocationPicker } from '@/components/geo/location-picker';
 import { useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
+import { ImageOrigin, isRealPhoto, ORIGIN_HELP, type Origin } from '@/components/image-origin';
 import { api, ApiError, explain } from '@/lib/api';
 import { NOTHING } from '@/lib/changes';
 import { immoPriceProblem, listingChanges, listingProblem, refusedClears, RUBRIC_SPECS, publicUrl, toApiData, type FieldSpec, type ListingRubric, type RubricSpec } from '@/lib/content-fields';
@@ -59,7 +60,7 @@ export type ContentListing = {
   trashId: string | null;
 };
 type Detail = ContentListing & {
-  photoItems: { id: string; large: string; small: string }[];
+  photoItems: { id: string; large: string; small: string; origine?: Origin }[];
   trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null;
   impact: { photos: number; favorites: number; applications: number; accessRequests: number; promotions: number; paidOrders: number };
   tags: { slug: string; label: string; facet: string }[];
@@ -340,7 +341,7 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
   };
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <Typography.Text type="secondary">20 photos au plus ; JPEG, PNG ou WebP (SVG refusé), réencodées par Wisal. La première est la photo principale.</Typography.Text>
+      <Typography.Text type="secondary">20 photos au plus ; JPEG, PNG ou WebP (SVG refusé), réencodées par Wisal. La première est la photo principale. {ORIGIN_HELP}</Typography.Text>
       <Upload
         multiple
         accept="image/jpeg,image/png,image/webp"
@@ -357,7 +358,7 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
             <Space orientation="vertical" size={4} style={{ width: '100%' }}>
               <Image src={p.small} alt={`Photo ${i + 1}`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8 }} preview={{ src: p.large }} />
               <Space size={4} wrap>
-                {i === 0 && <Tag color="blue">Principale</Tag>}
+                {p.id === l.photoItems.find(isRealPhoto)?.id && <Tag color="blue">Principale</Tag>}
                 <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Avancer">
                   ←
                 </Button>
@@ -368,6 +369,7 @@ function Photos({ l, onChange }: { l: Detail; onChange: () => void }) {
                   Supprimer
                 </Button>
               </Space>
+              <ImageOrigin type="listing" image={p} label={`photo ${i + 1}`} onChange={onChange} />
             </Space>
           </Col>
         ))}

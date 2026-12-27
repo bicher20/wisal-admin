@@ -240,7 +240,7 @@ export function ProjectsTab({ range }: { range: Range }) {
             <Col xs={24} lg={12}>
               <Card title="Étapes commencées sur la période">
                 <Typography.Paragraph style={{ color: BRAND.muted, fontSize: 13 }}>
-                  Une étape commence une seule fois par projet : première demande rattachée, premier élément gardé, ou étape marquée réglée. Une démarche antérieure au projet compte au jour de sa création.
+                  Une étape commence une seule fois par projet : première demande rattachée, premier élément gardé, ou étape marquée en cours, bloquée ou terminée. Une démarche antérieure au projet compte au jour de sa création.
                 </Typography.Paragraph>
                 <BarList rows={steps(p.etapesCommencees)} label="Étape" valueLabel="Projets" render={stepName} />
               </Card>
@@ -248,7 +248,7 @@ export function ProjectsTab({ range }: { range: Range }) {
             <Col xs={24} lg={12}>
               <Card title="Où les projets s’arrêtent">
                 <Typography.Paragraph style={{ color: BRAND.muted, fontSize: 13 }}>
-                  Étapes commencées mais ni réglées ni écartées, dans les projets sans activité aujourd’hui. Un projet arrêté sur deux étapes compte dans les deux.
+                  Étapes commencées mais ni terminées ni écartées, dans les projets sans activité aujourd’hui. Un projet arrêté sur deux étapes compte dans les deux.
                 </Typography.Paragraph>
                 <BarList rows={steps(p.abandon.etapes)} label="Étape" valueLabel="Projets" render={stepName} />
               </Card>

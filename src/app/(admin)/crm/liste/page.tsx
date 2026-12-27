@@ -88,7 +88,7 @@ function LeadsTable() {
               </Link>
               {!!l.priority && <Tooltip title="Prioritaire"><FlagFilled aria-label="Prioritaire" style={{ color: BRAND.accent }} /></Tooltip>}
             </Space>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            <Typography.Text type="secondary" style={{ fontSize: 14 }}>
               {wide ? [c.phone, c.email].filter(Boolean).join(' · ') : [leadType(l.type, LEAD_TYPES), l.city].filter(Boolean).join(' · ')}
             </Typography.Text>
             {c.guest && <Tag color="gold">Sans connexion</Tag>}
@@ -110,11 +110,11 @@ function LeadsTable() {
       render: (_, l) => (
         <Space orientation="vertical" size={0}>
           <span>{leadType(l.type, LEAD_TYPES)}</span>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 14 }}>
             {[LEAD_RUBRICS[l.rubric] ?? l.rubric, l.city].filter(Boolean).join(' · ')}
           </Typography.Text>
           <span>
-            <Typography.Text type="secondary" copyable={{ text: l.reference }} style={{ fontSize: 12 }}>{l.reference}</Typography.Text>
+            <Typography.Text type="secondary" copyable={{ text: l.reference }} style={{ fontSize: 14 }}>{l.reference}</Typography.Text>
             <ExampleTag row={l} />
           </span>
         </Space>
@@ -196,13 +196,13 @@ function LeadsTable() {
                 </Button>
               </Space.Compact>
               <Space.Compact>
-                <Select allowClear placeholder="Passer à l’étape…" style={{ width: 200 }} value={stage} onChange={setStage} options={(stages.data ?? []).filter((s) => s.key !== TRANSFERRED).map((s) => ({ value: s.key, label: s.label }))} />
-                {stageKind === 'lost' && <Select placeholder="Motif de perte" style={{ width: 180 }} value={lostReason} onChange={setLostReason} options={(lost.data ?? []).map((r) => ({ value: r.key, label: r.label }))} />}
-                <Button disabled={!stage || (stageKind === 'lost' && !lostReason)} onClick={() => bulk({ title: `Changer l’étape de ${selected.length} demande(s) ?`, okText: 'Appliquer', path: '/api/admin/ops/leads/bulk', body: () => ({ ids: selected, action: 'stage', stage, ...(stageKind === 'lost' ? { lostReason } : {}) }), onDone: done })} data-testid="bulk-stage">
+                <Select allowClear placeholder="Passer à l’étape…" style={{ width: 200 }} value={stage} onChange={setStage} options={(stages.data ?? []).filter((s) => s.active && s.key !== TRANSFERRED).map((s) => ({ value: s.key, label: s.label }))} />
+                {stageKind === 'lost' && <Select placeholder="Motif de perte" style={{ width: 180 }} value={lostReason} onChange={setLostReason} options={(lost.data ?? []).filter((r) => r.active).map((r) => ({ value: r.key, label: r.label }))} />}
+                <Button disabled={!stage || (stageKind === 'lost' && !lostReason)} onClick={() => bulk({ title: `Changer l’étape de ${selected.length} demande(s) ?`, content: stageKind && stageKind !== 'open' ? 'Elles seront closes. Pour l’aménagement et les travaux, le projet du client est clos aussi : lui et les professionnels sont prévenus.' : undefined, okText: 'Appliquer', path: '/api/admin/ops/leads/bulk', body: () => ({ ids: selected, action: 'stage', stage, ...(stageKind === 'lost' ? { lostReason } : {}) }), onDone: done })} data-testid="bulk-stage">
                   Appliquer
                 </Button>
               </Space.Compact>
-              {(stages.data ?? []).some((s) => s.key === TRANSFERRED) && <Typography.Text type="secondary" style={{ fontSize: 12 }}>Une transmission se fait demande par demande : elle nomme un partenaire accepté par le client.</Typography.Text>}
+              {(stages.data ?? []).some((s) => s.key === TRANSFERRED) && <Typography.Text type="secondary" style={{ fontSize: 14 }}>Une transmission se fait demande par demande : elle nomme un partenaire accepté par le client.</Typography.Text>}
               <Button size="small" type="link" onClick={() => setSelected([])}>
                 Désélectionner
               </Button>

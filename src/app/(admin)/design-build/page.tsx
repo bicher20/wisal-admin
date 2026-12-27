@@ -11,6 +11,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { PROJECT_STATUS, RUBRIC, type Project, type Rubric } from '@/components/crm/project';
+import { ImageOrigin, type Origin } from '@/components/image-origin';
+import { useDisplay } from '@/lib/display';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
 import { differences, refuseUnseen, stillThere } from '@/lib/changes';
@@ -33,7 +35,7 @@ const PROFILE_STATUS: Record<string, { label: string; color: string }> = {
 
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
 type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; priceMinMad?: number | null; priceMaxMad?: number | null; priceUnit?: string | null; photos?: ReviewPhoto[]; updatedAt?: string };
-type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
+type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; origine?: Origin; status: 'draft' | 'published'; position: number };
 
 // Libellés repris de l'API (designbuild.schema.ts)
 const SERVICES: Record<string, string> = {
@@ -61,6 +63,7 @@ const SERVICES: Record<string, string> = {
 
 /** Demandes d'aménagement et de travaux : une ligne ouvre la fiche du CRM, où se fait tout le traitement. */
 function Projects() {
+  const show = useDisplay();
   const ref = useRef<ActionType>(null);
   const [rubric, setRubric] = useState<Rubric | undefined>();
   const [status, setStatus] = useState<string | undefined>();
@@ -75,7 +78,7 @@ function Projects() {
       headerTitle="Demandes de projet"
       toolBarRender={() => [
         <Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
-        <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
+        <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.keys(PROJECT_STATUS).map((value) => ({ value, label: show.projectStatus(value) }))} />,
       ]}
       request={async (params) => {
         const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
@@ -87,7 +90,7 @@ function Projects() {
         { title: 'Référence', dataIndex: 'reference', width: 140, render: (_, p) => <Link href={`/crm/${p.leadId}`} onClick={(e) => e.stopPropagation()}>{p.reference}</Link> },
         { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, p) => RUBRIC[p.rubric] },
         { title: 'Ville', dataIndex: 'city', width: 140 },
-        { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Tag> },
+        { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{show.projectStatus(p.status)}</Tag> },
         { title: 'Reçue le', dataIndex: 'createdAt', width: 160, render: (_, p) => fmtDateTime(p.createdAt) },
       ]}
     />
@@ -181,7 +184,7 @@ function ProfileModeration({ p: opened, onDone }: { p: Profile; onDone: () => vo
         <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{p.description}</Typography.Paragraph>
       </div>
       {p.photos ? (
-        <ReviewPhotos photos={p.photos} of="du professionnel" fresh={new Set(p.photos.filter((ph) => !seen.has(ph.id)).map((ph) => ph.id))} />
+        <ReviewPhotos photos={p.photos} of="du professionnel" origin={{ type: 'pro_profile', onChange: () => void readProfile(p).then((now) => now && setShown(now), (err: unknown) => void message.error(explain(err))) }} fresh={new Set(p.photos.filter((ph) => !seen.has(ph.id)).map((ph) => ph.id))} />
       ) : (
         <Alert type="error" showIcon title="Photos non chargées" description="Elles doivent être vues avant de publier la fiche. Rechargez la page." />
       )}
@@ -325,7 +328,7 @@ function Inspirations() {
       request={async () => ({ data: (await api<{ items: Inspiration[] }>('/api/admin/designbuild/inspirations')).items, success: true })}
       pagination={{ pageSize: 20, showSizeChanger: false }}
       columns={[
-        { title: 'Photo', dataIndex: 'image', width: 110, render: (_, i) => (i.image ? <Image src={i.image.small} alt={i.title} width={88} height={60} style={{ objectFit: 'cover', borderRadius: 6 }} preview={{ src: i.image.large }} /> : <Tag color="warning">Sans photo</Tag>) },
+        { title: 'Photo', dataIndex: 'image', width: 140, render: (_, i) => (i.image ? <><Image src={i.image.small} alt={i.title} width={88} height={60} style={{ objectFit: 'cover', borderRadius: 6 }} preview={{ src: i.image.large }} /><ImageOrigin type="inspiration" image={i} label={i.title} onChange={reload} /></> : <Tag color="warning">Sans photo</Tag>) },
         { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, i) => <>{i.title}<ExampleTag row={i} /></> },
         { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, i) => RUBRIC[i.rubric] },
         { title: 'Étiquettes', dataIndex: 'tags', render: (_, i) => i.tags.map((t) => <Tag key={t}>{t}</Tag>) },

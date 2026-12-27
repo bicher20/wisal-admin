@@ -3,13 +3,17 @@
 import { Alert, Form, Input, Modal } from 'antd';
 import { Select } from '@/components/select';
 import { useEffect } from 'react';
-import type { LostReason, Stage } from '@/lib/types';
+import type { Lead, LostReason, Stage } from '@/lib/types';
 import { KeepDraft } from '@/components/keep-draft';
 import { NothingSent, PartnerField, useTransmission } from './consents';
 import { stageDraft } from './use-crm';
 
 /** Étape qui annonce la transmission au client : elle demande à quel partenaire. */
 export const TRANSFERRED = 'transferred';
+
+/** Ce qu'une clôture entraîne pour une demande d'aménagement ou de travaux. Rien pour les autres. */
+export const closingNotice = (l: Pick<Lead, 'rubric' | 'closedAt'> | undefined, stage: Stage | null | undefined) =>
+  l && stage && stage.kind !== 'open' && !l.closedAt && ['design', 'build'].includes(l.rubric) ? 'Le projet d’aménagement ou de travaux sera clos aussi. Le client et les professionnels sont prévenus.' : undefined;
 
 /** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », partenaire pour une transmission, note facultative. */
 export function StageChangeModal({

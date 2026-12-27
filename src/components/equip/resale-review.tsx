@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Button, Input, Skeleton, Space } from 'antd';
 import { useState } from 'react';
-import { LABELS, ProductSheet, type Detail } from './product-sheet';
+import { LABELS, ProductSheet, withAllImages, type Detail } from './product-sheet';
 import { ChangedNotice } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, errorMessage } from '@/lib/api';
 import { differences } from '@/lib/changes';
@@ -18,7 +18,7 @@ import type { AdminProduct } from './product-form';
 export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => void }) {
   const qc = useQueryClient();
   const key = ['equip-resale', p.slug];
-  const read = () => api<Detail>(`/api/equip/products/${p.slug}`);
+  const read = () => api<Detail>(`/api/equip/products/${p.slug}`).then(withAllImages);
   const q = useQuery({ queryKey: key, staleTime: 0, retry: false, refetchOnWindowFocus: false, queryFn: read });
   const [reason, setReason] = useState('');
   const [changed, setChanged] = useState<string[]>([]);
@@ -58,7 +58,7 @@ export function ResaleReview({ p, onDone }: { p: AdminProduct; onDone: () => voi
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <ChangedNotice labels={changed} />
-      <ProductSheet p={p} d={d} of="de la revente" fresh={new Set(d?.photos.filter((ph) => first && !first.has(ph.id)).map((ph) => ph.id))} />
+      <ProductSheet p={p} d={d} of="de la revente" onImages={() => void q.refetch()} fresh={new Set(d?.photos.filter((ph) => first && !first.has(ph.id)).map((ph) => ph.id))} />
       {d ? null : missing && catalog ? (
         <Alert type="warning" showIcon title="Revente introuvable" description="Elle a été supprimée ou retirée entre-temps. Fermez cette fiche et actualisez la liste." />
       ) : missing ? (

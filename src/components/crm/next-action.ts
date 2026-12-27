@@ -46,6 +46,8 @@ export function nextAction(l: LeadDetail, project?: ProjectDetail): NextAction {
   const accepted = (l.consents ?? []).filter((x) => !x.withdrawnAt);
   const toSend = accepted.find((x) => !sentTo(l, x.partnerId, x.grantedAt));
   if (toSend) return { key: 'envoyer', title: `Envoyer le dossier à ${toSend.partnerName}`, why: 'Le client a donné son accord, aucun envoi n’est noté.', go: { place: 'echange', label: 'Noter l’envoi' } };
+  const waiting = (l.consentRequests ?? []).filter((r) => !accepted.some((c) => c.partnerId === r.partnerId)).map((r) => r.partnerName);
+  if (!d && waiting.length) return { key: 'accord_attendu', title: `Relancer ${c.name} pour son accord`, why: `Demandé pour ${waiting.join(', ')}, sans réponse. Rien ne part sans lui.`, go: { place: 'suivi', label: 'Poser un rappel' } };
   if (d) return { key: 'prevu', title: `Rappeler ${c.name} à la date prévue`, why: l.followUpNote ?? undefined };
   if (l.followUpAt === undefined) return { key: 'suivre_demande', title: 'Faire avancer la demande', go: { place: 'suivi', label: 'Voir le suivi' } };
   return { key: 'planifier', title: 'Prévoir la suite', why: 'Aucun rappel n’est posé : la demande peut être oubliée.', go: { place: 'suivi', label: 'Poser un rappel' } };
@@ -67,6 +69,7 @@ export function needSentence(l: Pick<LeadDetail, 'type' | 'city' | 'data'>, type
   if (text('amount') || text('montant')) bits.push((text('amount') ?? text('montant'))!);
   if (typeof d.surfaceM2 === 'number') bits.push(`${value('surfaceM2', d.surfaceM2)} m²`);
   if (typeof d.chairs === 'number') bits.push(`${d.chairs} fauteuil${d.chairs > 1 ? 's' : ''}`);
+  if (d.premises === 'searching' && typeof d.surfaceM2 !== 'number') bits.push('local pas encore trouvé');
   if (typeof d.budgetMad === 'number') bits.push(`budget de ${value('budgetMad', d.budgetMad)}`);
   if (typeof d.timeline === 'string') bits.push(value('timeline', d.timeline).toLowerCase());
   return `${type}${l.city ? ` à ${l.city}` : ''}${bits.length ? ` : ${bits.join(', ')}` : ''}`;
