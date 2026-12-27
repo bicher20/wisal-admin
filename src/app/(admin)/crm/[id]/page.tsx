@@ -204,7 +204,7 @@ export default function LeadPage() {
                     )}
                   </Card>
                   {projectId && (
-                    <Card id="traitement" tabIndex={-1} title="Professionnels et devis" extra={projectStatus && <Tag color={PROJECT_STATUS[projectStatus]?.color}>{show.projectStatus(projectStatus)}</Tag>}>
+                    <Card id="traitement" tabIndex={-1} title="Professionnels et devis" extra={!l.journey && projectStatus && <Tag color={PROJECT_STATUS[projectStatus]?.color}>{show.projectStatus(projectStatus)}</Tag>}>
                       {manages ? (
                         <QueryState isPending={project.isPending} error={project.error}>{p && <ProjectWork project={p} lead={l} clientName={c.name} onClose={() => setClosing(true)} />}</QueryState>
                       ) : (
