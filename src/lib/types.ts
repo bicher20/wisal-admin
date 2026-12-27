@@ -50,6 +50,14 @@ export type LeadDetail = Lead & { message: string | null; data: Record<string, u
     quotes?: { id: string; forwardId: string; amountMad: number | null; delayWeeks: number | null; message?: string | null; validUntil?: string | null; documentId?: string | null; quotedAt?: string | null; chosen?: boolean }[];
     forwards?: { id: string; proName: string; profileSlug?: string; verified?: boolean; status: string; viewedAt?: string | null; forwardedAt?: string | null; declineReason?: string | null; consentAt?: string | null }[];
   } | null;
+  /** Où en est la demande, telle que le client la lit ; absente des API antérieures au 27/12/2026. */
+  journey?: {
+    step: string;
+    stepLabel: string;
+    steps: { key: string; state: 'done' | 'waiting' | 'next'; at: string | null; names: string[]; label: string; description: string }[];
+    /** Date limite du rappel promis au client ; nulle dès qu'il a eu une réponse. */
+    callbackBy: string | null;
+  };
   /** Fiche rouverte par la relance automatique : pour le client, sa demande reste close (API du 27/12/2026). */
   clientRequestClosed?: boolean;
   /** Projet de cabinet auquel le client a rattaché sa demande : étapes sans montant. */

@@ -4,15 +4,15 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { LeadDetail, LeadEvent } from '@/lib/types';
 
-/** Demande d'aménagement ou de travaux : formes et libellés, communs à la liste (Aménagement et travaux) et à la fiche du CRM. */
+/** Demande d'aménagement ou de travaux : formes et libellés (repli du dictionnaire du site, `useDisplay().projectStatus`), communs à la liste (Aménagement et travaux) et à la fiche du CRM. */
 export const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
 export type Rubric = keyof typeof RUBRIC;
 export const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
   received: { label: 'Reçue', color: 'gold' },
-  forwarded: { label: 'Transmise', color: 'blue' },
-  quoted: { label: 'Devis reçus', color: 'geekblue' },
+  forwarded: { label: 'Présentée aux professionnels', color: 'blue' },
+  quoted: { label: 'Réponse reçue', color: 'geekblue' },
   in_progress: { label: 'En cours', color: 'cyan' },
-  completed: { label: 'Terminée', color: 'success' },
+  completed: { label: 'Clôturée', color: 'success' },
   cancelled: { label: 'Annulée', color: 'default' },
 };
 export const CLOSED = ['completed', 'cancelled'];

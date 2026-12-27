@@ -76,7 +76,7 @@ export function SocieteTab({ s }: { s: Settings }) {
       </Card>
 
       <Card title="Contact affiché sur le site" style={{ marginBottom: 16 }}>
-        <Typography.Paragraph type="secondary">Pied de page, pages légales, mentions de paiement (« coordonnées bancaires sur demande »), reçus et devis. Le délai de rappel promis (« sous 2 heures ») se règle dans les textes ; les heures servant au calcul des délais sont dans l’onglet « CRM et délais ».</Typography.Paragraph>
+        <Typography.Paragraph type="secondary">Pied de page, pages légales, mentions de paiement (« coordonnées bancaires sur demande »), reçus et devis. Le délai de rappel promis et ses horaires se règlent dans l’onglet « CRM et délais » : gardez ici les mêmes horaires.</Typography.Paragraph>
         <SettingForm name="contact" s={s} success={SAVED} toForm={(x) => ({ ...(x['contact.public'] as Contact) })} toEntries={(v: Contact) => ({ 'contact.public': v })}>
           <Row gutter={16}>
             <Col xs={24} md={8}>

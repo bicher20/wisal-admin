@@ -94,13 +94,13 @@ export function LeadConsents({ lead: l }: { lead: LeadDetail }) {
         dataSource={rows}
         locale={{ emptyText: 'Aucun partenaire proposé pour cette rubrique.' }}
         columns={[
-          { title: 'Partenaire', dataIndex: 'name', render: (_, s) => <><span>{s.name}</span>{s.organization && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>structure {s.organization}</Typography.Text>}</> },
+          { title: 'Partenaire', dataIndex: 'name', render: (_, s) => <><span>{s.name}</span>{s.organization && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>structure {s.organization}</Typography.Text>}</> },
           {
             title: 'Accord du client',
             render: (_, s) =>
-              s.state === 'accepted' ? <><Tag color="success">Accepté le {fmtDate(s.at)}</Tag>{unsigned(s.partnerId) && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>coché dans le formulaire, sans connexion</Typography.Text>}</>
+              s.state === 'accepted' ? <><Tag color="success">Accepté le {fmtDate(s.at)}</Tag>{unsigned(s.partnerId) && <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>coché dans le formulaire, sans connexion</Typography.Text>}</>
               : s.state === 'withdrawn' ? <Tag color="error">Retiré le {fmtDate(s.at)}</Tag>
-              : s.state === 'requested' && s.toConfirm ? <><Tag color="gold">À confirmer par le client</Tag><Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>coché dans le formulaire sans connexion : ne vaut pas accord</Typography.Text></>
+              : s.state === 'requested' && s.toConfirm ? <><Tag color="gold">À confirmer par le client</Tag><Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>coché dans le formulaire sans connexion : ne vaut pas accord</Typography.Text></>
               : s.state === 'requested' ? <Tag color="processing">Demandé{s.at ? ` le ${fmtDate(s.at)}` : ''}, sans réponse</Tag>
               : <Tag>Pas encore demandé</Tag>,
           },
@@ -152,7 +152,7 @@ export const NothingSent = ({ moving }: { moving?: boolean }) => (
     showIcon
     style={{ marginBottom: 16 }}
     title={moving ? 'Changer d’étape n’envoie rien' : 'Rien ne part d’ici'}
-    description={moving ? 'Envoyez le dossier au partenaire par vos moyens, puis notez cet envoi dans « Noter un échange ». Le client voit sa demande « transmise » quand les deux sont faits.' : 'Envoyez d’abord le dossier au partenaire par vos moyens, puis gardez-en la trace ici. Le client voit sa demande « transmise » quand elle est aussi à l’étape « Transmis au partenaire ».'}
+    description={moving ? 'Envoyez le dossier au partenaire par vos moyens, puis notez cet envoi dans « Noter un échange » : c’est cette note qui dit au client à qui sa demande est transmise.' : 'Envoyez d’abord le dossier au partenaire par vos moyens, puis gardez-en la trace ici. Le client lira aussitôt à qui sa demande est transmise, et quand.'}
   />
 );
 

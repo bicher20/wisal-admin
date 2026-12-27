@@ -8,6 +8,7 @@ import { KeepDraft, ModalForm } from '@/components/keep-draft';
 import { QueryState } from '@/components/query-state';
 import { Select } from '@/components/select';
 import { api, ApiError, errorMessage } from '@/lib/api';
+import { useDisplay } from '@/lib/display';
 import { env } from '@/lib/env';
 import { removeDraft } from '@/lib/form-drafts';
 import { fmtDate, fmtMad, isPast } from '@/lib/format';
@@ -66,12 +67,12 @@ function Forward({ p, clientName }: { p: ProjectDetail; clientName: string }) {
       setIds([]);
     },
   });
-  if (!left) return <Typography.Text type="secondary">Plafond atteint : {already} transmission(s) sur {max} autorisées.</Typography.Text>;
+  if (!left) return <Typography.Text type="secondary">Maximum atteint : {already} professionnel(s) sollicité(s) sur {max}.</Typography.Text>;
   return (
     <Form form={form} name="transmission" layout="vertical">
       <KeepDraft id="transmission" label="Transmission d’un projet" />
       <Typography.Paragraph type="secondary">
-        {already} transmission(s) sur {max} autorisées.{' '}
+        {already} professionnel(s) sollicité(s) sur {max} possibles.{' '}
         {p.generalConsentAt !== undefined
           ? `Chacun reçoit la ville et le besoin. Il ne lit les coordonnées, le message et les pièces qu’avec l’accord de ${clientName} pour lui. Sinon, son accord lui est demandé à la transmission.`
           : p.partnerConsent
@@ -269,6 +270,7 @@ export function ProjectWork({ project: p, lead, clientName, onClose }: { project
 const STEPS: Record<string, string> = { quote_received: 'Devis reçu', quote_chosen: 'Proposition retenue', reopened: 'Rouverte', declined: 'Demande déclinée' };
 /** Ce que le client lit dans son espace. */
 function ProjectTimeline({ p }: { p: ProjectDetail }) {
+  const show = useDisplay();
   if (!p.events.length) return null;
   return (
     <details className="crm-details">
@@ -276,7 +278,7 @@ function ProjectTimeline({ p }: { p: ProjectDetail }) {
       <ul>
         {p.events.map((e) => (
           <li key={e.id}>
-            <Typography.Text type="secondary">{fmtDate(e.createdAt)}</Typography.Text> {STEPS[e.type] ?? PROJECT_STATUS[e.type]?.label ?? 'Mise à jour'}
+            <Typography.Text type="secondary">{fmtDate(e.createdAt)}</Typography.Text> {STEPS[e.type] ?? (PROJECT_STATUS[e.type] ? show.projectStatus(e.type) : 'Mise à jour')}
             {e.note && <div>{e.note}</div>}
           </li>
         ))}

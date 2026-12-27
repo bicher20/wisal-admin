@@ -5,7 +5,7 @@ import { Button, Checkbox, Form, Input, Timeline, Typography } from 'antd';
 import { useState } from 'react';
 import { KeepDraft } from '@/components/keep-draft';
 import { Select } from '@/components/select';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { removeDraft } from '@/lib/form-drafts';
 import { fmtDate, fmtDateTime, fmtMad, isPast } from '@/lib/format';
 import { inOrder, useAction } from '@/lib/hooks';
@@ -27,6 +27,9 @@ const NOTES: Record<string, string> = {
   project_completed: 'Projet terminé',
   follow_up: 'Rappel',
   priority: 'Priorité',
+  repeated_request: 'Même demande renvoyée par le client',
+  project_reopened: 'Demande rouverte pour le client',
+  consent_expired: 'Accord à redemander',
 };
 const BY_PRO = ['pro_quote', 'pro_declined'];
 
@@ -72,7 +75,11 @@ export function ActivityForm({ lead: l }: { lead: LeadDetail }) {
   const due = !l.closedAt && isPast(l.followUpAt);
   const add = useAction(({ clear, ...v }: { type: string; body: string; partnerId?: string; clear: boolean }) => {
     const note = () => api(`/api/admin/crm/leads/${l.id}/activities`, { body: v });
-    return clear ? inOrder([note, () => api(`/api/admin/crm/leads/${l.id}/follow-up`, { method: 'PATCH', body: { at: null, note: null } })]) : note();
+    // Seul le rappel affiché est fait : celui qu'un collègue vient de poser à la place reste
+    const done = () => apiWithNewFields(`/api/admin/crm/leads/${l.id}/follow-up`, { method: 'PATCH', body: { at: null, note: null, seenAt: l.followUpAt ?? null } }, ['seenAt']).catch((e: unknown) => {
+      if (!(e instanceof ApiError) || e.code !== 'FOLLOW_UP_CHANGED') throw e;
+    });
+    return clear ? inOrder([note, done]) : note();
   }, {
     success: 'Ajouté à l’historique',
     invalidate: [['leads'], ['overview']],
@@ -138,7 +145,7 @@ export function History({ lead: l, stages, lostReasons, staffName }: { lead: Lea
                 <Typography.Text strong>{d.title}</Typography.Text>
                 {d.detail && <div>{d.detail}</div>}
                 {e.body && <div style={{ whiteSpace: 'pre-line' }}>{e.body}</div>}
-                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 14 }}>
                   {fmtDateTime(e.createdAt)} · {actorOf(e, l, staffName)}
                 </Typography.Text>
               </>

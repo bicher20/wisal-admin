@@ -142,7 +142,7 @@ function CrmTab({ s }: { s: Settings }) {
   const rh = s['leads.responseHours'] !== undefined;
   return (
     <>
-      <Section title="Délai de premier contact par rubrique" help="En minutes ouvrées : au-delà, la demande est signalée en retard et l’équipe est alertée.">
+      <Section title="Délai de premier contact par rubrique" help="Alerte interne, en minutes ouvrées : au-delà, la demande est signalée en retard et l’équipe est alertée. Le délai promis au client se règle plus bas : gardez l’alerte plus courte que lui.">
         <SettingForm name="delais" s={s} toForm={(x) => ({ ...(x['leads.slaMinutes'] as object) })} toEntries={(v) => ({ 'leads.slaMinutes': Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number')) })}>
           <Row gutter={16}>
             {Object.entries(LEAD_RUBRICS).map(([k, label]) => (
@@ -184,12 +184,12 @@ function CrmTab({ s }: { s: Settings }) {
   );
 }
 
-/** Heures ouvrées du délai de première réponse (réglage `leads.responseHours`, API du 22/12/2026). */
+/** Délai de rappel promis (réglage `leads.responseHours`) : textes du site, date limite donnée au client et mesure. */
 function ResponseHoursSection({ s }: { s: Settings }) {
   return (
     <Section
-      title="Délai de première réponse : heures ouvrées et objectif"
-      help="Sert à mesurer la promesse « Réponse sous 2 h ouvrées » (statistiques du tableau de bord, liste et fiche des demandes). Jour non coché = non compté. Un changement recalcule tous les délais, y compris passés."
+      title="Délai de rappel promis aux clients"
+      help="Une seule règle pour tout : le site, les e-mails et les pages l’annoncent (« sous 2 h, 7 j/7 de 9 h à 19 h »), chaque client lit la date limite de son rappel, et les statistiques la mesurent. Un changement se voit aussitôt partout et recalcule les délais passés. Jour non coché : non compté."
     >
       <SettingForm
         name="premiere-reponse"
@@ -197,7 +197,7 @@ function ResponseHoursSection({ s }: { s: Settings }) {
         toForm={(x) => ({ ...hoursToForm(x['leads.responseHours'] as Hours), targetMinutes: (x['leads.responseHours'] as ResponseHours).targetMinutes })}
         toEntries={(v, x) => ({ 'leads.responseHours': { ...hoursOf(v), timeZone: (x['leads.responseHours'] as Hours).timeZone, targetMinutes: Number(v.targetMinutes) } })}
       >
-        <ProFormDigit name="targetMinutes" label="Objectif (minutes ouvrées)" min={5} max={10080} width="sm" rules={[{ required: true }]} tooltip="120 = 2 h ouvrées." />
+        <ProFormDigit name="targetMinutes" label="Délai promis (minutes)" min={5} max={10080} width="sm" rules={[{ required: true }]} tooltip="120 = 2 h, comptées seulement dans les horaires ci-dessous." />
         {DAYS.map(([d, label]) => (
           <ProForm.Group key={d}>
             <ProFormSwitch name={`open_${d}`} label={label} />
