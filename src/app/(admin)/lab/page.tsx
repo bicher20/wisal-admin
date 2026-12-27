@@ -92,7 +92,7 @@ function Directory() {
       columns={[
         { title: 'Laboratoire', dataIndex: 'name', render: (_, l) => <><a href={`${env.NEXT_PUBLIC_SITE_URL}/lab/${l.slug}`} target="_blank" rel="noreferrer">{l.name}</a><ExampleTag row={l} /></> },
         { title: 'Ville', dataIndex: 'city', width: 160 },
-        { title: 'Badge', dataIndex: 'verified', width: 120, render: (_, l) => (l.verified ? <Tag color="success">Vérifié</Tag> : <Tag>Non vérifié</Tag>) },
+        { title: 'Badge', dataIndex: 'verified', width: 120, render: (_, l) => (l.verified ? <Tag color="success">Vérifié</Tag> : (l as { isExample?: boolean }).isExample ? <Tag>Exemple, sans badge</Tag> : <Tag>Non vérifié</Tag>) },
       ]}
     />
   );

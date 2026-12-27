@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { changedFields } from '@/lib/changes';
 import { centsToMad, madToCents } from '@/lib/rubrics';
+import type { Origin } from '@/components/image-origin';
 
 export type SupplyCategory = { id: string; slug: string; name: string; children?: SupplyCategory[] };
 export type Tier = { minQty: number; unitPriceCents: number };
@@ -22,7 +23,7 @@ export type Product = {
   vatRateBp: number;
   updatedAt: string;
   variants: Variant[];
-  images?: { id: string; small: string; large: string; position: number }[];
+  images?: { id: string; small: string; large: string; position: number; origine?: Origin }[];
 };
 
 export const PRODUCT_STATUS: Record<string, { label: string; color: string }> = {
