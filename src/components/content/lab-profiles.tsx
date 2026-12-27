@@ -10,6 +10,7 @@ import { api, ApiError, explain } from '@/lib/api';
 import { same } from '@/lib/fields';
 import { NOTHING } from '@/lib/changes';
 import { useAction } from '@/lib/hooks';
+import { ImageOrigin, OriginHelp, type Origin } from '@/components/image-origin';
 import { History } from './shared';
 
 type Org = { id: string; name: string; city: string | null; verificationStatus: string };
@@ -17,7 +18,7 @@ type Meta = { workCategories: Record<string, string>; workTypes: Record<string, 
 type LabProfile = {
   organization: { id: string; name: string; city: string | null; verificationStatus: string };
   profile: { description: string; workTypes: string[]; materials: string[]; citiesServed: string[]; turnaroundDays: number | null; acceptsDigital: boolean; phone: string | null; website: string | null; published: boolean; slug: string } | null;
-  photos: { id: string; small: string; large: string }[];
+  photos: { id: string; small: string; large: string; origine?: Origin }[];
 };
 const VERIF: Record<string, { label: string; color: string }> = { pending: { label: 'À vérifier', color: 'gold' }, approved: { label: 'Vérifié', color: 'success' }, rejected: { label: 'Refusé', color: 'error' } };
 
@@ -113,10 +114,12 @@ export function LabEditor({ orgId, onChanged }: { orgId: string; onChanged: () =
               >
                 <Button loading={upload.isPending}>Ajouter une photo</Button>
               </Upload>
+              <OriginHelp />
               <Row gutter={[8, 8]}>
                 {res.data.photos.map((ph) => (
                   <Col key={ph.id} xs={12} md={8}>
                     <Image src={ph.small} alt="Photo du laboratoire" style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8 }} preview={{ src: ph.large }} />
+                    <ImageOrigin type="organization" image={ph} label="photo du laboratoire" onChange={refresh} />
                     <Button size="small" danger style={{ marginTop: 4 }} onClick={() => modal.confirm({ title: 'Supprimer cette photo ?', okText: 'Supprimer', cancelText: 'Annuler', okButtonProps: { danger: true }, onOk: () => del.mutateAsync(ph.id) })}>
                       Supprimer
                     </Button>

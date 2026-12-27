@@ -4,7 +4,7 @@ import type { ActionType } from '@ant-design/pro-components';
 import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Image, Input, InputNumber, Segmented, Skeleton, Space, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Descriptions, Drawer, Input, InputNumber, Segmented, Skeleton, Space, Tag, Tooltip, Typography } from 'antd';
 import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { api, ApiError, apiWithNewFields, errorMessage } from '@/lib/api';
@@ -17,6 +17,7 @@ import { useDisplay } from '@/lib/display';
 import { pageQuery, pageResult } from '@/lib/table';
 import type { ModListing } from '@/lib/types';
 import { ExampleTag } from '@/components/example-tag';
+import { ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 
 /** Motif principal du pré-tri, en clair. */
 const PRESCREEN_LABEL: Record<string, string> = { duplicate: 'Doublon ?', contact_in_text: 'Coordonnées', banned_word: 'Mot interdit' };
@@ -24,7 +25,7 @@ const PRESCREEN_LABEL: Record<string, string> = { duplicate: 'Doublon ?', contac
 const STATUSES = ['pending_review', 'published', 'rejected', 'expired', 'archived', 'draft'] as const;
 
 /** Fiche complète lue à l'ouverture : photos, corbeille, et date de la version affichée (envoyée avec la décision). */
-type ListingDetail = ModListing & { photoItems: { id: string; small: string; large: string }[]; trash?: { deletedAt: string } | null };
+type ListingDetail = ModListing & { photoItems: ReviewPhoto[]; trash?: { deletedAt: string } | null };
 
 /** `row` absent : fiche ouverte par son seul identifiant (lien d'un signalement), quel que soit son statut. */
 function Detail({ id, row, onDone }: { id: string; row?: ModListing; onDone: () => void }) {
@@ -111,19 +112,13 @@ function Sheet({ l, detail, error, reload, onDone }: { l: ModListing; detail?: L
         <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>{l.description}</Typography.Paragraph>
       </div>
       <div>
-        <Typography.Title level={5}>Photos{detail ? ` (${photos.length})` : ''}</Typography.Title>
+        {!photos.length && <Typography.Title level={5}>Photos{detail ? ' (0)' : ''}</Typography.Title>}
         {error && !detail ? (
           <Alert type="error" showIcon title="Photos non chargées" description={errorMessage(error)} action={<Button size="small" onClick={reload}>Réessayer</Button>} />
         ) : !detail ? (
           <Skeleton.Image active />
         ) : photos.length ? (
-          <Image.PreviewGroup>
-            <Space wrap>
-              {photos.map((p, i) => (
-                <Image key={p.id} src={p.small} alt={`Photo ${i + 1} de l’annonce`} width={104} height={78} style={{ objectFit: 'cover', borderRadius: 8 }} preview={{ src: p.large }} />
-              ))}
-            </Space>
-          </Image.PreviewGroup>
+          <ReviewPhotos photos={photos} of="de l’annonce" origin={{ type: 'listing', onChange: reload }} />
         ) : (
           <Typography.Text type={RUBRIC_SPECS[l.rubric as keyof typeof RUBRIC_SPECS]?.photos ? 'warning' : 'secondary'}>Aucune photo.</Typography.Text>
         )}

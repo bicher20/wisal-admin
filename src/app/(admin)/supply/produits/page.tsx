@@ -9,6 +9,7 @@ import { trashDuration, useTrashConfirm, useTrashDays } from '@/components/conte
 import { useRef, useState } from 'react';
 import { categoryOptions, PRODUCT_STATUS, useSupplyCategories, variantBody, variantChanges, variantInitial, type Product, type Variant, type VariantForm, VAT_OPTIONS } from '@/components/supply/api';
 import { QueryState } from '@/components/query-state';
+import { ImageOrigin, OriginHelp } from '@/components/image-origin';
 import { api, ApiError, apiWithNewFields } from '@/lib/api';
 import { changedFields, NOTHING, refuseUnseen } from '@/lib/changes';
 import { env } from '@/lib/env';
@@ -243,10 +244,12 @@ function ProductPanel({ id, onChanged, onClose }: { id: string; onChanged: () =>
           </div>
           <div>
             <Typography.Title level={5}>Photos (10 au plus)</Typography.Title>
+            <div style={{ marginBottom: 8 }}><OriginHelp /></div>
             <Space wrap>
               {(p.images ?? []).map((i) => (
                 <Space key={i.id} orientation="vertical" align="center">
                   <Image src={i.small} width={96} height={96} style={{ objectFit: 'cover', borderRadius: 8 }} preview={{ src: i.large }} alt={p.name} />
+                  <ImageOrigin type="supply_product" image={i} label={p.name} onChange={refresh} />
                   <a onClick={() => delImage.mutate(i.id)}>Retirer</a>
                 </Space>
               ))}

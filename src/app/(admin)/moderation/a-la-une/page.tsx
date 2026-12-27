@@ -25,7 +25,7 @@ type Promotion = {
   status: 'active' | 'paused' | 'ended';
   note: string | null;
   updatedAt?: string;
-  listing: { id: string; title: string; slug: string; rubric: string; city: string; status: string; expiresAt: string | null };
+  listing: { id: string; title: string; slug: string; rubric: string; city: string; status: string; expiresAt: string | null; isExample?: boolean };
   eligible: boolean;
   live: boolean;
   impressions: number;
@@ -34,7 +34,7 @@ type Promotion = {
 const KIND = { sponsored: { label: 'Sponsorisée', color: 'gold' }, editorial: { label: 'Sélection Wisal', color: 'blue' } } as const;
 /** Annonces publiées (Immo et Transfer) correspondant à la recherche : seules celles-ci peuvent être mises à la une. */
 async function searchListings(q?: string) {
-  const query = { q: q?.trim() || undefined, perPage: 20 };
+  const query = { q: q?.trim() || undefined, perPage: 20, featured: 'false' };
   const res = await Promise.all(
     (['immo', 'transfer'] as const).map((rubric) =>
       api<{ items: { id: string; title: string; city: string }[] }>(`/api/${rubric}/listings`, { query })
@@ -94,7 +94,7 @@ function PromotionForm({ initial, trigger, onSaved }: { initial?: Promotion; tri
           request={async ({ keyWords }: { keyWords?: string }) => searchListings(keyWords)}
         />
       )}
-      <ProFormSelect name="kind" label="Type" rules={[{ required: true }]} options={[{ value: 'sponsored', label: 'Sponsorisée (payante, affichée « Sponsorisé »)' }, { value: 'editorial', label: 'Sélection Wisal (choix éditorial)' }]} />
+      <ProFormSelect name="kind" label="Type" rules={[{ required: true }]} options={[{ value: 'sponsored', label: 'Sponsorisée (payée par l’annonceur, affichée « Sponsorisé »)' }, { value: 'editorial', label: 'Sélection Wisal (choix éditorial)' }]} />
       <ProFormDigit name="priority" label="Priorité (1 à 10, rotation équitable à priorité égale)" min={1} max={10} rules={[{ required: true, message: 'Indiquez une priorité.' }]} />
       <ProFormDateTimeRangePicker name="period" label="Période" rules={[{ required: true }]} />
       <ProFormTextArea name="note" label="Note interne" fieldProps={{ maxLength: 500 }} />
@@ -165,7 +165,7 @@ export default function Featured() {
               </Space>
             ),
           },
-          { title: 'Type', dataIndex: 'kind', render: (_, p) => <Tag color={KIND[p.kind].color}>{KIND[p.kind].label}</Tag> },
+          { title: 'Type', dataIndex: 'kind', render: (_, p) => <><Tag color={KIND[p.kind].color}>{KIND[p.kind].label}</Tag>{p.listing.isExample && <Tooltip title="Annonce d’exemple : le site écrit « Exemple », jamais « Sponsorisé » ni « Sélection Wisal »."><Tag>Exemple</Tag></Tooltip>}</> },
           { title: 'Priorité', dataIndex: 'priority', width: 80 },
           { title: 'Période', dataIndex: 'startsAt', render: (_, p) => `${fmtDateTime(p.startsAt)} → ${fmtDateTime(p.endsAt)}` },
           {

@@ -8,6 +8,7 @@ import { Select } from '@/components/select';
 import { useRef, useState } from 'react';
 import { useKeptForm, type OntoFresh } from '@/components/kept-form';
 import { changedFields, NOTHING } from '@/lib/changes';
+import { ImageOrigin, isRealPhoto, ORIGIN_HELP, type Origin } from '@/components/image-origin';
 import { api, explain } from '@/lib/api';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { saved, useAction } from '@/lib/hooks';
@@ -44,7 +45,7 @@ type Pro = {
 };
 type ProDetail = Pro & {
   members: { userId: string; name: string; email: string; role: string }[];
-  photoItems: { id: string; caption: string | null; small: string; large: string }[];
+  photoItems: { id: string; caption: string | null; small: string; large: string; origine?: Origin }[];
   trash: { id: string; deletedAt: string; purgeAfter: string; previousStatus: string; reason: string | null } | null;
 };
 
@@ -177,7 +178,7 @@ function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
   };
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <Typography.Text type="secondary">20 photos de réalisations au plus ; JPEG, PNG ou WebP (SVG refusé), réencodées par Wisal. La première sert de couverture dans l’annuaire.</Typography.Text>
+      <Typography.Text type="secondary">20 photos de réalisations au plus ; JPEG, PNG ou WebP (SVG refusé), réencodées par Wisal. La première sert de couverture dans l’annuaire. {ORIGIN_HELP}</Typography.Text>
       <Space.Compact block>
         <Input placeholder="Légende de la prochaine photo (facultatif)" value={caption} maxLength={160} onChange={(e) => setCaption(e.target.value)} />
         <Upload
@@ -197,7 +198,7 @@ function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
               <Image src={ph.small} alt={ph.caption ?? `Réalisation ${i + 1}`} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 8 }} preview={{ src: ph.large }} />
               {ph.caption && <Typography.Text type="secondary">{ph.caption}</Typography.Text>}
               <Space size={4} wrap>
-                {i === 0 && <Tag color="blue">Couverture</Tag>}
+                {ph.id === p.photoItems.find(isRealPhoto)?.id && <Tag color="blue">Couverture</Tag>}
                 <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Avancer">
                   ←
                 </Button>
@@ -208,6 +209,7 @@ function Portfolio({ p, onChange }: { p: ProDetail; onChange: () => void }) {
                   Supprimer
                 </Button>
               </Space>
+              <ImageOrigin type="pro_profile" image={ph} label={`réalisation ${i + 1}`} onChange={onChange} />
             </Space>
           </Col>
         ))}
