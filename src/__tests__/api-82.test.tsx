@@ -248,13 +248,13 @@ describe('cession créée par l’équipe d’après une demande', { timeout: 12
 });
 
 describe('projet : accord retiré (K9)', { timeout: 120_000 }, () => {
-  it('« Pas d’accord en cours » dans le tableau, jamais « En attente »', async () => {
+  it('« Pas d’accord en cours » dans la fiche, jamais « En attente »', async () => {
     const PROJETS = '/api/admin/designbuild/projects';
     const p = { id: 'j1', leadId: 'l1', reference: 'PJ-1', rubric: 'design', city: 'Fès', details: {}, status: 'forwarded', createdAt: '2026-12-01T10:00:00Z', wishedProfileIds: [], partnerConsent: false, generalConsentAt: null, events: [], documents: [], forwards: [{ forwardId: 'f1', forwardStatus: 'sent', profileSlug: 'f1', proName: 'Atelier Un', verified: true, quoteId: null, amountMad: null, delayWeeks: null, quotedAt: null, consentAt: null }] };
-    etat.donnees = { [PROJETS]: un(p), [`${PROJETS}/j1`]: p };
-    afficher(await page(import('@/app/(admin)/design-build/page')));
-    await cliquer('PJ-1');
-    const tr = (await trouver('Atelier Un')).closest('tr')!;
+    const lead = { id: 'l1', reference: 'D-1', rubric: 'design', type: 'brief_conception', city: 'Fès', subjectType: 'project_request', subjectId: 'j1', stage: 'new', stageLabel: 'Nouveau', stageKind: 'open', assigneeId: null, slaDueAt: '2099-01-01T00:00:00Z', firstContactAt: null, closedAt: null, invoicedAt: null, createdAt: '2026-12-01T10:00:00Z', partnerConsentAt: null, message: null, source: null, data: {}, requester: null, guest: { name: 'Lina K', email: 'l@a.test', phone: '06' }, labels: [], events: [], consents: [], consentRequests: [] };
+    etat.donnees = { [`${PROJETS}/j1`]: p, '/api/admin/crm/leads/l1': lead };
+    afficher(await page(import('@/app/(admin)/crm/[id]/page')));
+    const tr = await screen.findByTestId('pro-f1', {}, { timeout: 40_000 });
     expect(tr.textContent).toContain('Pas d’accord en cours');
     expect(tr.textContent).not.toContain('En attente');
   });

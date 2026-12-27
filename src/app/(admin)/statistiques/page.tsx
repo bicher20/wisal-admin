@@ -10,7 +10,7 @@ import { useCsvDownload } from '@/components/content/shared';
 import type { Range } from '@/components/stats/api';
 import { useStatus } from '@/components/stats/api';
 import { SettingsTab } from '@/components/stats/settings-tab';
-import { ContentTab, EventsTab, FunnelsTab, OverviewTab, SearchConsoleTab, SearchTab, VitalsTab } from '@/components/stats/tabs';
+import { ContentTab, EventsTab, FunnelsTab, OverviewTab, ProjectsTab, SearchConsoleTab, SearchTab, VitalsTab } from '@/components/stats/tabs';
 import { api } from '@/lib/api';
 import { auMaroc, dayjs } from '@/lib/format';
 import { useAction } from '@/lib/hooks';
@@ -81,7 +81,7 @@ function Statistics() {
 
   const refresh = useAction(() => api('/api/admin/stats/refresh', { method: 'POST' }), { success: 'Chiffres actualisés', invalidate: [['stats']] });
 
-  // Téléphone : les 8 onglets ne tiennent pas en largeur → liste déroulante (accessible) au lieu de la barre d'onglets
+  // Téléphone : les 9 onglets ne tiennent pas en largeur → liste déroulante (accessible) au lieu de la barre d'onglets
   const screens = Grid.useBreakpoint();
   const compact = screens.md === false;
   const exports = EXPORTS[tab] ?? [];
@@ -89,6 +89,7 @@ function Statistics() {
   const sections = [
     { value: 'ensemble', label: 'Vue d’ensemble' },
     { value: 'entonnoirs', label: 'Entonnoirs' },
+    { value: 'projets', label: 'Projet de cabinet' },
     { value: 'contenus', label: 'Contenus' },
     { value: 'evenements', label: 'Événements' },
     { value: 'recherche', label: 'Recherche interne' },
@@ -157,6 +158,7 @@ function Statistics() {
         items={[
           { key: 'ensemble', label: 'Vue d’ensemble', children: <OverviewTab range={range} /> },
           { key: 'entonnoirs', label: 'Entonnoirs', children: <FunnelsTab range={range} /> },
+          { key: 'projets', label: 'Projet de cabinet', children: <ProjectsTab range={range} /> },
           { key: 'contenus', label: 'Contenus', children: <ContentTab range={range} /> },
           { key: 'evenements', label: 'Événements', children: <EventsTab range={range} /> },
           { key: 'recherche', label: 'Recherche interne', children: <SearchTab range={range} /> },

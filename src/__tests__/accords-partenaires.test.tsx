@@ -102,6 +102,8 @@ describe('transmission', { timeout: 120_000 }, () => {
     fireEvent.mouseDown(liste.querySelector('.ant-select-selector, .ant-select-content') ?? liste);
   };
   const confirmer = () => fireEvent.click(screen.getByText('Confirmer'));
+  /** Accords relus à l'ouverture de la fenêtre : « Confirmer » reste bloqué jusque-là. */
+  const pretAConfirmer = () => waitFor(() => expect((screen.getByText('Confirmer').closest('button') as HTMLButtonElement).disabled).toBe(false), { timeout: 20_000 });
   const deux = () => demande({ consents: [accord('pa', 'Banque Atlas'), accord('pb', 'Banque Rif', '2026-12-21T10:00:00Z'), accord('pc', 'Leasing Souss')] });
 
   it('étape : partenaires sans accord visibles mais non choisissables, avec la raison', async () => {
@@ -166,6 +168,7 @@ describe('transmission', { timeout: 120_000 }, () => {
     const vieille = sansAccords(demande());
     await ouvrir(vieille, absente());
     await versTransmise();
+    await pretAConfirmer();
     confirmer();
     await waitFor(() => expect(envois()).toEqual([['POST', `${LEAD}/stage`, { stage: 'transferred', seenStage: 'new' }]]), { timeout: 20_000 });
   });
@@ -263,16 +266,16 @@ describe('projet : accord du client par professionnel', { timeout: 120_000 }, ()
   const PROJETS = '/api/admin/designbuild/projects';
   const projet = (over: Doc = {}) => ({ id: 'j1', leadId: 'l1', reference: 'PJ-1', rubric: 'design', city: 'Fès', details: {}, status: 'forwarded', createdAt: '2026-12-01T10:00:00Z', wishedProfileIds: [], partnerConsent: true, generalConsentAt: null, events: [], documents: [], forwards: [['f1', 'Atelier Un', '2026-12-20T10:00:00Z'], ['f2', 'Atelier Deux', null]].map(([forwardId, proName, consentAt]) => ({ forwardId, forwardStatus: 'sent', profileSlug: forwardId, proName, verified: true, quoteId: null, amountMad: null, delayWeeks: null, quotedAt: null, consentAt })), ...over });
   const montrer = async (p: Doc, l: unknown) => {
-    etat.donnees = { [PROJETS]: { items: [p], total: 1 }, [`${PROJETS}/j1`]: p, [LEAD]: l, [PARTENAIRES]: { items: [] } };
-    afficher(await page(import('@/app/(admin)/design-build/page')));
-    await cliquer('PJ-1');
-    await trouver('Atelier Un');
+    etat.donnees = { [`${PROJETS}/j1`]: p, [LEAD]: { ...(l as Doc), subjectType: 'project_request', subjectId: 'j1' }, [PARTENAIRES]: { items: [] } };
+    afficher(await page(import('@/app/(admin)/crm/[id]/page')));
+    await screen.findByTestId('pro-f1', {}, { timeout: 40_000 });
   };
   it('accord et date de chacun ; retrait visible', async () => {
     await montrer(projet(), demande({ rubric: 'design', consents: [accord('x1', 'Atelier Un'), accord('x3', 'Atelier Trois', '2026-12-21T10:00:00Z')], consentRequests: [], events: [] }));
-    expect(screen.getByText('Atelier Un').closest('tr')!.textContent).toMatch(/20\/12\/2026/);
-    expect(screen.getByText('Atelier Deux').closest('tr')!.textContent).toMatch(/Pas d’accord en cours/);
+    expect(screen.getByTestId('pro-f1').textContent).toMatch(/accord du client le 20\/12\/2026/);
+    expect(screen.getByTestId('pro-f2').textContent).toMatch(/Pas d’accord en cours/);
     expect((await ligne('Atelier Trois')).textContent).toMatch(/Retiré le/);
+    fireEvent.click(await trouver('Solliciter d’autres professionnels'));
     expect(await trouver(/son accord lui est demandé/i)).toBeTruthy();
   });
   it('API d’avant : rien de nouveau n’est annoncé', async () => {
@@ -281,8 +284,9 @@ describe('projet : accord du client par professionnel', { timeout: 120_000 }, ()
     p.forwards.forEach((f) => delete (f as Doc).consentAt);
     const vieille = sansAccords(demande());
     await montrer(p, vieille);
+    fireEvent.click(await trouver('Solliciter d’autres professionnels'));
     expect(await trouver(/accepte que ses coordonnées soient partagées/)).toBeTruthy();
-    expect(screen.queryByText('Pas d’accord en cours')).toBeNull();
+    expect(screen.queryByText(/Pas d’accord en cours/)).toBeNull();
   });
 });
 

@@ -29,17 +29,33 @@ export type Lead = {
   firstResponseAt?: string | null;
   firstResponseMinutes?: number | null;
   firstResponseOnTime?: boolean | null;
+  /** Rappel posé par l'équipe sur une demande ouverte, et priorité (1 : haute). Absents des API antérieures au 27/12/2026. */
+  followUpAt?: string | null;
+  followUpNote?: string | null;
+  priority?: number;
   /** Étiquettes internes du CRM. */
   labels?: { id: string; name: string; color: 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'gray' }[];
 };
 
-export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string };
+export type LeadEvent = { id: string; leadId: string; type: string; actorId: string | null; body: string | null; meta: Record<string, unknown> | null; createdAt: string; /** Auteur lisible, donné par l'API depuis le 27/12/2026. */ actorKind?: 'team' | 'client' | 'professional' | 'system'; actorName?: string | null };
 export type LeadDetail = Lead & { message: string | null; data: Record<string, unknown>; source: Record<string, string>; /** Accord général d'avant le 24/12/2026 : historique dès que `consents` existe. */ partnerConsentAt: string | null; lostReasonId: string | null; events: LeadEvent[] } & {
   /** Accords par partenaire, le plus récent d'abord ; absents des API antérieures. */
   consents?: { partnerId: string; partnerName: string; grantedAt: string; withdrawnAt: string | null }[];
   /** Accords demandés par l'équipe, pas encore donnés. */
   consentRequests?: { partnerId: string; partnerName: string }[];
+  /** Demande d'aménagement ou de travaux liée ; absent des API antérieures au 27/12/2026 (l'identifiant est alors `subjectId`). */
+  projectRequest?: {
+    id: string;
+    status: string;
+    quotes?: { id: string; forwardId: string; amountMad: number | null; delayWeeks: number | null; message?: string | null; validUntil?: string | null; documentId?: string | null; quotedAt?: string | null; chosen?: boolean }[];
+    forwards?: { id: string; proName: string; profileSlug?: string; verified?: boolean; status: string; viewedAt?: string | null; forwardedAt?: string | null; declineReason?: string | null; consentAt?: string | null }[];
+  } | null;
+  /** Fiche rouverte par la relance automatique : pour le client, sa demande reste close (API du 27/12/2026). */
+  clientRequestClosed?: boolean;
+  /** Projet de cabinet auquel le client a rattaché sa demande : étapes sans montant. */
+  cabinetProject?: CabinetProject | null;
 };
+export type CabinetProject = { id: string; name: string; kind: string; city: string | null; steps?: { key: string; state: string }[] };
 /** Partenaire proposé aux clients. `accepted` : déjà accepté au moins une fois, nom et structure figés. */
 export type Partner = { id: string; name: string; organizationId: string | null; organizationName: string | null; /** Nom que le client lit avant d'accepter ; absent des API antérieures. */ shownName?: string; rubrics: string[]; active: boolean; activeConsents: number; accepted: boolean };
 
@@ -68,6 +84,8 @@ export type LeadStats = {
   byAssignee: { assigneeId: string | null; n: number; won: number }[];
   /** Délai de première réponse en heures ouvrées (API du 22/12/2026, absent avant). */
   firstResponse?: FirstResponseStats;
+  /** Réponses des professionnels et des partenaires (API du 27/12/2026) ; taux null sous `minSample`. */
+  partnerResponses?: { minSample: number; professionals: { sent: number; viewed: number; responded: number; rate: number | null; medianHours: number | null }; partners: { sent: number; responded: number; rate: number | null } };
 };
 
 /** Indicateurs du délai de première réponse d'un groupe de demandes ; valeurs null sous l'échantillon minimal. */

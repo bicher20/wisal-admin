@@ -27,7 +27,7 @@ export function useStageChange(onDone: () => void) {
   const qc = useQueryClient();
   return useAction(({ id, ...body }: { id: string; stage: string; seenStage: string; lostReason?: string; note?: string; partnerId?: string }) => apiWithNewFields(`/api/admin/crm/leads/${id}/stage`, { body }, ['seenStage']), {
     success: 'Étape mise à jour',
-    invalidate: [['leads'], ['overview']],
+    invalidate: [['leads'], ['overview'], ['db-project']],
     onSuccess: (_r, v) => {
       removeDraft(stageDraft(v.id, v.stage));
       onDone();

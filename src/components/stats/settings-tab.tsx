@@ -25,6 +25,7 @@ const OUTCOMES: Record<string, string> = {
   example: 'Ignorés : fiches d’exemple',
   host: 'Ignorés : autre domaine',
   unknown_event: 'Refusés : hors plan de marquage',
+  duplicate: 'Ignorés : contact déjà compté',
   disabled: 'Ignorés : coupés dans les réglages',
   not_configured: 'Ignorés : Umami non configuré',
 };

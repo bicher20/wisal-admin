@@ -4,13 +4,13 @@ import { TagSelect } from '@/components/tags/tag-select';
 import { ProFormDigit, ProFormSelect, ProFormText, ProFormTextArea, type ActionType } from '@ant-design/pro-components';
 import { PageContainer } from '@/components/page-container';
 import { ProTable } from '@/components/pro-table';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Space, Table, Tabs, Tag, Timeline, Typography, Upload } from 'antd';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, App, Button, Descriptions, Drawer, Form, Image, Input, Segmented, Space, Tabs, Tag, Typography, Upload } from 'antd';
 import { Select } from '@/components/select';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { LeadConsentsOf } from '@/components/crm/consents';
-import { QueryState } from '@/components/query-state';
+import { PROJECT_STATUS, RUBRIC, type Project, type Rubric } from '@/components/crm/project';
 import { ChangedNotice, ReviewPhotos, type ReviewPhoto } from '@/components/review-photos';
 import { api, ApiError, apiWithNewFields, explain } from '@/lib/api';
 import { differences, refuseUnseen, stillThere } from '@/lib/changes';
@@ -23,16 +23,6 @@ import { ExampleTag } from '@/components/example-tag';
 import { ContentPros } from '@/components/content/content-pros';
 import { ModalForm } from '@/components/keep-draft';
 
-const RUBRIC = { design: 'Aménagement', build: 'Travaux' } as const;
-type Rubric = keyof typeof RUBRIC;
-const PROJECT_STATUS: Record<string, { label: string; color: string }> = {
-  received: { label: 'Reçue', color: 'gold' },
-  forwarded: { label: 'Transmise', color: 'blue' },
-  quoted: { label: 'Devis reçus', color: 'geekblue' },
-  in_progress: { label: 'En cours', color: 'cyan' },
-  completed: { label: 'Terminée', color: 'success' },
-  cancelled: { label: 'Annulée', color: 'default' },
-};
 const PROFILE_STATUS: Record<string, { label: string; color: string }> = {
   pending: { label: 'À modérer', color: 'gold' },
   published: { label: 'Publiée', color: 'success' },
@@ -41,21 +31,11 @@ const PROFILE_STATUS: Record<string, { label: string; color: string }> = {
   draft: { label: 'Brouillon', color: 'default' },
 };
 
-type Project = { id: string; leadId: string; reference: string; rubric: Rubric; city: string; details: Record<string, unknown>; status: string; createdAt: string; wishedProfileIds: string[] | null };
-type ProjectDetail = Project & {
-  partnerConsent: boolean;
-  /** Absent des API d'avant les accords nommés (24/12/2026). */
-  generalConsentAt?: string | null;
-  events: { id: string; type: string; note: string | null; createdAt: string }[];
-  forwards: { forwardId: string; forwardStatus: string; profileSlug: string; proName: string; verified: boolean; quoteId: string | null; amountMad: number | null; delayWeeks: number | null; quotedAt: string | null; /** Accord du client pour ce professionnel. */ consentAt?: string | null }[];
-  documents: { id: string; filename: string }[];
-};
 type Candidate = { id: string; slug: string; name: string; verified: boolean; headline: string; cities: string[]; services: string[] };
 type Profile = { id: string; slug: string; organizationName: string; verified: boolean; rubrics: Rubric[]; headline: string; description: string; cities: string[]; services: string[]; status: string; rejectionReason: string | null; submittedAt: string | null; website: string | null; yearsExperience: number | null; dentalProjectsCount: number | null; priceMinMad?: number | null; priceMaxMad?: number | null; priceUnit?: string | null; photos?: ReviewPhoto[]; updatedAt?: string };
 type Inspiration = { id: string; slug: string; rubric: Rubric; title: string; description: string; tags: string[]; profileId: string | null; image: { large: string; small: string } | null; status: 'draft' | 'published'; position: number };
 
-const FORWARD_STATUS: Record<string, string> = { sent: 'Envoyée', viewed: 'Vue', quoted: 'Devis envoyé', declined: 'Déclinée' };
-// Libellés repris de l'API (designbuild.schema.ts) pour afficher le brief en français
+// Libellés repris de l'API (designbuild.schema.ts)
 const SERVICES: Record<string, string> = {
   space_planning: 'Plan d’aménagement et circulation',
   interior_design: 'Architecture intérieure',
@@ -78,191 +58,39 @@ const SERVICES: Record<string, string> = {
   compressed_air: 'Air comprimé',
   turnkey: 'Clé en main (tous corps d’état)',
 };
-const VALUES: Record<string, string> = {
-  asap: 'Dès que possible',
-  within_3_months: 'Dans les 3 mois',
-  within_6_months: 'Dans les 6 mois',
-  later: 'Plus tard',
-  found_on_wisal: 'Local trouvé sur Wisal',
-  found_elsewhere: 'Local trouvé ailleurs',
-  searching: 'Cherche encore un local',
-  existing_cabinet: 'Cabinet existant à réaménager',
-  ...SERVICES,
-};
-const DETAIL_LABELS: Record<string, string> = {
-  surfaceM2: 'Surface (m²)',
-  chairs: 'Fauteuils',
-  budgetMad: 'Budget',
-  timeline: 'Délai',
-  premises: 'Local',
-  services: 'Prestations',
-  trades: 'Corps de métier',
-  needsRadiology: 'Salle de radiologie',
-  hasPlans: 'Plans disponibles',
-};
-const detailValue = (k: string, v: unknown): string => {
-  if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
-  if (k === 'budgetMad' && typeof v === 'number') return fmtMad(v);
-  if (Array.isArray(v)) return v.map((x) => VALUES[String(x)] ?? String(x)).join(', ') || '—';
-  if (typeof v === 'object' && v !== null) return JSON.stringify(v);
-  return VALUES[String(v)] ?? String(v);
-};
 
-/** Choix des professionnels destinataires : fiches publiées de la rubrique, plafond de transmissions réglable (Paramètres). */
-function Forward({ p, already, onDone }: { p: ProjectDetail; already: number; onDone: () => void }) {
-  const [q, setQ] = useState('');
-  const [city, setCity] = useState(p.city);
-  const [ids, setIds] = useState<string[]>(p.wishedProfileIds ?? []);
-  const [note, setNote] = useState('');
-  const settings = useQuery({ queryKey: ['settings'], retry: false, queryFn: () => api<Record<string, unknown>>('/api/admin/settings') });
-  const max = typeof settings.data?.['designbuild.maxForwards'] === 'number' ? (settings.data['designbuild.maxForwards'] as number) : 3;
-  const cands = useQuery({ queryKey: ['db-candidates', p.rubric, city, q], queryFn: () => api<{ items: Candidate[] }>('/api/admin/designbuild/candidates', { query: { rubric: p.rubric, city, q, perPage: 48 } }) });
-  const forward = useAction(() => api<{ items: unknown[] }>(`/api/admin/designbuild/projects/${p.id}/forward`, { body: { profileIds: ids, ...(note.trim() ? { noteToPro: note.trim() } : {}) } }), {
-    success: (r) => (r.items.length ? `Demande transmise à ${r.items.length} professionnel(s)` : 'Déjà transmise à ces professionnels'),
-    onSuccess: onDone,
-  });
-  const left = Math.max(0, max - already);
-  return (
-    <Space orientation="vertical" style={{ width: '100%' }}>
-      <Typography.Text type="secondary">
-        {already} transmission(s) sur {max} autorisées. {p.generalConsentAt !== undefined ? 'Un professionnel ne lit les coordonnées, le message et les pièces qu’avec l’accord du client pour lui. Sinon, son accord lui est demandé à la transmission.' : p.partnerConsent ? 'Le demandeur accepte que ses coordonnées soient partagées.' : 'Sans consentement : les professionnels voient la demande sans les coordonnées.'}
-      </Typography.Text>
-      <Space.Compact style={{ width: '100%' }}>
-        <Input placeholder="Ville" value={city} onChange={(e) => setCity(e.target.value)} style={{ width: 160 }} />
-        <Input.Search placeholder="Rechercher un professionnel" allowClear onSearch={setQ} />
-      </Space.Compact>
-      <QueryState isPending={cands.isPending} error={cands.error} rows={3}>
-        <Table<Candidate>
-          rowKey="id"
-          size="small"
-          pagination={false}
-          scroll={{ y: 260 }}
-          dataSource={cands.data?.items ?? []}
-          rowSelection={{ selectedRowKeys: ids, onChange: (k) => setIds((k as string[]).slice(0, left || k.length)), getCheckboxProps: (c) => ({ disabled: p.forwards.some((f) => f.profileSlug === c.slug) }) }}
-          columns={[
-            { title: 'Professionnel', render: (_, c) => <Space>{c.name}{c.verified && <Tag color="success">Vérifié</Tag>}{(p.wishedProfileIds ?? []).includes(c.id) && <Tag color="blue">Souhaité</Tag>}</Space> },
-            { title: 'Villes', render: (_, c) => c.cities.slice(0, 3).join(', ') },
-          ]}
-        />
-      </QueryState>
-      <Input.TextArea rows={2} maxLength={1000} showCount placeholder="Note pour les professionnels (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
-      <Button type="primary" block disabled={ids.length === 0 || ids.length > left} loading={forward.isPending} onClick={() => forward.mutate()}>
-        Transmettre à {ids.length} professionnel(s)
-      </Button>
-      {ids.length > left && <Alert type="warning" showIcon title={`Plafond atteint : ${left} transmission(s) restante(s).`} />}
-    </Space>
-  );
-}
-
-function ProjectPanel({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['db-project', id], queryFn: () => api<ProjectDetail>(`/api/admin/designbuild/projects/${id}`) });
-  const named = q.data?.generalConsentAt !== undefined;
-  const [note, setNote] = useState('');
-  const setStatus = useAction((status: 'in_progress' | 'completed' | 'cancelled') => api(`/api/admin/designbuild/projects/${id}/status`, { body: { status, ...(note.trim() ? { note: note.trim() } : {}) } }), {
-    success: 'Statut mis à jour',
-    invalidate: [['db-project', id]],
-    onSuccess: onChanged,
-  });
-  return (
-    <QueryState isPending={q.isPending} error={q.error}>
-      {q.data && (
-        <Space orientation="vertical" size="large" style={{ width: '100%' }}>
-          <Descriptions
-            bordered
-            size="small"
-            column={1}
-            items={[
-              { key: 'r', label: 'Référence', children: <Space><Typography.Text code>{q.data.reference}</Typography.Text><Link href={`/crm/leads/${q.data.leadId}`}>Ouvrir dans le CRM</Link></Space> },
-              { key: 'ru', label: 'Rubrique', children: RUBRIC[q.data.rubric] },
-              { key: 'c', label: 'Ville', children: q.data.city },
-              { key: 's', label: 'Statut', children: <Tag color={PROJECT_STATUS[q.data.status]?.color}>{PROJECT_STATUS[q.data.status]?.label ?? q.data.status}</Tag> },
-              ...Object.entries(q.data.details ?? {}).map(([k, v]) => ({ key: `d-${k}`, label: DETAIL_LABELS[k] ?? k, children: detailValue(k, v) })),
-              { key: 'doc', label: 'Pièces jointes', children: q.data.documents.length ? q.data.documents.map((d) => d.filename).join(', ') : '—' },
-            ]}
-          />
-          <div>
-            <Typography.Title level={5}>Professionnels sollicités</Typography.Title>
-            <Table
-              rowKey="forwardId"
-              size="small"
-              pagination={false}
-              dataSource={q.data.forwards}
-              locale={{ emptyText: 'Aucune transmission' }}
-              columns={[
-                { title: 'Professionnel', render: (_, f) => <Space>{f.proName}{f.verified && <Tag color="success">Vérifié</Tag>}</Space> },
-                { title: 'Suivi', render: (_, f) => FORWARD_STATUS[f.forwardStatus] ?? f.forwardStatus },
-                ...(named ? [{ title: 'Accord du client', render: (_: unknown, f: ProjectDetail['forwards'][number]) => (f.consentAt ? <Tag color="success">Le {fmtDateTime(f.consentAt)}</Tag> : <Tag>Pas d’accord en cours</Tag>) }] : []),
-                { title: 'Devis', render: (_, f) => (f.quoteId ? `${fmtMad(f.amountMad)}${f.delayWeeks ? ` · ${f.delayWeeks} sem.` : ''}` : '—') },
-              ]}
-            />
-          </div>
-          {named && (
-            <div>
-              <Typography.Title level={5}>Accords du client</Typography.Title>
-              <LeadConsentsOf leadId={q.data.leadId} />
-            </div>
-          )}
-          {!['completed', 'cancelled'].includes(q.data.status) && (
-            <div>
-              <Typography.Title level={5}>Transmettre</Typography.Title>
-              <Forward p={q.data} already={q.data.forwards.length} onDone={() => { void q.refetch(); void qc.invalidateQueries({ queryKey: ['leads', q.data.leadId] }); onChanged(); }} />
-            </div>
-          )}
-          {!['completed', 'cancelled'].includes(q.data.status) && (
-            <Space orientation="vertical" style={{ width: '100%' }}>
-              <Typography.Title level={5}>Suivi du projet</Typography.Title>
-              <Input.TextArea rows={2} maxLength={1000} placeholder="Note visible par le demandeur (facultatif)" value={note} onChange={(e) => setNote(e.target.value)} />
-              <Space wrap>
-                <Button onClick={() => setStatus.mutate('in_progress')} loading={setStatus.isPending}>Projet en cours</Button>
-                <Button onClick={() => setStatus.mutate('completed')} loading={setStatus.isPending}>Projet terminé</Button>
-                <Button danger onClick={() => setStatus.mutate('cancelled')} loading={setStatus.isPending}>Annuler la demande</Button>
-              </Space>
-            </Space>
-          )}
-          <Timeline items={q.data.events.map((e) => ({ content: <><Typography.Text strong>{PROJECT_STATUS[e.type]?.label ?? e.type}</Typography.Text> — {fmtDateTime(e.createdAt)}{e.note && <div>{e.note}</div>}</> }))} />
-        </Space>
-      )}
-    </QueryState>
-  );
-}
-
+/** Demandes d'aménagement et de travaux : une ligne ouvre la fiche du CRM, où se fait tout le traitement. */
 function Projects() {
   const ref = useRef<ActionType>(null);
   const [rubric, setRubric] = useState<Rubric | undefined>();
-  const [status, setStatus] = useState<string | undefined>('received');
-  const [open, setOpen] = useState<Project | null>(null);
+  const [status, setStatus] = useState<string | undefined>();
+  const router = useRouter();
   return (
-    <>
-      <ProTable<Project>
-        actionRef={ref}
-        rowKey="id"
-        search={false}
-        options={{ reload: true, density: false, setting: false }}
-        params={{ rubric, status }}
-        headerTitle="Demandes de projet"
-        toolBarRender={() => [
-          <Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
-          <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
-        ]}
-        request={async (params) => {
-          const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
-          return { data: r.items, success: true, total: r.total };
-        }}
-        pagination={{ pageSize: 20, showSizeChanger: false }}
-        onRow={(p) => ({ onClick: () => setOpen(p), style: { cursor: 'pointer' } })}
-        columns={[
-          { title: 'Référence', dataIndex: 'reference', width: 140, render: (_, p) => <a>{p.reference}</a> },
-          { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, p) => RUBRIC[p.rubric] },
-          { title: 'Ville', dataIndex: 'city', width: 140 },
-          { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Tag> },
-          { title: 'Reçue le', dataIndex: 'createdAt', width: 160, render: (_, p) => fmtDateTime(p.createdAt) },
-        ]}
-      />
-      <Drawer open={!!open} onClose={() => setOpen(null)} size={720} title={open ? `Demande ${open.reference}` : ''} destroyOnHidden>
-        {open && <ProjectPanel id={open.id} onChanged={() => ref.current?.reload()} />}
-      </Drawer>
-    </>
+    <ProTable<Project>
+      actionRef={ref}
+      rowKey="id"
+      search={false}
+      options={{ reload: true, density: false, setting: false }}
+      params={{ rubric, status }}
+      headerTitle="Demandes de projet"
+      toolBarRender={() => [
+        <Select key="r" allowClear aria-label="Rubrique" placeholder="Les deux rubriques" style={{ width: 150 }} value={rubric} onChange={setRubric} options={Object.entries(RUBRIC).map(([value, label]) => ({ value, label }))} />,
+        <Select key="s" allowClear aria-label="Statut" placeholder="Tous les statuts" style={{ width: 170 }} value={status} onChange={setStatus} options={Object.entries(PROJECT_STATUS).map(([value, s]) => ({ value, label: s.label }))} />,
+      ]}
+      request={async (params) => {
+        const r = await api<{ items: Project[]; total: number }>('/api/admin/designbuild/projects', { query: { rubric, status, page: params.current ?? 1, perPage: params.pageSize ?? 20 } });
+        return { data: r.items, success: true, total: r.total };
+      }}
+      pagination={{ pageSize: 20, showSizeChanger: false }}
+      onRow={(p) => ({ onClick: () => router.push(`/crm/${p.leadId}`), style: { cursor: 'pointer' } })}
+      columns={[
+        { title: 'Référence', dataIndex: 'reference', width: 140, render: (_, p) => <Link href={`/crm/${p.leadId}`} onClick={(e) => e.stopPropagation()}>{p.reference}</Link> },
+        { title: 'Rubrique', dataIndex: 'rubric', width: 100, render: (_, p) => RUBRIC[p.rubric] },
+        { title: 'Ville', dataIndex: 'city', width: 140 },
+        { title: 'Statut', dataIndex: 'status', width: 130, render: (_, p) => <Tag color={PROJECT_STATUS[p.status]?.color}>{PROJECT_STATUS[p.status]?.label ?? p.status}</Tag> },
+        { title: 'Reçue le', dataIndex: 'createdAt', width: 160, render: (_, p) => fmtDateTime(p.createdAt) },
+      ]}
+    />
   );
 }
 

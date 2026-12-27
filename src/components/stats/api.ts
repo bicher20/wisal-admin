@@ -23,11 +23,13 @@ export type Overview =
     };
 export type EventsRes = NotConnected | { connected: true; period: Period; previous: Period | null; items: { key: string; label: string; source: string; count: number; previous: number | null; disabled: boolean }[] };
 export type FunnelItem = { rubrique: string; vues: number; contacts: number; leads: number; conversions: number; tauxContact: number | null; tauxLead: number | null; tauxConversion: number | null };
-export type FunnelsRes = { connected: true; audience: { connected: true } | NotConnected; period: Period; items: FunnelItem[] };
+export type FunnelsRes = { connected: true; audience: { connected: true } | NotConnected; period: Period; items: FunnelItem[]; /** Projets de cabinet ; absent des API antérieures au 27/12/2026. */ projets?: ProjectStats };
+type PerStep = { etape: string; nombre: number }[];
+export type ProjectStats = { crees: number; parType: { type: string; nombre: number }[]; etapesCommencees: PerStep; abandon: { jours: number; projets: number; etapes: PerStep } };
 export type ContentRes = NotConnected | { connected: true; period: Period; pages: Row[]; entries: Row[]; exits: Row[]; fiches: Row[]; fichesRubrique: Row[] };
 export type SearchRes =
   | NotConnected
-  | { connected: true; period: Period; total: number; sansResultat: number; tauxSansResultat: number | null; termes: Row[]; termesSansResultat: Row[]; parRubrique: Row[]; sansResultatParRubrique: Row[]; filtres: Row[] };
+  | { connected: true; period: Period; total: number; sansResultat: number; tauxSansResultat: number | null; termes: Row[]; termesSansResultat: Row[]; /** Un terme moins cherché n'est pas montré : il peut contenir un nom. */ seuilTermes?: number; parRubrique: Row[]; sansResultatParRubrique: Row[]; filtres: Row[] };
 export type VitalKey = 'lcp' | 'inp' | 'cls' | 'fcp' | 'ttfb';
 export type Note = 'bon' | 'a_ameliorer' | 'mauvais';
 export type VitalsRes =

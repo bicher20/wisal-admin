@@ -7,6 +7,7 @@ import { canOpen, filterMenu } from '@/lib/permissions';
 
 // API simulée : réponses de /api/admin/stats/* (connecté ou non selon le test)
 let connected = true;
+let projets = true;
 const calls: { path: string; query?: Record<string, unknown> }[] = [];
 vi.mock('@/lib/api', async (orig) => {
   const real = await orig<typeof import('@/lib/api')>();
@@ -29,16 +30,18 @@ vi.mock('@/lib/api', async (orig) => {
           dashboardUrl: null,
         };
       if (path.endsWith('/funnels'))
-        return { connected: true, audience: { connected: true }, period: {}, items: [{ rubrique: 'immo', vues: 400, contacts: 40, leads: 12, conversions: 3, tauxContact: 0.1, tauxLead: 0.03, tauxConversion: 0.25 }] };
+        return { connected: true, audience: { connected: true }, period: {}, items: [{ rubrique: 'immo', vues: 400, contacts: 40, leads: 12, conversions: 3, tauxContact: 0.1, tauxLead: 0.03, tauxConversion: 0.25 }], ...(projets ? { projets: { crees: 14, parType: [{ type: 'creation', nombre: 14 }], etapesCommencees: [{ etape: 'local', nombre: 9 }], abandon: { jours: 60, projets: 3, etapes: [{ etape: 'finance', nombre: 2 }] } } } : {}) };
+      if (path.endsWith('/events')) return { connected: true, period: {}, previous: null, items: [{ key: 'projet_cree', label: 'Projet de cabinet créé', source: 'server', count: 14, previous: null, disabled: false }] };
+      if (path.endsWith('/status')) return { catalog: [{ key: 'projet_cree', description: 'Définition venue de l’API.' }] };
       if (path.endsWith('/search'))
-        return { connected: true, period: {}, total: 300, sansResultat: 30, tauxSansResultat: 0.1, termes: [{ name: 'local casablanca', value: 40 }], termesSansResultat: [{ name: 'fauteuil occasion agadir', value: 7 }], parRubrique: [], sansResultatParRubrique: [], filtres: [] };
+        return { connected: true, period: {}, total: 300, sansResultat: 30, tauxSansResultat: 0.1, termes: [{ name: 'local casablanca', value: 40 }], termesSansResultat: [{ name: 'fauteuil occasion agadir', value: 7 }], parRubrique: [], sansResultatParRubrique: [], filtres: [], seuilTermes: 3 };
       if (path.endsWith('/vitals'))
         return { connected: true, period: {}, samples: 120, metrics: [{ key: 'lcp', p50: 1500, p75: 2100, p95: 3800, note: 'bon', seuils: [2500, 4000] }, { key: 'cls', p50: 0.01, p75: 0.3, p95: 0.5, note: 'mauvais', seuils: [0.1, 0.25] }], pagesLcp: [], devicesLcp: [] };
       throw new Error(`appel inattendu ${path}`);
     }),
   };
 });
-const { OverviewTab, FunnelsTab, SearchTab, VitalsTab, SearchConsoleTab } = await import('@/components/stats/tabs');
+const { OverviewTab, EventsTab, FunnelsTab, ProjectsTab, SearchTab, VitalsTab, SearchConsoleTab } = await import('@/components/stats/tabs');
 
 beforeAll(() => {
   window.matchMedia ??= ((q: string) => ({ matches: false, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never;
@@ -95,6 +98,28 @@ describe('Statistiques — écrans', () => {
     expect(await screen.findByText('2,1 s')).toBeTruthy();
     expect(screen.getByText('Bon')).toBeTruthy();
     expect(screen.getByText('Mauvais')).toBeTruthy();
+  });
+
+  it('projet de cabinet : créés, étapes et arrêts, avec leur définition ; API d’avant : dit que cela arrive', async () => {
+    connected = true;
+    projets = true;
+    wrap(<ProjectsTab range={RANGE} />);
+    expect(await screen.findByText('Création de cabinet : 14')).toBeTruthy();
+    expect(screen.getByText('Local')).toBeTruthy();
+    expect(screen.getByText('Financement')).toBeTruthy();
+    expect(screen.getByText(/plus de 60 jours/)).toBeTruthy();
+    cleanup();
+    projets = false;
+    wrap(<ProjectsTab range={RANGE} />);
+    expect(await screen.findByText(/pas encore disponible/)).toBeTruthy();
+    projets = true;
+  });
+
+  it('évènements : définition de l’API sous chaque nom ; seuil des termes de recherche dit', async () => {
+    connected = true;
+    wrap(<><EventsTab range={RANGE} /><SearchTab range={RANGE} /></>);
+    expect(await screen.findByText('Définition venue de l’API.')).toBeTruthy();
+    expect(await screen.findByText(/cherché moins de 3 fois/)).toBeTruthy();
   });
 
   it('non connecté : état explicite (Umami) et guide Search Console', async () => {

@@ -42,6 +42,7 @@ export const joursMaroc = (jours?: [string, string] | null) => {
 
 export const fmtDate = (d?: string | Date | null) => (d ? auMaroc(d).format('DD/MM/YYYY') : '—');
 export const fmtDateTime = (d?: string | Date | null) => (d ? auMaroc(d).format('DD/MM/YYYY HH:mm') : '—');
+export const isPast = (d?: string | Date | null) => !!d && dayjs(d).valueOf() <= Date.now();
 export const fromNow = (d?: string | Date | null) => (d ? dayjs(d).fromNow() : '—');
 const nf = new Intl.NumberFormat('fr-FR');
 export const fmtNumber = (n?: number | null) => (n === null || n === undefined ? '—' : nf.format(n));
