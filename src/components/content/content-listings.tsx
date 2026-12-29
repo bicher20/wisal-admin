@@ -10,6 +10,7 @@ import { EXPERIENCE_LEVELS, RUBRIC_SPECS, type ListingRubric } from '@/lib/conte
 import { fmtDateTime, fmtMad } from '@/lib/format';
 import { LISTING_STATUS } from '@/lib/labels';
 import { hasUnconfirmedPin } from '@/components/geo/location-picker';
+import { ExampleTag } from '@/components/example-tag';
 import { ListingCreate, ListingEditor, type ContentListing } from './listing-editor';
 import { rowsSeen, SelectedBar, trashDuration, useBulk, useCsvDownload, useTrashDays } from './shared';
 import { useRubricLists } from './use-taxonomy';
@@ -132,8 +133,10 @@ export function ContentListings({ rubric, levels, title, leadId, onLeadOpened }:
             </Space>
           ),
         }}
+        // Titre toujours lisible : sous cette largeur, le tableau défile au lieu d'écraser la colonne sans largeur fixe
+        scroll={{ x: 1190 }}
         columns={[
-          { title: 'Titre', dataIndex: 'title', ellipsis: true, render: (_, l) => <a>{l.title}</a> },
+          { title: 'Titre', dataIndex: 'title', width: 280, ellipsis: true, render: (_, l) => <><a title={l.title}>{l.title}</a><ExampleTag row={l} /></> },
           { title: spec.transactionLabel, dataIndex: 'transaction', width: 150, render: (_, l) => lists.transactions[l.transaction] ?? l.transaction },
           { title: 'Ville', dataIndex: 'city', width: 120 },
           { title: 'Annonceur', dataIndex: 'ownerEmail', width: 200, ellipsis: true, render: (_, l) => <Typography.Text ellipsis title={l.ownerEmail}>{l.organizationName ?? l.ownerName}</Typography.Text> },

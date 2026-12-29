@@ -6,7 +6,11 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { SettingsResponse } from './notifications/api';
 
-const useWarnings = () => useQuery({ queryKey: ['team-notif-settings'], retry: false, staleTime: 60_000, queryFn: () => api<SettingsResponse>('/api/admin/team-notifications/settings') });
+/**
+ * `retryOnMount: false` : refus (rôle sans ce droit) gardé tel quel. Sinon l'alerte, montée dès le refus, redemandait la même chose, le tableau
+ * de bord repassait en attente, la démontait, et ainsi de suite sans fin : écran gris et des centaines d'appels.
+ */
+const useWarnings = () => useQuery({ queryKey: ['team-notif-settings'], retry: false, retryOnMount: false, staleTime: 60_000, queryFn: () => api<SettingsResponse>('/api/admin/team-notifications/settings') });
 /** Alerte pas encore connue : l'écran l'attend pour s'afficher d'un coup, au lieu d'être poussé vers le bas à son arrivée. */
 export const useWarningsPending = () => useWarnings().isPending;
 

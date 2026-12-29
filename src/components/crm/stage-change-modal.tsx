@@ -15,6 +15,10 @@ export const TRANSFERRED = 'transferred';
 export const closingNotice = (l: Pick<Lead, 'rubric' | 'closedAt'> | undefined, stage: Stage | null | undefined) =>
   l && stage && stage.kind !== 'open' && !l.closedAt && ['design', 'build'].includes(l.rubric) ? 'Le projet d’aménagement ou de travaux sera clos aussi. Le client et les professionnels sont prévenus.' : undefined;
 
+/** Étape qui vaut un premier contact, alors qu'aucun n'est noté : le rappel promis disparaît des deux côtés. */
+export const contactNotice = (l: Pick<Lead, 'firstContactAt' | 'closedAt'> | undefined, stage: Stage | null | undefined) =>
+  l && stage && stage.kind === 'open' && stage.key !== 'contacted' && stage.countsAsContact && !l.firstContactAt && !l.closedAt ? 'Cette étape vaut un premier contact : le rappel promis au client ne sera plus affiché. Appelez-le d’abord si ce n’est pas fait.' : undefined;
+
 /** Confirmation d'un changement d'étape : motif obligatoire pour une étape « perdue », partenaire pour une transmission, note facultative. */
 export function StageChangeModal({
   open,

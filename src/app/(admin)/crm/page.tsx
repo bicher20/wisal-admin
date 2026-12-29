@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Suspense, useState } from 'react';
 import { deadline, leadContact } from '@/components/crm/lead-contact';
 import { IgnoredFilters, LeadFilterBar } from '@/components/crm/lead-filter-bar';
-import { closingNotice, StageChangeModal, TRANSFERRED } from '@/components/crm/stage-change-modal';
+import { closingNotice, contactNotice, StageChangeModal, TRANSFERRED } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { QueryState } from '@/components/query-state';
 import { api } from '@/lib/api';
@@ -123,7 +123,7 @@ function Pipeline() {
     const stage = e.over?.data.current?.stage as Stage | undefined;
     if (!lead || !stage || stage.key === lead.stage) return;
     // Une clôture se confirme toujours : une carte lâchée trop loin clorait la demande du client et le préviendrait
-    if (stage.kind !== 'open' || stage.key === TRANSFERRED) setPending({ lead, stage });
+    if (stage.kind !== 'open' || stage.key === TRANSFERRED || contactNotice(lead, stage)) setPending({ lead, stage });
     else move.mutate({ id: lead.id, stage: stage.key, seenStage: lead.stage });
   };
 
@@ -161,7 +161,7 @@ function Pipeline() {
         stage={pending?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={move.isPending}
-        notice={closingNotice(pending?.lead, pending?.stage)}
+        notice={closingNotice(pending?.lead, pending?.stage) ?? contactNotice(pending?.lead, pending?.stage)}
         onCancel={() => setPending(null)}
         onConfirm={(v) => pending && move.mutate({ id: pending.lead.id, stage: pending.stage.key, seenStage: pending.lead.stage, ...v })}
       />
