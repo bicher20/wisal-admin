@@ -136,7 +136,7 @@ export function ContentListings({ rubric, levels, title, leadId, onLeadOpened }:
         // Titre toujours lisible : sous cette largeur, le tableau défile au lieu d'écraser la colonne sans largeur fixe
         scroll={{ x: 1190 }}
         columns={[
-          { title: 'Titre', dataIndex: 'title', width: 280, ellipsis: true, render: (_, l) => <><a title={l.title}>{l.title}</a><ExampleTag row={l} /></> },
+          { title: 'Titre', dataIndex: 'title', width: 280, ellipsis: true, render: (_, l) => <><ExampleTag row={l} /><a title={l.title}>{l.title}</a></> },
           { title: spec.transactionLabel, dataIndex: 'transaction', width: 150, render: (_, l) => lists.transactions[l.transaction] ?? l.transaction },
           { title: 'Ville', dataIndex: 'city', width: 120 },
           { title: 'Annonceur', dataIndex: 'ownerEmail', width: 200, ellipsis: true, render: (_, l) => <Typography.Text ellipsis title={l.ownerEmail}>{l.organizationName ?? l.ownerName}</Typography.Text> },
