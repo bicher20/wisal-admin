@@ -20,9 +20,14 @@ export type Me = {
   kind: 'customer' | 'staff';
   accountType: string;
   mfaEnabled: boolean;
+  /** Réglage « double authentification obligatoire pour l'équipe ». Absent d'une API antérieure : exigée. */
+  mfaRequired?: boolean;
   /** Droits effectifs (`can_*`) d'un compte de l'équipe : menu et écrans de l'admin (admin-02). */
   staffPermissions?: string[];
 };
+
+/** Double authentification à activer avant d'entrer : absente, et exigée par le réglage (que l'écran ignorait jusqu'au 29/12/2026). */
+export const mfaMissing = (me: Pick<Me, 'mfaEnabled' | 'mfaRequired'>) => !me.mfaEnabled && me.mfaRequired !== false;
 
 /** Compte connecté, partagé par les onglets : chacun sait ainsi que la session a été fermée ou qu'un autre compte l'a prise. */
 export const SESSION_ACCOUNT_KEY = 'wisal-admin.session.compte';

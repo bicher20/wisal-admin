@@ -44,7 +44,7 @@ import { api } from '@/lib/api';
 import { fullName } from '@/lib/format';
 import { canOpen, filterMenu, permissionsOf } from '@/lib/permissions';
 import { DevicesModal } from '@/components/devices';
-import { useLogout, useLogoutAll, useMe } from '@/lib/session';
+import { mfaMissing, useLogout, useLogoutAll, useMe } from '@/lib/session';
 import { BRAND } from '@/lib/brand';
 
 const route = {
@@ -189,7 +189,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     });
   const { data: me, isPending, error, refetch } = useMe();
   const unreachable = me === undefined && !!error;
-  const ready = !!me && me.kind === 'staff' && me.mfaEnabled;
+  const ready = !!me && me.kind === 'staff' && !mfaMissing(me);
   const unread = useQuery({
     queryKey: ['chat-unread-staff'],
     enabled: ready,
@@ -208,7 +208,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     if (isPending || unreachable) return;
     if (!me) router.replace(`/connexion?suite=${encodeURIComponent(pathname)}`);
     else if (me.kind !== 'staff') router.replace('/acces-refuse');
-    else if (!me.mfaEnabled) router.replace(`/securite?suite=${encodeURIComponent(pathname)}`);
+    else if (mfaMissing(me)) router.replace(`/securite?suite=${encodeURIComponent(pathname)}`);
   }, [isPending, unreachable, me, pathname, router]);
 
   if (unreachable) return <Unreachable error={error} retry={() => void refetch()} />;
