@@ -17,7 +17,7 @@ import { deadline, leadContact, slaState, whatsappNumber } from '@/components/cr
 import { needSentence, nextAction, type Place } from '@/components/crm/next-action';
 import { CLOSED, forwardsFromLead, PROJECT_STATUS, projectIdOf, useProject } from '@/components/crm/project';
 import { ProjectDocuments, ProjectForwards, ProjectWork } from '@/components/crm/project-work';
-import { StageChangeModal } from '@/components/crm/stage-change-modal';
+import { contactNotice, StageChangeModal } from '@/components/crm/stage-change-modal';
 import { useLostReasons, useStageChange, useStages } from '@/components/crm/use-crm';
 import { FinanceDocuments } from '@/components/documents-list';
 import { ExampleTag } from '@/components/example-tag';
@@ -342,7 +342,7 @@ export default function LeadPage() {
         stage={target?.stage ?? null}
         lostReasons={lostReasons.data ?? []}
         pending={changeStage.isPending}
-        notice={target && target.stage.kind !== 'open' && l?.projectRequest && !CLOSED.includes(l.projectRequest.status) ? 'Le projet d’aménagement ou de travaux sera clos aussi. Le client et les professionnels sont prévenus.' : undefined}
+        notice={target && target.stage.kind !== 'open' && l?.projectRequest && !CLOSED.includes(l.projectRequest.status) ? 'Le projet d’aménagement ou de travaux sera clos aussi. Le client et les professionnels sont prévenus.' : contactNotice(l, target?.stage)}
         onCancel={() => setTarget(null)}
         onConfirm={(v) => target && changeStage.mutate({ id, stage: target.stage.key, seenStage: target.seen, ...v })}
       />
