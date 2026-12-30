@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth-card';
 import { api, ApiError, errorMessage } from '@/lib/api';
 import { hardRedirect } from '@/lib/navigation';
-import { LEFT_HERE, OTHERS_OPEN, rememberAccount, safeNext, type Me } from '@/lib/session';
+import { mfaMissing, LEFT_HERE, OTHERS_OPEN, rememberAccount, safeNext, type Me } from '@/lib/session';
 
 type Step = 'credentials' | 'totp' | 'email_otp';
 
@@ -30,7 +30,7 @@ export function LoginForm() {
     rememberAccount(me.id);
     // Page chargée à neuf : aucune donnée d'un compte précédent n'est réutilisée
     if (me.kind !== 'staff') hardRedirect('/acces-refuse');
-    else if (!me.mfaEnabled) hardRedirect(`/securite?suite=${encodeURIComponent(next)}`);
+    else if (mfaMissing(me)) hardRedirect(`/securite?suite=${encodeURIComponent(next)}`);
     else hardRedirect(next);
   };
 
